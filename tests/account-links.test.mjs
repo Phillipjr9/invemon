@@ -74,3 +74,12 @@ test('expired tokens and failed delivery cannot reset; email-scoped throttle enf
  assert.equal((await call(auth,{ip:'fourth-ip',data:{action:'request-reset',email:registration.email}})).status,429);
  globalThis.fetch=originalFetch;
 });
+
+test('internal delivery outcome reports rejection while public responses stay generic',async()=>{
+ globalThis.fetch=async()=>({ok:false});
+ try{const {requestAccountLink}=await import('../server/account-links.mjs');
+ await pg.exec('DELETE FROM app_rate_limits');
+ const result=await requestAccountLink({headers:{'x-forwarded-for':'internal-delivery'}},'reset',registration.email);
+ assert.deepEqual(result,{accepted:false});
+ }finally{globalThis.fetch=originalFetch;}
+});

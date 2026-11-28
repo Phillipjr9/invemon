@@ -213,7 +213,7 @@ test('manual invitations create no money, legal acceptance, email verification o
  process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='test@example.invalid';
  try{
   const requestId=randomUUID();const payload={requestId,name:'Invited Person',email:'invited@example.invalid',role:'admin',permissions:['customers']};
-  const result=await staffOperation('user.create',payload);assert.equal(result.status,200);assert.equal(result.body.id,requestId);assert.equal(result.body.customerFundsChanged,false);invited=requestId;
+  const result=await staffOperation('user.create',payload);assert.equal(result.status,200);assert.equal(result.body.id,requestId);assert.equal(result.body.customerFundsChanged,false);assert.equal(result.body.emailStatus,'requested');invited=requestId;
   assert.equal((await staffOperation('user.create',payload)).status,200,'same request does not duplicate account');
   assert.equal((await staffOperation('user.create',{...payload,email:'changed@example.invalid'})).status,409);
   const u=(await pg.query('SELECT * FROM app_users WHERE id=$1',[invited])).rows[0];assert.equal(u.email_verified_at,null);assert.equal(u.mfa_secret,null);assert.equal(u.profile.name,'Invited Person');
@@ -244,4 +244,10 @@ test('limited staff permissions are enforced on every API and revocation deletes
  const changed=await staffOperation('staff.set',{userId:invited,role:'admin',active:true,permissions:['analytics'],revision:grantRevision+1});assert.equal(changed.status,200);
  assert.equal((await pg.query('SELECT count(*) FROM app_sessions WHERE user_id=$1',[invited])).rows[0].count,0);
  for(const command of ['DELETE FROM staff_management_events','UPDATE staff_management_events SET action=\'rewrite\'','TRUNCATE staff_management_events'])await assert.rejects(pg.exec(command),/immutable/);
+});
+
+test('staff setup reports provider rejection without rolling back the saved account',async()=>{
+ const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:false});process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='test@example.invalid';
+ try{const result=await staffOperation('setup.send',{userId:customer});assert.equal(result.status,200);assert.equal(result.body.saved,true);assert.equal(result.body.emailStatus,'retry_required');}
+ finally{globalThis.fetch=originalFetch;delete process.env.RESEND_API_KEY;delete process.env.EMAIL_FROM;}
 });

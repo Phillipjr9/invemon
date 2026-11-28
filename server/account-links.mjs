@@ -13,7 +13,7 @@ export async function requestAccountLink(req, purpose, email, user) {
  const sql = db();
  const rows = purpose === 'verify' ? [user] : await sql`SELECT id,email,email_verified_at FROM app_users WHERE email=${normalized}`;
  const target = rows[0];
- if (!target || (purpose === 'verify' && target.email_verified_at)) return;
+ if (!target || (purpose === 'verify' && target.email_verified_at)) return {accepted:false};
  const raw = randomBytes(32).toString('hex'), digest = sha(raw);
  await sql`INSERT INTO account_action_tokens(user_id,purpose,token_hash,expires_at)
  VALUES (${target.id},${purpose},${digest},now()+interval '30 minutes')
@@ -30,10 +30,12 @@ export async function requestAccountLink(req, purpose, email, user) {
     ...renderEmail(purpose, {token:raw}, origin)}),
   });
   if (!response.ok || !(await response.json()).id) throw new Error('link_delivery_failed');
+  return {accepted:true};
  } catch {
   await sql`DELETE FROM account_action_tokens WHERE token_hash=${digest}`;
   // Keep the same public response for registered/unregistered addresses or a provider failure.
   console.error('Account link email failed');
+  return {accepted:false};
  }
 }
 

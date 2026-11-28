@@ -29,3 +29,9 @@ Pre-022 authentication tolerates an absent staff_access table only to retain the
 ## Checks
 
 Automated database/API coverage includes invitation validation, role denial, no financial/legal/email/MFA side effects, invitation retry safety, unknown permission rejection, self/bootstrap protection, runtime permission enforcement, session revocation, environment-role revocation precedence, stale revisions and immutable management events. Browser tests cover creation, conflict/password handling, explicit grants, restricted navigation and 320–1440px light/dark layouts with mocked HTTP. Local tests do not establish real email delivery or production authorization state.
+
+## Hosted activation and follow-up
+
+Migration 022 was applied successfully with the complete atomic runner in deployment `dpl_2D9GJVYG8vuTLHmN8D1yFNeXkv4X`, source `f3cea41ba00e4c408c6612fa511e838768214a34`. The production migration flag was immediately restored to false. This supersedes the pre-release note above.
+
+Follow-up hardening distinguishes provider acceptance from a rejected setup-email request internally. Staff see `retry_required` on rejection; public password-reset responses remain generic. Provider acceptance still does not establish inbox delivery. No production invitation, role change or financial mutation was used to verify this release.
