@@ -35,3 +35,15 @@ Repository review and local automated checks, not a production audit or complian
 
 ## Out of scope
 No external exchange/broker connection added. No customer-funded test, automatic payout, wallet custody assertion, bank-feed integration or production deployment performed.
+
+## Latest pre-release pass: dashboard and charts
+
+- Full automated suite: 165 tests passed.
+- All 13 browser suites passed using HTTP mocks, including customer authentication, MFA enrollment, support, funding, withdrawals, goals, activity, trading, legal acceptance, admin review and inventory configuration.
+- Fixed outdated inventory browser fixture (signed-out account and missing server role) and sidebar navigation; added analytics empty responses to admin mocks. New layout/empty-chart checks are now part of the standard browser runner rather than a standalone-only test.
+- TypeScript, production build and diff whitespace checks passed.
+- PR 12 is mergeable, but hosted Actions could not start: GitHub reports the account locked due to billing. Vercel preview success is not the same as full CI or production validation.
+
+Still missing: in-app audited role assignment/revocation; bank instruction publishing/dual review; trusted automatic bank payment matching; evidence-backed manual payout completion/recovery; safe reviewed reconciliation retry; scheduled exception alerts; pagination beyond the latest 100 request queues; verified backup restoration and external-provider operational tests. None was silently activated during this review.
+
+Charts report 30-day record counts, not monetary trading volume. Empty charts do not establish that no registered accounts exist. Withdrawal status is reservation state, not proof of external payout. Production chart/schema readiness and mailbox delivery require separate hosted verification. Existing-user acceptance of the updated policy version is not collected automatically.

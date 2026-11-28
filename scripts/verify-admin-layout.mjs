@@ -8,7 +8,7 @@ try{
   const view=new URL(r.request().url()).searchParams.get('view');
   return r.fulfill({json:view==='analytics'?{rows:[],days:30,timezone:'UTC',asOf:new Date().toISOString()}:view==='inventory'?{assets:[],inventories:[],pairs:[],events:[],tradingEnabled:false}:view==='orders'?{orders:[]}:view==='deposits'?{deposits:[]}:{requests:[],role:'super_admin'}});
  });
- await page.goto('http://localhost:3000/#admin');
+ await page.goto(`${process.env.SERVER_TEST_BASE_URL||'http://localhost:3000'}/#admin`);
  await page.getByRole('heading',{name:'Your operations, at a glance.'}).waitFor();
  await page.getByText('Loaded withdrawals',{exact:true}).waitFor();
  await page.getByText('No activity yet',{exact:true}).first().waitFor();
