@@ -6,11 +6,13 @@ try{
  await page.route('**/api/account',r=>r.fulfill({json:{account:{serverUserId:'11111111-1111-4111-8111-111111111111',name:'Layout test',email:'test@example.invalid',adminRole:'super_admin',emailVerified:true,mfaEnabled:true}}}));
  await page.route('**/api/admin**',r=>{
   const view=new URL(r.request().url()).searchParams.get('view');
-  return r.fulfill({json:view==='inventory'?{assets:[],inventories:[],pairs:[],events:[],tradingEnabled:false}:view==='orders'?{orders:[]}:view==='deposits'?{deposits:[]}:{requests:[],role:'super_admin'}});
+  return r.fulfill({json:view==='analytics'?{rows:[],days:30,timezone:'UTC',asOf:new Date().toISOString()}:view==='inventory'?{assets:[],inventories:[],pairs:[],events:[],tradingEnabled:false}:view==='orders'?{orders:[]}:view==='deposits'?{deposits:[]}:{requests:[],role:'super_admin'}});
  });
  await page.goto('http://localhost:3000/#admin');
  await page.getByRole('heading',{name:'Your operations, at a glance.'}).waitFor();
  await page.getByText('Loaded withdrawals',{exact:true}).waitFor();
+ await page.getByText('No activity yet',{exact:true}).first().waitFor();
+ assert.equal(await page.getByText('No activity yet',{exact:true}).count(),3);
  const nav=page.getByRole('navigation',{name:'Administration',exact:true});
  for(const [name,heading] of [['Deposits','Deposit reconciliation monitor'],['Inventory & pricing','Crypto inventory & pricing'],['Bank instructions','US bank deposit instructions'],['Customers','Customer lookup'],['Withdrawals','Withdrawal reviews']]){
   await nav.getByRole('button',{name,exact:true}).click();await page.getByRole('heading',{name:heading,exact:true}).waitFor({state:'visible'});

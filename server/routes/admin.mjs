@@ -10,6 +10,19 @@ export default async function handler(req,res){
   await rateLimit(req,`admin-${user.id}`,req.method==='GET'?120:20);const sql=db();
   if(req.method==='GET'){
    const view=req.query?.view||'queue';
+   if(view==='analytics'){
+    const rows=await sql`WITH reporting_window AS (SELECT (date_trunc('day',now() AT TIME ZONE 'UTC')-interval '29 days') AT TIME ZONE 'UTC' AS start_at)
+     SELECT 'deposits' AS series,to_char(f.created_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS label,count(*)::int AS count
+      FROM funding_requests f,reporting_window w WHERE f.environment='production' AND f.created_at>=w.start_at AND f.created_at<=now() GROUP BY label
+     UNION ALL
+     SELECT 'trades',to_char(s.created_at AT TIME ZONE 'UTC','YYYY-MM-DD'),count(*)::int
+      FROM dealer_trades s,reporting_window w
+      WHERE s.created_at>=w.start_at AND s.created_at<=now() GROUP BY 2
+     UNION ALL
+     SELECT 'withdrawals',r.state,count(*)::int FROM fund_reservation_states r,reporting_window w
+      WHERE r.purpose='withdrawal' AND r.created_at>=w.start_at AND r.created_at<=now() GROUP BY r.state ORDER BY 1,2`;
+    return res.status(200).json({rows,days:30,timezone:'UTC',asOf:new Date().toISOString()});
+   }
    if(view==='deposits'){
     const deposits=await sql`SELECT f.id,f.user_id,f.amount_usd::text,f.status,f.provider_id,f.provider_payment_id,f.provider_status,f.reconciliation_status,f.credited_journal_id,f.created_at,f.updated_at,
      (SELECT count(*)::int FROM funding_events e WHERE e.request_id=f.id) AS callback_count,
