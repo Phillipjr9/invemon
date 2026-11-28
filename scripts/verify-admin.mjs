@@ -26,7 +26,7 @@ try{
   return r.fulfill({json:{requests:[{id,user_id:customer,email:'customer@example.com',asset:'USD:BANK',units:'2500',decimals:2,state:decision==='rejected'?'released':'held',revision,decision,created_at:'2026-11-27T10:00:00Z'}],payoutsEnabled:false,role:'admin'}});
  });
  await page.goto(`${process.env.SERVER_TEST_BASE_URL||'http://localhost:5187'}/#admin`);await page.getByRole('alert').waitFor();assert.equal(await page.getByRole('heading',{name:'Customer lookup'}).count(),0);
- allowed=true;await page.getByRole('button',{name:'↻ Refresh workspace'}).click();await page.getByText('Loaded withdrawals',{exact:true}).waitFor();
+ allowed=true;await page.getByRole('button',{name:'Refresh workspace'}).click();await page.getByText('Loaded withdrawals',{exact:true}).waitFor();
  const nav=page.getByRole('navigation',{name:'Administration',exact:true});
  await nav.getByRole('button',{name:'Order recovery',exact:true}).click();await page.getByText('State: uncertain · Funds: held',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Withdrawals',exact:true}).click();await page.getByRole('heading',{name:'Withdrawal reviews'}).waitFor();
@@ -39,6 +39,6 @@ try{
  await page.getByLabel('Find customer').fill('customer@');await page.getByRole('button',{name:'Search customers'}).click();await page.getByRole('button',{name:'customer@example.com',exact:true}).click();await page.getByText('Total 100 · Reserved 25 · Unreserved 75',{exact:true}).waitFor();
  for(const theme of ['light','dark'])for(const width of [1440,390,320]){await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.setViewportSize({width,height:1050});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
  await nav.getByRole('button',{name:'Withdrawals',exact:true}).click();await page.getByLabel('Internal review note').fill('');await page.setViewportSize({width:1440,height:1050});await page.screenshot({path:'.playwright/admin-workspace.png',fullPage:true});
- allowed=false;await page.getByRole('button',{name:'↻ Refresh workspace'}).click();await page.getByRole('alert').waitFor();assert.equal(await page.getByText('customer@example.com',{exact:true}).count(),0);
+ allowed=false;await page.getByRole('button',{name:'Refresh workspace'}).click();await page.getByRole('alert').waitFor();assert.equal(await page.getByText('customer@example.com',{exact:true}).count(),0);
  assert.deepEqual(errors,[]);console.log('PASS: restricted admin UI, approval without payment, conflict retains note/clears password, lookup and light/dark 320–1440px. HTTP mocked.');
 }finally{await browser.close();}
