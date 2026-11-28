@@ -35,3 +35,5 @@ Automated database/API coverage includes invitation validation, role denial, no 
 Migration 022 was applied successfully with the complete atomic runner in deployment `dpl_2D9GJVYG8vuTLHmN8D1yFNeXkv4X`, source `f3cea41ba00e4c408c6612fa511e838768214a34`. The production migration flag was immediately restored to false. This supersedes the pre-release note above.
 
 Follow-up hardening distinguishes provider acceptance from a rejected setup-email request internally. Staff see `retry_required` on rejection; public password-reset responses remain generic. Provider acceptance still does not establish inbox delivery. No production invitation, role change or financial mutation was used to verify this release.
+
+Final production deployment `dpl_CP5nfRxJ1odFzFqUjeDSsBAqUi3f`, source `95a71709686e45ea7b31f0c27a813f39aa0709b8`, was verified READY/PROMOTED with www.invemon.org assigned. Full local tests, browser suites, TypeScript and build passed after the email-outcome correction. Authenticated production invitation/MFA/revocation and inbox delivery remain operator checks; see STAFF_ACTIVATION_CHECKLIST.md.
