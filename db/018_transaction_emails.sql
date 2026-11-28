@@ -1,6 +1,6 @@
 -- Notify only after persisted events, atomically with the business transaction.
 ALTER TABLE email_outbox DROP CONSTRAINT IF EXISTS email_outbox_type_check;
-ALTER TABLE email_outbox ADD CONSTRAINT email_outbox_type_check CHECK(type IN ('welcome','sign_in','password_changed','support_received','workspace_saved','preview','trade_settled','withdrawal_requested','withdrawal_reviewing','withdrawal_approved','withdrawal_rejected','withdrawal_cancelled'));
+ALTER TABLE email_outbox ADD CONSTRAINT email_outbox_type_check CHECK(type IN ('welcome','sign_in','password_changed','support_received','workspace_saved','preview','trade_settled','withdrawal_requested','withdrawal_reviewing','withdrawal_approved','withdrawal_rejected','withdrawal_cancelled','deposit_credited','payment_failed','payment_expired'));
 CREATE OR REPLACE FUNCTION enqueue_financial_email() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE owner_id uuid; event_type text; reference_id uuid; event_key_value text;
 BEGIN

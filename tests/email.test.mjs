@@ -32,12 +32,12 @@ test('every branded HTML/plain-text template has supported art and safe links',(
   assert.ok(email.subject);assert.ok(email.text.includes('Never share'));assert.ok(email.html.length<45000);
   assert.equal(email.html.includes('<script>'),false);assert.equal(email.html.includes('<img src=x>'),false);
   assert.match(email.html,/role="presentation"/);assert.match(email.html,/invemon-icon.png/);
-  const art=type==='trade_settled'?'workspace_saved':type.startsWith('withdrawal_')?'support_received':type;
+  const art=type==='trade_settled'?'workspace_saved':(type.startsWith('withdrawal_')||type.startsWith('payment_')||type==='deposit_credited')?'support_received':type;
   assert.ok(email.html.includes(`/assets/email/${art}.png`));images.add(type);
   assert.ok(fs.existsSync(new URL(`../public/assets/email/${art}.png`,import.meta.url)));
   assert.ok(email.html.includes(['verify','reset'].includes(type)?`/#${type}?token=${'a'.repeat(64)}`:'/#dashboard'));
  }
- assert.equal(images.size,14);
+ assert.equal(images.size,17);
  assert.throws(()=>renderEmail('unknown'));
  assert.throws(()=>renderEmail('welcome',{},'javascript:alert(1)'));
 });
@@ -80,4 +80,40 @@ test('transactional emails deliver despite optional opt-outs and use stored reci
 test('retry endpoint requires a strong bearer secret; account deletion cascades email data',async()=>{
  delete process.env.CRON_SECRET;assert.equal((await call(worker,{method:'GET'})).status,503);process.env.CRON_SECRET='x'.repeat(48);assert.equal((await call(worker,{method:'GET',authorization:'Bearer wrong'})).status,401);assert.equal((await call(worker,{method:'GET',authorization:`Bearer ${process.env.CRON_SECRET}`})).status,200);
  await pg.query('DELETE FROM app_users WHERE id=$1',[owner]);assert.equal((await pg.query('SELECT * FROM email_outbox WHERE user_id=$1',[owner])).rows.length,0);assert.equal((await pg.query('SELECT * FROM email_preferences WHERE user_id=$1',[owner])).rows.length,0);
+});
+
+test('production deposit emails follow ledger credit only, deduplicate and exclude sandbox',async()=>{
+ await clear();
+ const request=randomUUID(),sandbox=randomUUID();
+ await pg.query("INSERT INTO funding_requests(id,user_id,environment,amount_usd,provider_id) VALUES($1,$2,'production',25,'email-invoice'),($3,$2,'sandbox',25,'sandbox-email-invoice')",[request,other,sandbox]);
+ await pg.query("UPDATE funding_requests SET provider_status='finished',reconciliation_status='provider_verified' WHERE id=$1",[request]);
+ assert.equal((await pg.query('SELECT count(*) FROM email_outbox')).rows[0].count,0,'provider status alone is not a credit');
+ await pg.query("SELECT reconcile_production_deposit($1,'99981','email-invoice','finished',25,'email-test-evidence')",[request]);
+ await pg.query("SELECT reconcile_production_deposit($1,'99981','email-invoice','finished',25,'email-test-evidence')",[request]);
+ await pg.query("UPDATE funding_requests SET provider_status='failed' WHERE id IN ($1,$2)",[request,sandbox]);
+ const rows=(await pg.query('SELECT * FROM email_outbox')).rows;assert.equal(rows.length,1);assert.equal(rows[0].type,'deposit_credited');assert.equal(rows[0].user_id,other);
+ assert.deepEqual(Object.keys(rows[0].payload).sort(),['occurredAt','reference']);
+ const delivered=await notifications.dispatchNotifications({userId:other});assert.equal(delivered.accepted,1);
+ assert.deepEqual(JSON.parse(calls[0].options.body).to,['other@example.com']);
+});
+test('failure and expiry notifications are once per production request/status, no credit or refund claim',async()=>{
+ await clear();const request=randomUUID();
+ await pg.query("INSERT INTO funding_requests(id,user_id,environment,amount_usd) VALUES($1,$2,'production',25)",[request,other]);
+ for(const state of ['failed','failed','waiting','failed','expired'])await pg.query('UPDATE funding_requests SET provider_status=$1 WHERE id=$2',[state,request]);
+ const rows=(await pg.query('SELECT * FROM email_outbox ORDER BY type')).rows;assert.deepEqual(rows.map(r=>r.type),['payment_expired','payment_failed']);
+ for(const row of rows){const mail=renderEmail(row.type,row.payload);assert.match(mail.text,/No deposit credit is confirmed/);assert.match(mail.text,/does not initiate or confirm a refund/);}
+});
+test('a failed deposit-email enqueue rolls back the journal and credit atomically',async()=>{
+ await clear();const request=randomUUID();await pg.query("INSERT INTO funding_requests(id,user_id,environment,amount_usd,provider_id) VALUES($1,$2,'production',25,'rollback-email-invoice')",[request,other]);
+ await pg.exec("CREATE FUNCTION reject_deposit_mail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'email queue unavailable'; END; $$;CREATE TRIGGER reject_deposit_mail BEFORE INSERT ON email_outbox FOR EACH ROW EXECUTE FUNCTION reject_deposit_mail()");
+ try{await assert.rejects(pg.query("SELECT reconcile_production_deposit($1,'99982','rollback-email-invoice','finished',25,'test')",[request]),/email queue unavailable/);}
+ finally{await pg.exec('DROP TRIGGER reject_deposit_mail ON email_outbox');}
+ assert.equal((await pg.query('SELECT credited_journal_id FROM funding_requests WHERE id=$1',[request])).rows[0].credited_journal_id,null);
+ assert.equal((await pg.query("SELECT count(*) FROM ledger_journals WHERE posting_key='nowpayments-deposit:99982'")).rows[0].count,0);
+});
+
+test('migration 018 reapplication preserves queued funding email types',async()=>{
+ for(const type of ['deposit_credited','payment_failed','payment_expired'])await enqueue(type,other);
+ await pg.exec(fs.readFileSync(new URL('../db/018_transaction_emails.sql',import.meta.url),'utf8'));
+ await pg.exec(fs.readFileSync(new URL('../db/023_funding_emails.sql',import.meta.url),'utf8'));
 });

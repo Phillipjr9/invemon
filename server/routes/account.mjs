@@ -1,10 +1,10 @@
-import {adminRole} from '../admin-roles.mjs';
+import {adminRole,adminPermissions} from '../admin-roles.mjs';
 import {requireLegalAcceptance,legalAcceptanceQueries} from '../legal.mjs';
 import { consumeSecondFactor, mfaConfigured } from '../mfa.mjs';
 import { requestAccountLink, consumeAccountLink } from '../account-links.mjs';
 import { emailConfigured, notificationInsert, notificationBucket, tryNotify, attemptUserNotifications } from '../notifications.mjs';
-import { db, body, guard, headers, session, account as baseAccount, profile, hashPassword, checkPassword, issueSession, clearSession, rateLimit, audit, sha, randomUUID, HttpError, fail } from '../core.mjs';
-const account=user=>({...baseAccount(user),adminRole:adminRole(user)});
+import { attachStaffAccess, db, body, guard, headers, session, account as baseAccount, profile, hashPassword, checkPassword, issueSession, clearSession, rateLimit, audit, sha, randomUUID, HttpError, fail } from '../core.mjs';
+const account=user=>({...baseAccount(user),adminRole:adminRole(user),adminPermissions:adminPermissions(user)});
 export default async function handler(req,res) {
  headers(res);
  try {
@@ -34,7 +34,7 @@ export default async function handler(req,res) {
    }
    await issueSession(res,users[0].id,Boolean(users[0].mfa_secret));await audit(users[0].id,'session.created');
    await tryNotify(users[0].id,'sign_in',{name:users[0].profile.name},notificationBucket('sign_in',users[0].id));await attemptUserNotifications(users[0].id);
-   return res.status(200).json({account:account(users[0])});
+   return res.status(200).json({account:account(await attachStaffAccess(users[0]))});
   }
   if(action==='logout') { const current=await session(req,false); if(current) await db()`DELETE FROM app_sessions WHERE token_hash=${current.token_hash}`; clearSession(res); return res.status(200).json({ok:true}); }
   const user=await session(req);

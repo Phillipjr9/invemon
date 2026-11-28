@@ -1,3 +1,4 @@
+import {attemptUserNotifications} from '../notifications.mjs';
 import {headers,body,db,HttpError,fail} from '../core.mjs';
 import {sandboxEnabled,verifyIpn,fundingEventHash} from '../funding.mjs';
 import {verifyProductionSettlement} from '../production-settlement.mjs';
@@ -14,7 +15,7 @@ export default async function handler(req,res){
   if(!productionSigned&&!sandboxSigned)throw new HttpError(401,'Invalid callback signature.');
   const sql=db();
   if(productionSigned){
-   const rows=await sql`SELECT id,provider_id,amount_usd,provider_payment_id,requested_asset,requested_network FROM funding_requests WHERE id=${order} AND environment='production'`;
+   const rows=await sql`SELECT id,user_id,provider_id,amount_usd,provider_payment_id,requested_asset,requested_network FROM funding_requests WHERE id=${order} AND environment='production'`;
    if(rows.length){
     if(!process.env.NOWPAYMENTS_LIVE_DEPOSITS_ENABLED||process.env.NOWPAYMENTS_LIVE_DEPOSITS_ENABLED!=='true')throw new HttpError(503,'Live deposits are disabled.');
     if(!verifyIpn(input,req.headers['x-nowpayments-sig'],process.env.NOWPAYMENTS_IPN_SECRET))throw new HttpError(401,'Invalid callback signature.');
@@ -22,6 +23,7 @@ export default async function handler(req,res){
     if(status!=='finished') {
       await sql`UPDATE funding_requests SET reconciliation_status='not_final',provider_status=${status},updated_at=now() WHERE id=${order}`;
       await sql`INSERT INTO funding_events(event_hash,request_id,provider_payment_id,provider_status) VALUES(${fundingEventHash(input)},${order},${payment},${status}) ON CONFLICT DO NOTHING`;
+      if(['failed','expired'].includes(status))await attemptUserNotifications(rows[0].user_id);
       throw new HttpError(202,'Payment is not in a final settled state.');
     }
     await sql`INSERT INTO funding_events(event_hash,request_id,provider_payment_id,provider_status) VALUES(${fundingEventHash(input)},${order},${payment},${status}) ON CONFLICT DO NOTHING`;
@@ -31,6 +33,7 @@ export default async function handler(req,res){
     const {amount:settled,asset:callbackAsset,network:callbackNetwork}=verified;
     await sql`UPDATE funding_requests SET provider_pay_currency=${callbackAsset},provider_network=${callbackNetwork},reconciliation_status='provider_verified',provider_status='finished',updated_at=now() WHERE id=${order}`;
     const posted=await sql`SELECT reconcile_production_deposit(${order}::uuid,${payment},${invoice},${String(provider.payment_status)},${settled}::numeric,${fundingEventHash(provider)}) AS journal_id`;
+    await attemptUserNotifications(rows[0].user_id);
     return res.status(200).json({received:true,credited:true,journalId:posted[0].journal_id,environment:'production'});
    }
   }

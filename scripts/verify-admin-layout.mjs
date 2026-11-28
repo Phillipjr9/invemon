@@ -2,17 +2,19 @@ import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
 try{
+ let requests=[];
  const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/api/account',r=>r.fulfill({json:{account:{serverUserId:'11111111-1111-4111-8111-111111111111',name:'Layout test',email:'test@example.invalid',adminRole:'super_admin',emailVerified:true,mfaEnabled:true}}}));
  await page.route('**/api/admin**',r=>{
   const view=new URL(r.request().url()).searchParams.get('view');
-  return r.fulfill({json:view==='analytics'?{rows:[],days:30,timezone:'UTC',asOf:new Date().toISOString()}:view==='inventory'?{assets:[],inventories:[],pairs:[],events:[],tradingEnabled:false}:view==='orders'?{orders:[]}:view==='deposits'?{deposits:[]}:{requests:[],role:'super_admin'}});
+  return r.fulfill({json:view==='analytics'?{rows:[],days:30,timezone:'UTC',asOf:new Date().toISOString()}:view==='inventory'?{assets:[],inventories:[],pairs:[],events:[],tradingEnabled:false}:view==='orders'?{orders:[]}:view==='deposits'?{deposits:[]}:{requests,role:'super_admin'}});
  });
  await page.goto(`${process.env.SERVER_TEST_BASE_URL||'http://localhost:3000'}/#admin`);
  await page.getByRole('heading',{name:'Your operations, at a glance.'}).waitFor();
  await page.getByText('Loaded withdrawals',{exact:true}).waitFor();
  await page.getByText('No activity yet',{exact:true}).first().waitFor();
  assert.equal(await page.getByText('No activity yet',{exact:true}).count(),3);
+ await page.getByText('No withdrawal requests to display',{exact:true}).waitFor();
  const nav=page.getByRole('navigation',{name:'Administration',exact:true});
  for(const [name,heading] of [['Deposits','Deposit reconciliation monitor'],['Inventory & pricing','Crypto inventory & pricing'],['Bank instructions','US bank deposit instructions'],['Customers','Customer lookup'],['Withdrawals','Withdrawal reviews']]){
   await nav.getByRole('button',{name,exact:true}).click();await page.getByRole('heading',{name:heading,exact:true}).waitFor({state:'visible'});
@@ -23,7 +25,15 @@ try{
   for(const width of [360,768,1440]){
    await page.setViewportSize({width,height:1000});
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${theme} ${width}px overflow`);
+   if(width===1440||width===360)await page.screenshot({path:`.playwright/admin-console-${theme}-${width}.png`,fullPage:true});
   }
  }
+ requests=[{id:'22222222-2222-4222-8222-222222222222',user_id:'customer',email:'queue@example.invalid',asset:'USD:BANK',units:'2500',decimals:2,state:'held',decision:'pending',revision:1,created_at:'2026-11-27T10:00:00Z'}];
+ await page.setViewportSize({width:1440,height:1000});await page.getByRole('button',{name:'Refresh workspace',exact:true}).click();
+ const recent=page.getByRole('region',{name:'Recent withdrawal requests',exact:true});
+ await recent.getByRole('rowheader',{name:/queue@example.invalid/}).waitFor();
+ await recent.getByRole('cell',{name:'25 USD:BANK',exact:true}).waitFor();
+ await recent.getByRole('button',{name:'View all loaded requests'}).click();
+ await page.getByRole('heading',{name:'Withdrawal reviews',exact:true}).waitFor();
  assert.deepEqual(errors,[]);console.log('Admin layout: section navigation, honest empty overview, 360–1440px light/dark and runtime errors PASS');
 }finally{await browser.close();}
