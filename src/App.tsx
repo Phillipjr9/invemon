@@ -51,7 +51,7 @@ export default function App() {
     {(view==='terms'||view==='privacy'||view==='risk'||view==='funding-conditions')&&<LegalPage documentId={view}/>}
     {view === 'admin' && !sessionReady && <main className="login-main" role="status">Checking your account session…</main>}
     {view === 'admin' && sessionReady && !account && <main className="login-main"><h1>Admin sign-in required</h1><a className="db-btn" href="#admin-login">Sign in to administration</a></main>}
-    {view === 'admin' && sessionReady && account && <><aside className="funding-page"><p>Administration requires verified email and an MFA-verified session. {(!account.emailVerified||!account.mfaEnabled)&&<>Complete your security setup in <a href="#dashboard">account settings</a>.</>}</p></aside><AdminPage /></>}
+    {view === 'admin' && sessionReady && account && <AdminPage />}
     {view === 'withdrawals' && <WithdrawalsPage />}
     {view === 'funding' && !sessionReady && <main className="login-main" role="status">Checking your account session…</main>}
     {view === 'funding' && sessionReady && <FundingPage account={SERVER_ACCOUNTS ? account : null} onBack={dashboard} onLogin={login} />}
