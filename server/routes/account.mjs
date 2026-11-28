@@ -1,5 +1,5 @@
 import {adminRole,adminPermissions} from '../admin-roles.mjs';
-import {requireLegalAcceptance,legalAcceptanceQueries} from '../legal.mjs';
+import {requireLegalAcceptance,legalAcceptanceQueries,policyStatus,acceptCurrentPolicy} from '../legal.mjs';
 import { consumeSecondFactor, mfaConfigured } from '../mfa.mjs';
 import { requestAccountLink, consumeAccountLink } from '../account-links.mjs';
 import { emailConfigured, notificationInsert, notificationBucket, tryNotify, attemptUserNotifications } from '../notifications.mjs';
@@ -24,6 +24,8 @@ export default async function handler(req,res) {
   }
   if(action==='login') {
    const email=String(input.email || '').trim().toLowerCase();
+   // Shared quota across source IPs, including unknown accounts. Do not reset on success.
+   await rateLimit({headers:{'x-forwarded-for':'login-account'}},`login-email-${sha(email)}`,30);
    const users=await db()`SELECT * FROM app_users WHERE email=${email}`;
    // Equivalent expensive derivation for unknown users prevents a timing shortcut.
    const valid=await checkPassword(input.password,users[0]?.password_hash || `scrypt:${'0'.repeat(32)}:${'0'.repeat(128)}`);
@@ -38,6 +40,8 @@ export default async function handler(req,res) {
   }
   if(action==='logout') { const current=await session(req,false); if(current) await db()`DELETE FROM app_sessions WHERE token_hash=${current.token_hash}`; clearSession(res); return res.status(200).json({ok:true}); }
   const user=await session(req);
+  if(action==='policy-status')return res.status(200).json(await policyStatus(db(),user.id));
+  if(action==='accept-policies')return res.status(200).json(await acceptCurrentPolicy(db(),user.id,input));
   if(action==='request-verification') { await requestAccountLink(req,'verify',user.email,user);return res.status(200).json({ok:true}); }
   if(action==='logout-all') {await db()`DELETE FROM app_sessions WHERE user_id=${user.id}`;clearSession(res);return res.status(200).json({ok:true});}
   if(action==='security-overview') {
@@ -84,7 +88,8 @@ export default async function handler(req,res) {
    const emails=await db()`SELECT type,status,created_at,accepted_at FROM email_outbox WHERE user_id=${user.id} ORDER BY created_at DESC LIMIT 1000`;
    const supportMessages=await db()`SELECT m.id,m.request_id,m.actor_role,m.message,m.created_at FROM support_messages m JOIN support_requests r ON r.id=m.request_id WHERE r.user_id=${user.id} AND m.visibility='public' ORDER BY m.created_at DESC LIMIT 1000`;
    const preferences=await db()`SELECT sign_in,support_received,workspace_saved FROM email_preferences WHERE user_id=${user.id}`;
-   return res.status(200).json({legalAcceptance:legalAcceptance[0]||null,supportMessages,emailHistory:emails,emailPreferences:preferences[0]||null,account:account(user),workspace:workspace[0]||null,events,tickets,notice:'Account profile, support and security data. The workspace field is an archived simulation snapshot, not money or holdings. This export is not a financial or tax statement.'});
+   const policyHistory=await db()`SELECT policy_version,policy_digest,accepted_at,source FROM account_policy_acceptances WHERE user_id=${user.id} ORDER BY accepted_at DESC`;
+   return res.status(200).json({policyHistory,legalAcceptance:legalAcceptance[0]||null,supportMessages,emailHistory:emails,emailPreferences:preferences[0]||null,account:account(user),workspace:workspace[0]||null,events,tickets,notice:'Account profile, support and security data. The workspace field is an archived simulation snapshot, not money or holdings. This export is not a financial or tax statement.'});
   }
   throw new HttpError(400,'Unsupported action. Live transfers and trading are not enabled.');
  } catch(error){return fail(res,error);}

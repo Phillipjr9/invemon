@@ -11,6 +11,7 @@ await pg.exec(fs.readFileSync(new URL('../db/005_authenticator_mfa.sql',import.m
 await pg.exec(fs.readFileSync(new URL('../db/006_funding_sandbox.sql',import.meta.url),'utf8'));
 await pg.exec(fs.readFileSync(new URL('../db/007_production_ledger.sql',import.meta.url),'utf8'));
 await pg.exec(fs.readFileSync(new URL('../db/019_legal_acceptance.sql',import.meta.url),'utf8'));
+await pg.exec(fs.readFileSync(new URL('../db/024_policy_acceptance_history.sql',import.meta.url),'utf8'));
 function query(text, values=[]) {
  return { text, values, then(resolve,reject) { return pg.query(text,values).then(result=>result.rows).then(resolve,reject); } };
 }
@@ -114,5 +115,16 @@ test('account deletion cascades data and revokes access; auth rate limiting',asy
  // Isolated IP, exhaust exactly the configured auth budget.
  for(let i=0;i<15;i++)await call(auth,{data:{action:'login',email:'x',password:''},ip:'9.9.9.9'});
  assert.equal((await call(auth,{data:{action:'login',email:'x',password:''},ip:'9.9.9.9'})).status,429);
+});
+
+test('password login quota follows normalized account email across IPs and includes unknown accounts',async()=>{
+ const email='distributed-limit@example.invalid';
+ for(let i=0;i<30;i++)assert.equal((await call(auth,{ip:`distributed-${i}`,data:{action:'login',email:i%2?email:email.toUpperCase(),password:'wrong password'}})).status,401);
+ assert.equal((await call(auth,{ip:'distributed-31',data:{action:'login',email,password:'wrong password'}})).status,429);
+ const independent=await call(auth,{ip:'independent-ip',data:{action:'login',email:'another-limit@example.invalid',password:'wrong password'}});assert.equal(independent.status,401);
+ const knownEmail='known-login-limit@example.invalid';
+ const registered=await call(auth,{ip:'known-register',data:{...registration,email:knownEmail}});assert.equal(registered.status,201);
+ for(let i=0;i<30;i++)assert.equal((await call(auth,{ip:`known-source-${i}`,data:{action:'login',email:knownEmail,password:'wrong password'}})).status,401);
+ assert.equal((await call(auth,{ip:'known-source-31',data:{action:'login',email:knownEmail,password:registration.password}})).status,429,'correct password does not reset an exhausted account quota');
  await pg.close();
 });

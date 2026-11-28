@@ -3,12 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 const pg = new PGlite();
-await pg.exec(fs.readFileSync(new URL('../db/001_accounts.sql',import.meta.url),'utf8'));
-await pg.exec(fs.readFileSync(new URL('../db/002_email_notifications.sql',import.meta.url),'utf8'));
-await pg.exec(fs.readFileSync(new URL('../db/003_account_tokens.sql',import.meta.url),'utf8'));
-await pg.exec(fs.readFileSync(new URL('../db/004_support_threads.sql',import.meta.url),'utf8'));
-await pg.exec(fs.readFileSync(new URL('../db/005_authenticator_mfa.sql',import.meta.url),'utf8'));
-await pg.exec(fs.readFileSync(new URL('../db/019_legal_acceptance.sql',import.meta.url),'utf8'));
+for(const file of fs.readdirSync(new URL('../db/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())await pg.exec(fs.readFileSync(new URL('../db/'+file,import.meta.url),'utf8'));
 function query(text, values=[]) {
  return { text, values, then(resolve,reject) { return pg.query(text,values).then(result=>result.rows).then(resolve,reject); } };
 }
@@ -107,4 +102,20 @@ test('deleting owner removes ticket threads, including internal notes',async()=>
  assert.equal((await call(auth,{cookie:owner.cookie,data:{action:'delete',currentPassword:password}})).status,200);
  assert.equal((await pg.query('SELECT * FROM support_requests')).rows.length,0);
  assert.equal((await pg.query('SELECT * FROM support_messages')).rows.length,0);
+});
+
+test('readiness detects financial/staff tables, columns, routines and disabled protection triggers',async()=>{
+ const authorization=`Bearer ${process.env.OPS_SECRET}`;
+ const read=()=>call(health,{method:'GET',authorization});
+ for(const table of ['ledger_journals','staff_access','account_policy_acceptances']){
+  await pg.exec(`ALTER TABLE ${table} RENAME TO ${table}_hidden`);
+  try{const r=await read();assert.equal(r.status,503);assert.ok(r.value.schema.missingTables.includes(table));}finally{await pg.exec(`ALTER TABLE ${table}_hidden RENAME TO ${table}`);}
+ }
+ await pg.exec('ALTER TABLE funding_requests RENAME COLUMN credited_journal_id TO hidden_journal');
+ try{const r=await read();assert.equal(r.status,503);assert.ok(r.value.schema.missingColumns.includes('funding_requests.credited_journal_id'));}finally{await pg.exec('ALTER TABLE funding_requests RENAME COLUMN hidden_journal TO credited_journal_id');}
+ await pg.exec('ALTER FUNCTION reconcile_production_deposit(uuid,text,text,text,numeric,text) RENAME TO hidden_reconcile');
+ try{const r=await read();assert.equal(r.status,503);assert.ok(r.value.schema.missingFunctions.some(n=>n.startsWith('reconcile_production_deposit(')));}finally{await pg.exec('ALTER FUNCTION hidden_reconcile(uuid,text,text,text,numeric,text) RENAME TO reconcile_production_deposit');}
+ await pg.exec('ALTER TABLE funding_requests DISABLE TRIGGER funding_email');
+ try{const r=await read();assert.equal(r.status,503);assert.ok(r.value.schema.missingTriggers.includes('funding_requests.funding_email'));}finally{await pg.exec('ALTER TABLE funding_requests ENABLE TRIGGER funding_email');}
+ assert.equal((await read()).status,200);
 });

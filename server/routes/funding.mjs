@@ -1,3 +1,4 @@
+import {requireCurrentPolicy} from '../legal.mjs';
 import {productionCredentialsConfigured} from '../nowpayments-production.mjs';
 import {headers,guard,session,body,rateLimit,db,HttpError,fail} from '../core.mjs';
 import {requireFundingAdmin,updateBankInstructions,createProductionInvoice,liveDepositsEnabled} from '../funding.mjs';
@@ -14,6 +15,7 @@ export default async function handler(req,res){
   if(input.action==='bank-update')return res.status(200).json(await updateBankInstructions(user,input));
   if(input.action==='create-invoice'){
    if(typeof input.amount!=='string')throw new HttpError(400,'Enter a USD deposit amount.');
+   await requireCurrentPolicy(sql,user.id);
    return res.status(200).json(await createProductionInvoice(user,input.amount));
   }
   throw new HttpError(400,'Unsupported funding action.');

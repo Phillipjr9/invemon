@@ -24,7 +24,7 @@ try{
   if(view==='customers')return r.fulfill({json:{customers:[{id:customer,email:'customer@example.com',email_verified_at:'2026-11-27',created_at:'2026-11-27'}]}});
   if(view==='customer-workspace')return r.fulfill({json:{customer:{id:customer,email:'customer@example.com'},balances:[{asset:'USD:BANK',total_units:'10000',reserved_units:'2500',available_units:'7500',decimals:2}],assets:[{code:'USD:BANK',decimals:2}],payments:[],withdrawals:[],trades:[],adjustments:[],adjustmentsEnabled:false,limit:100}});
   if(view==='account')return r.fulfill({json:{customer:{id:customer,email:'customer@example.com',email_verified_at:'2026-11-27'},balances:[{asset:'USD:BANK',total_units:'10000',reserved_units:'2500',available_units:'7500',decimals:2}]}});
-  return r.fulfill({json:{requests:[{id,user_id:customer,email:'customer@example.com',asset:'USD:BANK',units:'2500',decimals:2,state:decision==='rejected'?'released':'held',revision,decision,created_at:'2026-11-27T10:00:00Z'}],payoutsEnabled:false,role:'admin'}});
+  return r.fulfill({json:{requests:[{id,user_id:customer,email:'customer@example.com',asset:'USD:BANK',units:'2500',decimals:2,state:decision==='rejected'?'released':'held',revision,decision,created_at:'2026-11-27T10:00:00Z'}],payoutsEnabled:false,role:'admin',permissions:['customers','deposits','withdrawals','orders','analytics']}});
  });
  await page.goto(`${process.env.SERVER_TEST_BASE_URL||'http://localhost:5187'}/#admin`);await page.getByRole('alert').waitFor();assert.equal(await page.getByRole('heading',{name:'Customer lookup'}).count(),0);
  allowed=true;await page.getByRole('button',{name:'Refresh workspace'}).click();await page.getByText('Loaded withdrawals',{exact:true}).waitFor();

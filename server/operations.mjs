@@ -1,3 +1,4 @@
+import schemaContract from './schema-contract.json' with {type:'json'};
 import { timingSafeEqual } from 'node:crypto';
 import { HttpError } from './core.mjs';
 
@@ -7,4 +8,12 @@ export function requireOperations(req) {
  const expected=Buffer.from(`Bearer ${secret}`),actual=Buffer.from(String(req.headers.authorization||''));
  if(expected.length!==actual.length||!timingSafeEqual(expected,actual))throw new HttpError(401,'Unauthorized.');
 }
-export const REQUIRED_TABLES=['app_users','app_sessions','demo_workspaces','app_rate_limits','support_requests','security_events','email_preferences','email_outbox','account_action_tokens','support_messages'];
+export const REQUIRED_TABLES=schemaContract.tables;
+export async function schemaReadiness(sql){
+ const tables=await sql`SELECT table_name AS name FROM information_schema.tables WHERE table_schema='public'`;
+ const columns=await sql`SELECT table_name||'.'||column_name AS name FROM information_schema.columns WHERE table_schema='public'`;
+ const functions=await sql`SELECT p.proname||'('||oidvectortypes(p.proargtypes)||')' AS name FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public'`;
+ const triggers=await sql`SELECT c.relname||'.'||t.tgname AS name FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal AND t.tgenabled IN ('O','A')`;
+ const missing=(expected,found)=>{const names=new Set(found.map(r=>r.name));return expected.filter(n=>!names.has(n));};
+ return {missingTables:missing(schemaContract.tables,tables),missingColumns:missing(schemaContract.columns,columns),missingFunctions:missing(schemaContract.functions,functions),missingTriggers:missing(schemaContract.triggers,triggers)};
+}

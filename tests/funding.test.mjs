@@ -11,6 +11,7 @@ await pg.exec(fs.readFileSync(new URL('../db/005_authenticator_mfa.sql',import.m
 await pg.exec(fs.readFileSync(new URL('../db/006_funding_sandbox.sql',import.meta.url),'utf8'));
 await pg.exec(fs.readFileSync(new URL('../db/007_production_ledger.sql',import.meta.url),'utf8'));
 await pg.exec(fs.readFileSync(new URL('../db/019_legal_acceptance.sql',import.meta.url),'utf8'));
+await pg.exec(fs.readFileSync(new URL('../db/024_policy_acceptance_history.sql',import.meta.url),'utf8'));
 await pg.exec(fs.readFileSync(new URL('../db/020_production_funding.sql',import.meta.url),'utf8'));
 function query(text, values=[]) {
  return { text, values, then(resolve,reject) { return pg.query(text,values).then(result=>result.rows).then(resolve,reject); } };

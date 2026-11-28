@@ -1,3 +1,4 @@
+import PolicyAcceptance from './components/PolicyAcceptance';
 import LegalPage from './pages/LegalPage';
 import WithdrawalsPage from './pages/WithdrawalsPage';
 import AdminPage from './pages/AdminPage';
@@ -12,11 +13,11 @@ import HomePage from './pages/HomePage';
 import ServerAuthPage from './pages/ServerAuthPage';
 import { SERVER_ACCOUNTS, api, accountAction } from './services/api';
 
-type View = 'home' | 'admin-login' | 'signup' | 'login' | 'dashboard' | 'emails' | 'reset' | 'verify' | 'support' | 'funding' | 'admin' | 'withdrawals' | 'terms' | 'privacy' | 'risk' | 'funding-conditions';
+type View = 'policies' | 'home' | 'admin-login' | 'signup' | 'login' | 'dashboard' | 'emails' | 'reset' | 'verify' | 'support' | 'funding' | 'admin' | 'withdrawals' | 'terms' | 'privacy' | 'risk' | 'funding-conditions';
 const getView = (): View => {
   const path = window.location.hash.slice(1).split('?')[0];
   if(path === 'deposit') return 'funding';
-  return ['admin-login', 'signup', 'login', 'dashboard', 'emails', 'reset', 'verify', 'support', 'funding', 'admin', 'withdrawals', 'terms', 'privacy', 'risk', 'funding-conditions'].includes(path) ? path as View : 'home';
+  return ['policies', 'admin-login', 'signup', 'login', 'dashboard', 'emails', 'reset', 'verify', 'support', 'funding', 'admin', 'withdrawals', 'terms', 'privacy', 'risk', 'funding-conditions'].includes(path) ? path as View : 'home';
 };
 export default function App() {
   const [view, setView] = useState<View>(getView);
@@ -48,6 +49,7 @@ export default function App() {
   }, [sessionReady, account?.adminRole, view]);
   return <>
     <ThemeToggle />
+    {view==='policies'&&<PolicyAcceptance/>}
     {(view==='terms'||view==='privacy'||view==='risk'||view==='funding-conditions')&&<LegalPage documentId={view}/>}
     {view === 'admin' && !sessionReady && <main className="login-main" role="status">Checking your account session…</main>}
     {view === 'admin' && sessionReady && !account && <main className="login-main"><h1>Admin sign-in required</h1><a className="db-btn" href="#admin-login">Sign in to administration</a></main>}

@@ -9,6 +9,7 @@ await pg.exec(fs.readFileSync(new URL('../db/003_account_tokens.sql',import.meta
 await pg.exec(fs.readFileSync(new URL('../db/004_support_threads.sql',import.meta.url),'utf8'));
 await pg.exec(fs.readFileSync(new URL('../db/005_authenticator_mfa.sql',import.meta.url),'utf8'));
 await pg.exec(fs.readFileSync(new URL('../db/019_legal_acceptance.sql',import.meta.url),'utf8'));
+await pg.exec(fs.readFileSync(new URL('../db/024_policy_acceptance_history.sql',import.meta.url),'utf8'));
 function query(text, values=[]) {
  return { text, values, then(resolve,reject) { return pg.query(text,values).then(result=>result.rows).then(resolve,reject); } };
 }
@@ -51,6 +52,8 @@ test('reset is atomic and single use, revokes sessions, does not verify ownershi
  const raw=lastToken();
  const attempts=await Promise.all([1,2].map(i=>call(auth,{ip:`reset${i}`,data:{action:'reset-password',token:raw,password:'replacement long password!'}})));
  assert.deepEqual(attempts.map(r=>r.status).sort(),[200,400]);
+ assert.equal((await pg.query("SELECT count(*) FROM email_outbox WHERE type='password_changed'")).rows[0].count,1);
+ assert.equal((await pg.query("SELECT count(*) FROM security_events WHERE action='password.reset'")).rows[0].count,1);
  assert.equal((await pg.query('SELECT * FROM app_sessions WHERE user_id=$1',[owner.value.account.serverUserId])).rows.length,0);
  const user=(await pg.query('SELECT * FROM app_users WHERE email=$1',[registration.email])).rows[0];
  assert.equal(await checkPassword('replacement long password!',user.password_hash),true);assert.equal(user.email_verified_at,null);
@@ -82,4 +85,15 @@ test('internal delivery outcome reports rejection while public responses stay ge
  const result=await requestAccountLink({headers:{'x-forwarded-for':'internal-delivery'}},'reset',registration.email);
  assert.deepEqual(result,{accepted:false});
  }finally{globalThis.fetch=originalFetch;}
+});
+
+test('reset notification failure rolls back token consumption, password and session revocation',async()=>{
+ const id=owner.value.account.serverUserId,raw='e'.repeat(64),before=(await pg.query('SELECT password_hash FROM app_users WHERE id=$1',[id])).rows[0].password_hash;
+ await pg.query("INSERT INTO account_action_tokens(user_id,purpose,token_hash,expires_at) VALUES($1,'reset',$2,now()+interval '5 minutes') ON CONFLICT(user_id,purpose) DO UPDATE SET token_hash=excluded.token_hash,expires_at=excluded.expires_at",[id,sha(raw)]);
+ await pg.exec("CREATE FUNCTION fail_reset_notice() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'queue failed'; END; $$;CREATE TRIGGER fail_reset_notice BEFORE INSERT ON email_outbox FOR EACH ROW EXECUTE FUNCTION fail_reset_notice()");
+ try{const result=await call(auth,{ip:'rollback-reset',data:{action:'reset-password',token:raw,password:'Rollback password reset only!'}});assert.equal(result.status,500);}
+ finally{await pg.exec('DROP TRIGGER fail_reset_notice ON email_outbox');}
+ assert.equal((await pg.query('SELECT password_hash FROM app_users WHERE id=$1',[id])).rows[0].password_hash,before);
+ assert.equal((await pg.query('SELECT count(*) FROM account_action_tokens WHERE token_hash=$1',[sha(raw)])).rows[0].count,1);
+ assert.equal((await pg.query("SELECT count(*) FROM security_events WHERE action='password.reset'")).rows[0].count,1);
 });

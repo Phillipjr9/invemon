@@ -37,3 +37,47 @@ test('legal evidence failure rolls back account, welcome email and session creat
  assert.equal((await pg.query("SELECT count(*) FROM app_users WHERE email='rollback@example.com'")).rows[0].count,0);assert.equal((await pg.query('SELECT count(*) FROM email_outbox')).rows[0].count,1);
  await pg.exec('DROP TRIGGER reject_legal ON account_legal_acceptances');
 });
+
+test('invited account can explicitly accept current policies once without changing prior evidence',async()=>{
+ const {hashPassword,sha}=await import('../server/core.mjs');
+ const id=crypto.randomUUID(),raw='f'.repeat(64),pass='Invited policy test password!';
+ await pg.query("INSERT INTO app_users(id,email,password_hash,email_verified_at,mfa_secret) VALUES($1,'invited-policy@example.invalid',$2,now(),'test-only')",[id,await hashPassword(pass)]);
+ await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[sha(raw),id]);
+ const session=`__Host-invemon-session=${raw}`;
+ const status=await call({action:'policy-status'},session);assert.equal(status.result.current,false);assert.deepEqual(status.result.history,[]);
+ for(const key of ['termsAccepted','privacyAcknowledged','riskAcknowledged','adultConfirmed'])assert.equal((await call({...valid,action:'accept-policies',[key]:false},session)).status,400);
+ assert.equal((await call({...valid,action:'accept-policies',policyVersion:'stale'},session)).status,409);
+ const {requireCurrentPolicy}=await import('../server/legal.mjs');await assert.rejects(requireCurrentPolicy(sql,id),/Review and accept/);
+ const {default:funding}=await import('../server/routes/funding.mjs');const {default:withdrawals}=await import('../server/routes/withdrawals.mjs');const {default:trading}=await import('../server/routes/inventory-trading.mjs');
+ async function financial(handler,data){let status,body;await handler({method:'POST',body:data,headers:{origin:process.env.APP_ORIGIN,cookie:session,'content-type':'application/json','x-forwarded-for':`gate-${++calls}`}},{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;}});return{status,body};}
+ process.env.INTERNAL_TRADING_ENABLED='true';
+ assert.equal((await financial(funding,{action:'create-invoice',amount:'10'})).status,403);
+ assert.equal((await financial(trading,{action:'quote',pairId:crypto.randomUUID(),amount:'1'})).status,403);
+ assert.equal((await financial(withdrawals,{action:'save-destination',currentPassword:pass})).status,403);
+ assert.equal((await financial(withdrawals,{action:'cancel',id:crypto.randomUUID(),currentPassword:pass})).status,404,'cancellation not blocked by policy requirement');
+ const accepted=await call({...valid,action:'accept-policies',userId,policyDigest:'forged'},session);assert.equal(accepted.status,200);assert.equal(accepted.result.current,true);assert.equal(accepted.result.history[0].source,'account');
+ assert.equal((await call({...valid,action:'accept-policies'},session)).status,200);
+ assert.equal((await pg.query('SELECT count(*) FROM account_policy_acceptances WHERE user_id=$1',[id])).rows[0].count,1);
+ assert.equal((await pg.query("SELECT count(*) FROM security_events WHERE user_id=$1 AND action LIKE 'policy.accepted:%'",[id])).rows[0].count,1);
+ assert.equal((await pg.query('SELECT count(*) FROM account_policy_acceptances WHERE user_id=$1',[userId])).rows[0].count,0,'client cannot accept for another user');
+ await requireCurrentPolicy(sql,id);
+ for(const query of ['UPDATE account_policy_acceptances SET source=\'account\'','DELETE FROM account_policy_acceptances','TRUNCATE account_policy_acceptances'])await assert.rejects(pg.exec(query),/immutable/);
+ const exported=await call({action:'export'},session);assert.equal(exported.result.policyHistory.length,1);
+ const existing=await call({...valid,action:'accept-policies'});assert.equal(existing.result.current,true);assert.equal((await pg.query('SELECT count(*) FROM account_policy_acceptances WHERE user_id=$1',[userId])).rows[0].count,0,'signup acceptance is not duplicated');
+ await pg.query('DELETE FROM app_users WHERE id=$1',[id]);assert.equal((await pg.query('SELECT count(*) FROM account_policy_acceptances WHERE user_id=$1',[id])).rows[0].count,0,'account deletion cascade remains possible');
+ delete process.env.INTERNAL_TRADING_ENABLED;
+});
+
+test('acceptance audit failure rolls back consent and stale historical consent does not authorize current operations',async()=>{
+ const {sha}=await import('../server/core.mjs'),{requireCurrentPolicy}=await import('../server/legal.mjs');
+ const id=crypto.randomUUID(),token='d'.repeat(64);
+ await pg.query("INSERT INTO app_users(id,email,password_hash) VALUES($1,'consent-rollback@example.invalid','unused')",[id]);
+ await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",[sha(token),id]);
+ await pg.query("INSERT INTO legal_policy_bundles(version,digest,documents) VALUES('historical-only',$1,'[]'::jsonb)",['0'.repeat(64)]);
+ await pg.query("INSERT INTO account_policy_acceptances VALUES($1,'historical-only',$2,true,true,true,true,'account',now()-interval '1 year')",[id,'0'.repeat(64)]);
+ await assert.rejects(requireCurrentPolicy(sql,id),/Review and accept/);
+ await pg.exec("CREATE FUNCTION fail_consent_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit unavailable'; END; $$;CREATE TRIGGER fail_consent_audit BEFORE INSERT ON security_events FOR EACH ROW EXECUTE FUNCTION fail_consent_audit()");
+ try{assert.equal((await call({...valid,action:'accept-policies'},`__Host-invemon-session=${token}`)).status,500);}finally{await pg.exec('DROP TRIGGER fail_consent_audit ON security_events');}
+ assert.equal((await pg.query('SELECT count(*) FROM account_policy_acceptances WHERE user_id=$1',[id])).rows[0].count,1);
+ const result=await call({...valid,action:'accept-policies'},`__Host-invemon-session=${token}`);assert.equal(result.status,200);assert.equal(result.result.history.length,2);assert.equal(result.result.current,true);
+});

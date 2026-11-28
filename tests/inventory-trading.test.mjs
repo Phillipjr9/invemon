@@ -10,6 +10,9 @@ mock.module('@neondatabase/serverless',{namedExports:{neon:()=>sql}});process.en
 const {default:handler}=await import('../server/routes/inventory-trading.mjs');const {hashPassword}=await import('../server/core.mjs');
 const user=randomUUID(),other=randomUUID(),source=randomUUID(),sourcePool=randomUUID(),targetPool=randomUUID(),custody=randomUUID(),targetCustody=randomUUID(),pair=randomUUID(),reversePair=randomUUID(),token='a'.repeat(64),otherToken='b'.repeat(64),password='Internal trading test only!';
 await pg.query("INSERT INTO app_users(id,email,password_hash,email_verified_at,mfa_secret) VALUES($1,'inventory@example.com',$2,now(),'test-only'),($3,'other-inventory@example.com',$2,now(),'test-only')",[user,await hashPassword(password),other]);
+const {legalAcceptanceQueries}=await import('../server/legal.mjs');
+// Explicit consent fixtures in the isolated test database only.
+for(const uid of [user,other])for(const statement of legalAcceptanceQueries(sql,uid))await statement;
 for(const [id,t]of [[user,token],[other,otherToken]])await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(t).digest('hex'),id]);
 await pg.exec("INSERT INTO ledger_assets VALUES('USD:BANK',2),('BTC:BITCOIN',8)");
 await pg.query("INSERT INTO ledger_accounts VALUES($1,'USD:BANK','customer_liability',$2),($3,'USD:BANK','clearing',NULL),($4,'BTC:BITCOIN','clearing',NULL),($5,'USD:BANK','custody',NULL),($6,'BTC:BITCOIN','custody',NULL)",[source,user,sourcePool,targetPool,custody,targetCustody]);
