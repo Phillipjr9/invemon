@@ -198,3 +198,50 @@ test('new customer liability accounts are created only for registered assets, wi
  assert.equal((await adjustment({id:randomUUID(),asset:'FAKE:NETWORK',expectedUnits:'0',evidenceRef:'bad-asset-reference'})).status,400);
  delete process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED;
 });
+const staffOperation=(operation,extra={})=>call({method:'POST',data:{action:'staff-management',operation,requestId:randomUUID(),role:'customer',active:true,permissions:[],revision:0,reason:'Approved manual account management',currentPassword:password,...extra}});
+let invited,grantRevision=0;
+test('staff management is Super Admin only, validates roles and fails closed without email delivery',async()=>{
+ process.env.SUPER_ADMIN_IDS='';assert.equal((await call({query:{view:'staff'}})).status,403);assert.equal((await staffOperation('user.create')).status,403);process.env.SUPER_ADMIN_IDS=admin;
+ assert.equal((await staffOperation('user.create',{name:'Invited Person',email:'invited@example.invalid',currentPassword:'wrong'})).status,401);
+ assert.equal((await staffOperation('user.create',{name:'Invited Person',email:'invited@example.invalid'})).status,503);
+ assert.equal((await staffOperation('staff.set',{userId:admin})).status,403);
+ assert.equal((await staffOperation('staff.set',{userId:customer,role:'super_admin'})).status,400);
+ assert.equal((await staffOperation('staff.set',{userId:customer,role:'admin',permissions:['balance-edit']})).status,400);
+});
+test('manual invitations create no money, legal acceptance, email verification or customer sessions',async()=>{
+ const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>({id:'test-mail'})});
+ process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='test@example.invalid';
+ try{
+  const requestId=randomUUID();const payload={requestId,name:'Invited Person',email:'invited@example.invalid',role:'admin',permissions:['customers']};
+  const result=await staffOperation('user.create',payload);assert.equal(result.status,200);assert.equal(result.body.id,requestId);assert.equal(result.body.customerFundsChanged,false);invited=requestId;
+  assert.equal((await staffOperation('user.create',payload)).status,200,'same request does not duplicate account');
+  assert.equal((await staffOperation('user.create',{...payload,email:'changed@example.invalid'})).status,409);
+  const u=(await pg.query('SELECT * FROM app_users WHERE id=$1',[invited])).rows[0];assert.equal(u.email_verified_at,null);assert.equal(u.mfa_secret,null);assert.equal(u.profile.name,'Invited Person');
+  assert.equal((await pg.query('SELECT count(*) FROM ledger_accounts WHERE user_id=$1',[invited])).rows[0].count,0);
+  assert.equal((await pg.query('SELECT count(*) FROM account_legal_acceptances WHERE user_id=$1',[invited])).rows[0].count,0);
+  assert.equal((await pg.query('SELECT count(*) FROM app_sessions WHERE user_id=$1',[invited])).rows[0].count,0);
+  assert.equal((await pg.query('SELECT count(*) FROM account_action_tokens WHERE user_id=$1',[invited])).rows[0].count,2);
+  assert.equal((await staffOperation('user.create',{name:'Duplicate Account',email:'invited@example.invalid'})).status,409);
+  const list=await call({query:{view:'staff',search:'invited@'}});assert.equal(list.status,200);assert.equal(list.body.users.length,1);assert.deepEqual(list.body.users[0].permissions,['customers']);grantRevision=list.body.users[0].revision;
+  for(const secret of ['password_hash','mfa_secret','token_hash'])assert.equal(JSON.stringify(list.body).includes(secret),false);
+ }finally{globalThis.fetch=originalFetch;delete process.env.RESEND_API_KEY;delete process.env.EMAIL_FROM;}
+});
+test('limited staff permissions are enforced on every API and revocation deletes sessions',async()=>{
+ const staffToken='d'.repeat(64);await pg.query("UPDATE app_users SET email_verified_at=now(),mfa_secret='staff-test' WHERE id=$1",[invited]);
+ await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(staffToken).digest('hex'),invited]);
+ assert.equal((await call({auth:staffToken,query:{view:'customers',search:'customer@'}})).status,200);
+ for(const view of ['analytics','deposits','orders','inventory','staff','history'])assert.equal((await call({auth:staffToken,query:{view,id:reservation}})).status,403,view);
+ assert.deepEqual((await call({auth:staffToken})).body.requests,[]);
+ assert.equal((await call({method:'POST',auth:staffToken,data:{action:'review'}})).status,403);
+ assert.equal((await call({method:'POST',auth:staffToken,data:{action:'staff-management'}})).status,403);
+ await pg.query('UPDATE app_sessions SET mfa_verified=false WHERE user_id=$1',[invited]);assert.equal((await call({auth:staffToken,query:{view:'customers',search:'customer@'}})).status,401);await pg.query('UPDATE app_sessions SET mfa_verified=true WHERE user_id=$1',[invited]);
+ const id=randomUUID(),data={requestId:id,userId:invited,role:'admin',active:false,permissions:['customers'],revision:grantRevision};
+ assert.equal((await staffOperation('staff.set',data)).status,200);assert.equal((await staffOperation('staff.set',data)).status,200);
+ assert.equal((await call({auth:staffToken})).status,401);
+ await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(staffToken).digest('hex'),invited]);
+ process.env.FUNDING_ADMIN_IDS=admin+','+invited;assert.equal((await call({auth:staffToken})).status,403,'database revocation overrides legacy environment admin');process.env.FUNDING_ADMIN_IDS=admin;
+ assert.equal((await staffOperation('staff.set',{...data,requestId:randomUUID(),active:true})).status,409,'stale revision rejected');
+ const changed=await staffOperation('staff.set',{userId:invited,role:'admin',active:true,permissions:['analytics'],revision:grantRevision+1});assert.equal(changed.status,200);
+ assert.equal((await pg.query('SELECT count(*) FROM app_sessions WHERE user_id=$1',[invited])).rows[0].count,0);
+ for(const command of ['DELETE FROM staff_management_events','UPDATE staff_management_events SET action=\'rewrite\'','TRUNCATE staff_management_events'])await assert.rejects(pg.exec(command),/immutable/);
+});

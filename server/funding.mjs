@@ -2,7 +2,7 @@ import {requireAdmin} from './admin-roles.mjs';
 import { createHmac,timingSafeEqual } from 'node:crypto';
 import { HttpError,db,checkPassword,randomUUID,sha } from './core.mjs';
 import { productionCredentialsConfigured } from './nowpayments-production.mjs';
-export const requireFundingAdmin=user=>requireAdmin(user);
+export const requireFundingAdmin=user=>requireAdmin(user,{superOnly:true});
 export function sandboxEnabled(){return process.env.NOWPAYMENTS_SANDBOX_ENABLED==='true'&&!!process.env.NOWPAYMENTS_SANDBOX_API_KEY&&!!process.env.NOWPAYMENTS_SANDBOX_IPN_SECRET;}
 export function liveDepositsEnabled(){return process.env.NOWPAYMENTS_LIVE_DEPOSITS_ENABLED==='true'&&productionCredentialsConfigured();}
 export function usdAmount(input){

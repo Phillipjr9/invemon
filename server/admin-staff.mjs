@@ -1,0 +1,42 @@
+import {randomBytes} from 'node:crypto';
+import {requireAdmin,STAFF_PERMISSIONS} from './admin-roles.mjs';
+import {checkPassword,hashPassword,HttpError} from './core.mjs';
+import {requestAccountLink} from './account-links.mjs';
+import {emailConfigured} from './notifications.mjs';
+const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
+const bootstrap=id=>(process.env.SUPER_ADMIN_IDS||'').split(',').map(x=>x.trim()).includes(id);
+export async function staffView(sql,user,search=''){
+ requireAdmin(user,{superOnly:true});
+ if(typeof search!=='string'||search.length>100||(search&&search.length<3))throw new HttpError(400,'Search requires 3–100 characters.');
+ const users=await sql`SELECT u.id,u.email,u.profile->>'name' AS name,u.created_at,u.email_verified_at,(u.mfa_secret IS NOT NULL) AS mfa_enabled,s.active,s.permissions,coalesce(s.revision,0) AS revision FROM app_users u LEFT JOIN staff_access s ON s.user_id=u.id WHERE ${search}='' OR strpos(lower(u.email),lower(${search}))>0 OR u.id::text=${search} ORDER BY u.created_at DESC,u.id DESC LIMIT 100`;
+ const events=await sql`SELECT id,actor_id,user_id,action,payload,created_at FROM staff_management_events ORDER BY created_at DESC,id DESC LIMIT 100`;
+ return {users:users.map(u=>({...u,bootstrap:bootstrap(u.id),legacyAdmin:!u.permissions&&(process.env.FUNDING_ADMIN_IDS||'').split(',').map(s=>s.trim()).includes(u.id)})),events,permissions:STAFF_PERMISSIONS,emailConfigured:emailConfigured(),limit:100};
+}
+export async function manageStaff(sql,user,input,req){
+ requireAdmin(user,{superOnly:true});
+ if(!uuid(input.requestId)||!['user.create','staff.set','setup.send'].includes(input.operation)||typeof input.reason!=='string'||input.reason.trim().length<10||input.reason.length>2000)throw new HttpError(400,'Provide a request ID, supported operation and reason of 10–2,000 characters.');
+ if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current Super Admin password.');
+ const id=input.operation==='user.create'?input.requestId:input.userId;
+ if(!uuid(id))throw new HttpError(400,'Select a valid account.');
+ if(input.operation==='staff.set'&&(id===user.id||bootstrap(id)))throw new HttpError(403,'Self-access and bootstrap Super Admin changes are not allowed here.');
+ let data={reason:input.reason.trim()};let hash='';
+ if(input.operation!=='setup.send'){
+  if(!['customer','admin'].includes(input.role)||!Array.isArray(input.permissions)||input.permissions.some(p=>!STAFF_PERMISSIONS.includes(p))||new Set(input.permissions).size!==input.permissions.length||!Number.isInteger(input.revision)||input.revision<0||typeof input.active!=='boolean'||(input.active&&input.permissions.length===0&&input.role==='admin'))throw new HttpError(400,'Select a role, explicit permissions, active state and current revision.');
+  data={...data,role:input.role,active:input.role==='admin'&&input.active,permissions:input.role==='admin'?[...input.permissions].sort():[],revision:input.revision};
+ }
+ if(input.operation==='user.create'){
+  const email=String(input.email||'').trim().toLowerCase(),name=String(input.name||'').trim();
+  if(!/^\S+@\S+\.\S+$/.test(email)||email.length>254||name.length<2||name.length>100||input.revision!==0)throw new HttpError(400,'Enter a valid email and a name of 2–100 characters.');
+  if(!emailConfigured())throw new HttpError(503,'Configure account email delivery before creating invited accounts.');
+  data={...data,email,name};hash=await hashPassword(randomBytes(48).toString('base64url'));
+ }
+ if(input.operation==='setup.send'&&!emailConfigured())throw new HttpError(503,'Account email delivery is not configured.');
+ try{await sql`SELECT admin_manage_staff(${input.requestId}::uuid,${user.id}::uuid,${id}::uuid,${input.operation},${JSON.stringify(data)}::jsonb,${hash})`;}
+ catch(error){if(error.code==='23505')throw new HttpError(409,'An account with this email already exists. Search for it instead.');if(error.code==='40001')throw new HttpError(409,'Access or retry details changed. Reload before submitting another change.');if(error.code==='P0002')throw new HttpError(404,'Account not found.');throw error;}
+ let emailStatus='not_requested';
+ if(input.operation==='user.create'||input.operation==='setup.send'){
+  const rows=await sql`SELECT id,email,email_verified_at FROM app_users WHERE id=${id}`;
+  try{await requestAccountLink(req,'reset',rows[0].email);if(!rows[0].email_verified_at)await requestAccountLink(req,'verify',rows[0].email,rows[0]);emailStatus='requested';}catch{emailStatus='retry_required';}
+ }
+ return {id,saved:true,emailStatus,sessionsRevoked:input.operation==='staff.set',customerFundsChanged:false};
+}

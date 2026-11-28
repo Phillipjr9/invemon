@@ -42,12 +42,18 @@ export async function checkPassword(password, stored) {
  const expected=Buffer.from(hex,'hex');return expected.length===hash.length && timingSafeEqual(hash,expected);
 }
 export function account(user) { return { ...user.profile, email:user.email, serverUserId:user.id, emailVerified:!!user.email_verified_at, mfaEnabled:!!user.mfa_secret }; }
+export async function attachStaffAccess(user){
+ if(!user)return user;
+ try{const rows=await db()`SELECT active,permissions,revision FROM staff_access WHERE user_id=${user.id}`;user.staff_access=rows[0]||null;}
+ catch(error){if(error.code!=='42P01')throw error;user.staff_access=null;} // Pre-022 installs retain only explicit environment roles.
+ return user;
+}
 export async function session(req, required=true) {
  const token=String(req.headers.cookie || '').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName()+'='))?.slice(cookieName().length+1);
  if (!token || !/^[a-f0-9]{64}$/.test(token)) { if(required)throw new HttpError(401,'Sign in to continue.'); return null; }
  const rows=await db()`SELECT u.*, s.token_hash, s.mfa_verified FROM app_users u JOIN app_sessions s ON s.user_id=u.id WHERE s.token_hash=${sha(token)} AND s.expires_at>now() AND (u.mfa_secret IS NULL OR s.mfa_verified)`;
  if(!rows[0] && required)throw new HttpError(401,'Your session expired. Sign in again.');
- return rows[0] || null;
+ return await attachStaffAccess(rows[0] || null);
 }
 export async function issueSession(res, userId, mfaVerified=false) {
  const token=randomBytes(32).toString('hex');

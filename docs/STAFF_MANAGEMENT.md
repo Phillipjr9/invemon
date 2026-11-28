@@ -1,0 +1,31 @@
+# Users & staff management
+
+Super Admin → Users & staff provides customer invitations, limited-admin invitations, assignment, permission editing, revocation, setup-link resend, account search and immutable management history. Only the latest 100 matching accounts and 100 management events are returned. Search by email fragment or exact UUID for older accounts.
+
+## Account creation
+
+An invitation creates an unverified account with a random, unshared password. The administrator never receives the password, setup token or customer session. Existing reset and verification emails are requested; delivery is not guaranteed. Recipients set a password using the expiring reset link and verify their email with the separate verification link. Staff must enroll an authenticator and sign in with MFA before administration is authorized. Nothing bypasses email verification/MFA, posts money, creates a bank destination or records legal acceptance for the recipient.
+
+Creating accounts requires configured email delivery. If a saved account's setup email request needs retry, use Send setup links on the existing account, rather than creating another account. Email delivery status indicates requested, not confirmed inbox receipt. Setup links use existing rate limits and expiry rules. Repeated manual setup requests can invalidate earlier links.
+
+## Roles and enforcement
+
+- Bootstrap Super Admin IDs remain server-managed in SUPER_ADMIN_IDS. This UI cannot create a new Super Admin, remove bootstrap Super Admins, or change the current actor's own staff access.
+- Legacy FUNDING_ADMIN_IDS retain their existing broad Admin permission set until a database grant/revocation exists for that user.
+- A database staff_access row takes precedence over the legacy Admin environment list. An inactive row explicitly revokes staff access; it does not delete or suspend the person's ordinary customer account.
+- Staff permissions: customers (selected customers' balances, deposit history, trades, withdrawals, corrections), deposits (global production deposit monitor), withdrawals (queue/history and review decisions), orders (recovery records), analytics (aggregate record counts).
+- Limited Admin never grants staff management, balance adjustment, inventory/pricing administration, bank drafts or the separate support-desk role. Customers permission intentionally includes read-only financial records; it is not a redacted support role.
+- Permissions are loaded from the database on each authenticated request, not from browser storage or a long-lived token claim. Grant/revoke operations delete the target's existing sessions atomically. Already admitted in-flight requests are not retrospectively canceled.
+- Empty active limited-admin permission sets, unknown permissions, invalid roles and stale revisions are rejected. Every write requires the acting Super Admin's password and a 10–2,000 character reason. Request UUIDs make identical retries idempotent; payload changes under the same ID are rejected.
+
+An account operation never automatically modifies customer finances. This increment does not implement full customer-session impersonation or simulator funds.
+
+## Release
+
+Apply migration 022_staff_management.sql using the complete atomic migration runner before deploying code that exposes Users & staff. The existing production migration build gate may be used only for an explicitly authorized production migration, then RUN_DB_MIGRATIONS must be reset to false. This increment has not itself been deployed or migrated in production.
+
+Pre-022 authentication tolerates an absent staff_access table only to retain the explicit existing environment roles. Other database failures fail closed. Creating/managing database staff requires migration 022 and is not silently emulated if tables are missing.
+
+## Checks
+
+Automated database/API coverage includes invitation validation, role denial, no financial/legal/email/MFA side effects, invitation retry safety, unknown permission rejection, self/bootstrap protection, runtime permission enforcement, session revocation, environment-role revocation precedence, stale revisions and immutable management events. Browser tests cover creation, conflict/password handling, explicit grants, restricted navigation and 320–1440px light/dark layouts with mocked HTTP. Local tests do not establish real email delivery or production authorization state.
