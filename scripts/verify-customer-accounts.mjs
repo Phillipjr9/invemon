@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
- let account=null,balanceFails=false,cryptoFails=false,passwordCalls=0,securityFails=false,hasLedgerRecords=false;
+ let account=null,balanceFails=false,cryptoFails=false,passwordCalls=0,securityFails=false,hasLedgerRecords=false,passwordFails=true;
  await page.route('**/api/inventory-trading',r=>r.fulfill({json:{enabled:false,pairs:[],trades:[]}}));
  await page.route('**/api/orders',r=>r.fulfill({json:{orders:[],accounts:[],executionEnabled:false,quoteEnabled:false}}));
  await page.route('**/api/activity**',r=>r.fulfill({json:{entries:[],nextCursor:null,unreadCount:'0'}}));
@@ -14,7 +14,7 @@ try{
  await page.route('**/api/account',async route=>{
   const input=route.request().method()==='POST'?route.request().postDataJSON():{};
   if(input.action==='register')account={name:input.name,email:input.email,serverUserId:'customer',emailVerified:false,country:'United States',risk:'Balanced'};
-  if(input.action==='password')passwordCalls++;
+  if(input.action==='password'){passwordCalls++;if(passwordFails){await route.fulfill({status:400,json:{error:'Current password is incorrect.'}});return;}account=null;}
   if(input.action==='profile')account={...account,name:input.name,country:input.country,risk:input.risk};
   if(input.action==='delete'){await route.fulfill({status:409,json:{error:'This account has records that must be retained. Contact support.'}});return;}
   if(input.action==='security-overview'&&securityFails){await route.fulfill({status:503,json:{error:'Security overview unavailable'}});return;}
@@ -42,8 +42,24 @@ try{
   await page.getByRole('navigation',{name:'Settings sections'}).getByRole('button',{name:settingsSection,exact:true}).click();
   if(settingsSection==='Security'){
    await page.getByText('This session',{exact:true}).waitFor();securityFails=true;await page.getByRole('button',{name:'Refresh sessions'}).click();await page.getByRole('alert').filter({hasText:'Security overview unavailable'}).waitFor();securityFails=false;await page.getByRole('button',{name:'Retry security overview'}).click();await page.getByText('This session',{exact:true}).waitFor();await page.getByText('Change password',{exact:true}).click();
+   const passwordCard=page.getByRole('region',{name:'Change password',exact:true});
+   const currentInput=passwordCard.getByLabel('Current password',{exact:true});
+   assert.equal(await currentInput.getAttribute('type'),'password');
+   await passwordCard.getByRole('button',{name:'Show password',exact:true}).first().click();
+   assert.equal(await currentInput.getAttribute('type'),'text');
+   assert.equal(await passwordCard.getByLabel('New password',{exact:true}).getAttribute('type'),'password');
+   await passwordCard.getByRole('button',{name:'Hide password',exact:true}).click();
+   assert.equal(await currentInput.getAttribute('type'),'password');
    await page.getByLabel('Current password',{exact:true}).fill('a long secure password!');await page.getByLabel('New password',{exact:true}).fill('a different secure password!');await page.getByLabel('Confirm new password',{exact:true}).fill('a mismatched secure password!');
    await page.getByRole('button',{name:'Change password & sign out',exact:true}).click();await page.getByRole('alert').filter({hasText:'New passwords do not match.'}).waitFor();assert.equal(passwordCalls,0);
+   await passwordCard.getByLabel('Confirm new password',{exact:true}).fill('a different secure password!');
+   await passwordCard.getByText('Your new passwords match.',{exact:true}).waitFor();
+   await passwordCard.getByRole('button',{name:'Show password',exact:true}).first().click();
+   await passwordCard.getByRole('button',{name:'Change password & sign out',exact:true}).click();
+   await passwordCard.getByRole('alert').filter({hasText:'Current password is incorrect.'}).waitFor();
+   assert.equal(passwordCalls,1);
+   for(const label of ['Current password','New password','Confirm new password']){assert.equal(await passwordCard.getByLabel(label,{exact:true}).inputValue(),'');assert.equal(await passwordCard.getByLabel(label,{exact:true}).getAttribute('type'),'password');}
+
    await page.getByText('Change password',{exact:true}).click();await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));await page.waitForTimeout(150);await page.screenshot({path:'.playwright/settings-security.png',fullPage:true});
   }
   if(settingsSection==='Notifications'){
@@ -82,7 +98,7 @@ try{
  await page.getByLabel('Find an asset',{exact:true}).fill('');await page.getByLabel('Asset class',{exact:true}).selectOption('Bond ETFs');await page.locator('.asset-directory strong').filter({hasText:/^BND$/}).waitFor();
  for(const width of [1440,390,320]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
  await page.setViewportSize({width:1440,height:1000});await sidebar.getByRole('button',{name:'Portfolio',exact:true}).click();await page.getByRole('heading',{name:'Recorded asset balances',exact:true}).waitFor();await page.waitForURL('**/#dashboard?section=portfolio');hasLedgerRecords=true;await page.getByRole('button',{name:'Refresh balances'}).click();await page.getByText('1,234,567,890.12345678',{exact:true}).waitFor();await page.getByText('Reserved 23.45',{exact:true}).waitFor();await page.getByText('Unreserved 100',{exact:true}).waitFor();for(const width of [390,320]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}await page.setViewportSize({width:1440,height:1000});
- await sidebar.getByRole('button',{name:'Activity',exact:true}).click();await page.getByRole('heading',{name:'Account activity',exact:true}).waitFor();await page.getByText('+123.45',{exact:true}).waitFor();for(const width of [390,320]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}await page.setViewportSize({width:1440,height:1000});const exportEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Export loaded activity'}).click();assert.equal((await exportEvent).suggestedFilename(),'invemon-loaded-ledger-activity.json');await page.waitForURL('**/#dashboard?section=activity');await page.reload();await page.getByRole('heading',{name:'Account activity',exact:true}).waitFor();await page.goBack();await page.getByRole('heading',{name:'Recorded asset balances',exact:true}).waitFor();hasLedgerRecords=false;await page.getByRole('button',{name:'Refresh balances'}).click();await page.getByRole('heading',{name:'No asset balances recorded'}).waitFor();
+ await sidebar.getByRole('button',{name:'Activity',exact:true}).click();await page.getByRole('heading',{name:'Account activity',exact:true}).waitFor();await page.getByText('+123.45',{exact:true}).waitFor();for(const width of [390,320]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}await page.setViewportSize({width:1440,height:1000});const exportEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Export loaded activity'}).click();assert.equal((await exportEvent).suggestedFilename(),'invemon-loaded-ledger-activity.json');await page.waitForURL('**/#dashboard?section=activity');await page.reload();await page.getByRole('heading',{name:'Account activity',exact:true}).waitFor();await page.goBack();await page.getByRole('heading',{name:'Recorded asset balances',exact:true}).waitFor();hasLedgerRecords=false,passwordFails=true;await page.getByRole('button',{name:'Refresh balances'}).click();await page.getByRole('heading',{name:'No asset balances recorded'}).waitFor();
  await page.setViewportSize({width:1440,height:1000});await sidebar.getByRole('button',{name:'Crypto',exact:true}).click();await page.getByRole('button',{name:'View Bitcoin details',exact:true}).waitFor();
  await page.getByRole('button',{name:'Add Bitcoin to watchlist'}).click();assert.equal(await page.getByRole('button',{name:'Remove Bitcoin from watchlist'}).count(),1);
  for(const width of [390,320]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
@@ -105,5 +121,17 @@ try{
  assert.equal(await page.getByRole('dialog',{name:'Account services'}).count(),0);
  await page.goto(`${base}/#dashboard?section=portfolio`);const trading=page.getByRole('region',{name:'Internal crypto trading'});await trading.getByRole('heading',{name:'Buy, sell & swap crypto'}).waitFor();assert.equal(await trading.getByRole('button',{name:'Get internal quote',exact:true}).isDisabled(),true);
  for(const width of [1440,390,320]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
+ await page.setViewportSize({width:1440,height:1000});
+ await page.getByRole('button',{name:'Settings',exact:true}).click();
+ await page.getByRole('navigation',{name:'Settings sections'}).getByRole('button',{name:'Security',exact:true}).click();
+ passwordFails=false;
+ await page.getByLabel('Current password',{exact:true}).fill('previous secure password!');
+ await page.getByLabel('New password',{exact:true}).fill('replacement secure password!');
+ await page.getByLabel('Confirm new password',{exact:true}).fill('replacement secure password!');
+ await page.getByRole('button',{name:'Change password & sign out',exact:true}).click();
+ await page.getByRole('region',{name:'Change password',exact:true}).waitFor({state:'detached'});
+ assert.equal(account,null);
+ await page.goto(`${base}/#login`);await page.getByLabel('Email address',{exact:true}).waitFor();
+ assert.equal(passwordCalls,2,'successful password update signs out to login');
  assert.deepEqual(errors,[]);console.log('PASS: server registration/profile, ignored browser money, no simulated holdings/actions, clean Settings and 320px layout. HTTP mocked.');
 }finally{await browser.close();}

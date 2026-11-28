@@ -18,6 +18,15 @@ try {
  await page.getByRole('heading',{name:'Set a new password'}).waitFor();
  assert.equal(page.url().includes(token),false);
  await page.getByLabel('New password',{exact:true}).fill('replacement password!');
+ const resetInput=page.getByLabel('New password',{exact:true});
+ const resetToggle=page.getByRole('button',{name:'Show password',exact:true}).first();
+ await resetToggle.focus();await page.keyboard.press('Space');
+ assert.equal(await resetInput.getAttribute('type'),'text');
+ assert.equal(await resetInput.inputValue(),'replacement password!');
+ assert.equal(await page.getByLabel('Confirm new password',{exact:true}).getAttribute('type'),'password');
+ await page.getByRole('button',{name:'Hide password',exact:true}).click();
+ assert.equal(await resetInput.getAttribute('type'),'password');
+ assert.equal(calls.length,1,'visibility toggle must not submit form');
  await page.getByLabel('Confirm new password',{exact:true}).fill('does not match!');
  await page.getByRole('button',{name:'Update password'}).click();
  await page.getByRole('alert').waitFor();assert.equal(calls.length,1);

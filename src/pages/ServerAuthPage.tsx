@@ -1,3 +1,4 @@
+import PasswordInput from '../components/PasswordInput';
 import policies from '../../shared/legal-policies.json';
 import './legal-page.css';
 import { useState, type FormEvent } from 'react';
@@ -32,7 +33,7 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
   <form className="login-form" onSubmit={submit}>
    {register && <div className="login-field"><label htmlFor="server-name">Full name</label><input id="server-name" name="name" required minLength={2} maxLength={100} autoComplete="name" /></div>}
    <div className="login-field"><label htmlFor="server-email">Email address</label><input id="server-email" name="email" type="email" required maxLength={254} autoComplete="email" /></div>
-   {!recover && <div className="login-field"><label htmlFor="server-password">Password</label><input id="server-password" name="password" type="password" required minLength={register ? 12 : 1} maxLength={128} autoComplete={register ? 'new-password' : 'current-password'} />{register && <small>12–128 characters. Use a unique password.</small>}</div>}
+   {!recover && <div className="login-field"><label htmlFor="server-password">Password</label><PasswordInput id="server-password" name="password" required minLength={register ? 12 : 1} maxLength={128} autoComplete={register ? 'new-password' : 'current-password'} />{register && <small>12–128 characters. Use a unique password.</small>}</div>}
    {mfaRequired && !recover && !register && <div className="login-field"><label htmlFor="server-mfa">Authenticator or recovery code</label><input id="server-mfa" name="code" autoComplete="one-time-code" maxLength={40} required spellCheck={false} autoCapitalize="none" /></div>}
    {register && <><div className="login-field"><label htmlFor="server-country">Country of residence</label><select id="server-country" name="country">{COUNTRIES.map(country => <option key={country}>{country}</option>)}</select></div>
     <div className="login-field"><label htmlFor="server-risk">Investment risk profile</label><select id="server-risk" name="risk" defaultValue="Balanced">{RISK_BLUEPRINTS.map(risk => <option key={risk.id}>{risk.id}</option>)}</select></div>

@@ -1,3 +1,4 @@
+import PasswordInput from './PasswordInput';
 import { useEffect, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
 import { api } from '../services/api';
@@ -50,7 +51,7 @@ export default function AuthenticatorSecurity({ account, onAccount }: { account:
    {!account.emailVerified && !status.enabled ? <p className="db-small">Verify your email before enabling an authenticator.</p> : <form className="dialog-form" onSubmit={event => void submit(event)}>
     <fieldset disabled={busy} style={{ border: 0, padding: 0, minWidth: 0 }}>
      {pending && <div style={{ margin: '16px 0' }}><p className="db-small">Scan this QR code in an authenticator app. It is generated locally, not by an external image service.</p>{qr && <img src={qr} width={220} height={220} alt="Authenticator enrollment QR code containing your private setup key" style={{ maxWidth: '100%', height: 'auto' }} />}<p className="db-small">Or enter this private setup key manually:</p><code style={{ display: 'block', overflowWrap: 'anywhere', margin: '10px 0' }}>{pending.secret}</code></div>}
-     <label className="db-field">Confirm password<input type="password" autoComplete="current-password" required maxLength={128} value={password} onChange={event => setPassword(event.target.value)} /></label>
+     <label className="db-field">Confirm password<PasswordInput autoComplete="current-password" required maxLength={128} value={password} onChange={event => setPassword(event.target.value)} /></label>
      {(pending || status.enabled) && <label className="db-field">Current authenticator code<input type="text" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" required maxLength={6} value={code} onChange={event => setCode(event.target.value)} /></label>}
      <div className="db-btn-row" style={{ marginTop: 16 }}>
       {status.enabled ? <><button className="db-btn" type="submit" value="regenerate">Replace recovery codes</button><button className="db-btn" type="submit" value="disable">Disable authenticator</button></> : <button className="db-btn" type="submit" value={pending ? 'confirm' : 'setup'}>{pending ? 'Confirm authenticator' : 'Set up authenticator'}</button>}

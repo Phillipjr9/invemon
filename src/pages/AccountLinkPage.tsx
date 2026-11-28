@@ -1,3 +1,4 @@
+import PasswordInput from '../components/PasswordInput';
 import { useEffect, useState, type FormEvent } from 'react';
 import { accountAction } from '../services/api';
 
@@ -19,7 +20,7 @@ export default function AccountLinkPage({ purpose, onLogin }: { purpose: 'reset'
  return <main className="login-main"><section className="login-form-wrap"><h1>{purpose === 'reset' ? 'Set a new password' : 'Verify your email'}</h1>
   {done ? <p role="status">{purpose === 'reset' ? 'Password updated. All existing sessions were signed out.' : 'Your email address is verified. Sign in or refresh account settings to see the updated status.'}</p> : !token ? <p role="alert">This link is missing its token. Request a new link from sign-in or account settings.</p> : <form className="login-form" onSubmit={submit}>
    <p>Links expire after 30 minutes and can be used only once.</p>
-   {purpose === 'reset' && <><label className="login-field">New password<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required /></label><label className="login-field">Confirm new password<input name="confirm" type="password" autoComplete="new-password" minLength={12} maxLength={128} required /></label></>}
+   {purpose === 'reset' && <><label className="login-field">New password<PasswordInput name="password" autoComplete="new-password" minLength={12} maxLength={128} required /></label><label className="login-field">Confirm new password<PasswordInput name="confirm" autoComplete="new-password" minLength={12} maxLength={128} required /></label></>}
    <button type="submit" className="login-primary" disabled={busy}>{busy ? 'Please wait…' : purpose === 'reset' ? 'Update password' : 'Verify email address'}</button>
   </form>}
   {error && <p role="alert" className="login-alert is-error">{error}</p>}<button className="login-back" onClick={onLogin}>Back to sign in</button>
