@@ -34,3 +34,19 @@ For unattended retries, configure an authorized scheduler to call `/api/email-di
 Tests cover all new rendered templates, stored-recipient delivery with optional opt-outs, financial-event atomic enqueue, same-quote/request/cancel duplicate protection, customer isolation, no staff/bank detail leakage, approval-not-payment, and rollback of both trades and withdrawal holds on queue insertion failure. Existing sender tests cover worker authentication, transient/permanent errors, leases, stale expiration and idempotency. Provider calls are mocked. No production email, real trade or payout was sent during implementation.
 
 Browser validation requires a local Chromium installation; the current sandbox lacks it. No fresh browser pass or real inbox delivery is claimed.
+
+## Funding notifications (023)
+
+Adds `deposit_credited`, `payment_failed`, and `payment_expired` with HTML/plain-text templates and customer email-history labels. These are required transactional notices, not optional marketing preferences.
+
+- A production funding request's first persisted `credited_journal_id` queues its deposit-credit notice atomically with the reconciled journal. A signed callback or provider status `finished` alone cannot trigger a credit email.
+- Production provider-status transitions to `failed`/`expired` queue a reported-status notice only while no credit exists. Messages explicitly instruct checking current status, do not promise refunds and do not claim no funds were sent.
+- Event keys deduplicate per request and notification type, even across repeated status transitions. Sandbox events and historical rows are not backfilled. Customer amounts, bank/wallet details and provider secrets are not copied into email payloads.
+- Production callbacks make a bounded best-effort send after saving the event. Queue insertion failure rolls back the financial credit; provider email delivery failure does not roll it back. Failed callbacks are reported notices, not independently verified settlement evidence.
+- Migration 018's allowed-type constraint now includes the added types so complete migration reapplication cannot reject existing new-type outbox rows.
+
+Release: apply the complete migration runner through 023 and deploy this compatible sender together during a controlled rollout. Migration 023 is additive. Do not run the new trigger with an older sender. This change has not yet been migrated/deployed to production.
+
+Automated tests cover exact-once enqueue/replay, no notice from provider `finished` alone, credited-vs-failed suppression, sandbox exclusion, stored recipient delivery, transaction rollback on queue failure, templates and migration reapplication. All provider calls are mocked; real inbox delivery is not certified.
+
+Still separate operational requirements: configure a secure external scheduler for `/api/email-dispatch` at an interval/capacity that drains three-message batches before the 23-hour expiry, and implement authenticated provider delivery/bounce tracking if inbox outcomes are required. Neither a scheduler nor provider-webhook credentials are silently created by this change. Actual withdrawal-paid notifications remain gated on implementing and recording a genuine payout-completion event; approval remains explicitly not payment.
