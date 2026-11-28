@@ -25,3 +25,13 @@ No simulator, provider-confirmation overwrite, deposit retry/reconciliation muta
 
 ## Validation
 API/PGlite tests cover role/MFA checks, disabled gate, password and precision validation, customer isolation, real payment reads, exact balanced credits/debits, immutable audits, retries, duplicate evidence, stale balances, reservation protection and new customer asset accounts. The real migration runner is reapplied twice in tests. Browser coverage uses mocked HTTP to exercise provider-status distinctions, Super Admin-only controls, stable conflict retries, password clearing and light/dark 320–1440px layouts.
+
+## Hosted activation record
+
+At the owner's request, Vercel production deployment `dpl_5okpsLaEn8hanLYvCDimDDcNDcDV` ran the complete atomic migration set successfully, with build output explicitly confirming `021_customer_operations.sql`. No database credentials were retrieved or printed.
+
+The temporary production `RUN_DB_MIGRATIONS` flag was then returned to `false`. Production `ADMIN_BALANCE_ADJUSTMENTS_ENABLED` was set to `true`. Final deployment `dpl_BkRNSSNfE4WwzMup7tJ3xdr6HC9A`, source `ac1ffae4ede7b583f53a1147eb6b03e2216e0a71`, reached READY/PROMOTED with `www.invemon.org` assigned. PR #13 remained open; deployment was explicitly from the current branch's source, not a merge.
+
+No customer balance correction or provider payment modification was performed for verification. An authenticated Super Admin end-to-end check remains outstanding. Environment activation is not evidence of provider custody, settlement correctness or completed operational review.
+
+`vercel.json` now calls `scripts/vercel-build.mjs`: normal builds only compile; explicitly setting `RUN_DB_MIGRATIONS=true` runs the migration runner first and aborts the build on migration failure. The script rejects migration requests outside `VERCEL_ENV=production`. Keep the flag false for ordinary deployments. The guard's preview rejection, the normal local build, and migration runner reapplication test were verified locally.
