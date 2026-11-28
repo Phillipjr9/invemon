@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
- let account=null,balanceFails=false,cryptoFails=false,passwordCalls=0,securityFails=false,hasLedgerRecords=false,passwordFails=true;
+ let account=null,balanceFails=false,cryptoFails=false,passwordCalls=0,securityFails=false,hasLedgerRecords=false,passwordFails=true,availabilityEnabled=false,availabilityFails=false;
+ await page.route('**/api/funding',r=>r.fulfill(availabilityFails?{status:503,json:{error:'Status temporarily unavailable'}}:{json:{liveEnabled:availabilityEnabled,requests:[],environment:'production',configured:true}}));
+ await page.route('**/api/withdrawals',r=>r.fulfill({json:{submissionEnabled:availabilityEnabled,destinationStorageEnabled:false,destinations:[],requests:[],accounts:[]}}));
  await page.route('**/api/inventory-trading',r=>r.fulfill({json:{enabled:false,pairs:[],trades:[]}}));
  await page.route('**/api/orders',r=>r.fulfill({json:{orders:[],accounts:[],executionEnabled:false,quoteEnabled:false}}));
  await page.route('**/api/activity**',r=>r.fulfill({json:{entries:[],nextCursor:null,unreadCount:'0'}}));
@@ -28,9 +30,19 @@ try{
  await page.goto(`${base}/#dashboard`);await page.getByRole('heading',{name:'Your next chapter.'}).waitFor();
  assert.equal(await page.getByText('Spoofed User',{exact:true}).count(),0);
  await page.goto(`${base}/#signup`);await page.getByLabel('Full name',{exact:true}).fill('Account Owner');await page.getByLabel('Email address',{exact:true}).fill('test@example.com');await page.getByLabel('Password',{exact:true}).fill('long account password!');for(const checkbox of await page.locator('.signup-legal input[type=checkbox]').all())await checkbox.check();await page.getByRole('button',{name:'Create account',exact:true}).click();
- await page.getByRole('heading',{name:'No recorded holdings'}).waitFor();
- await page.getByRole('region',{name:'Available cash'}).getByText('$0.00',{exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Holdings summary unavailable'}).waitFor();
+ await page.getByRole('region',{name:'Recorded cash balance'}).getByText('$0.00',{exact:true}).first().waitFor();
  await page.getByRole('contentinfo',{name:'Invemon platform footer'}).waitFor();
+ const availability=page.getByRole('region',{name:'Account service availability'});
+ await availability.getByRole('link',{name:'Crypto deposits: Not enabled',exact:true}).waitFor();
+ availabilityEnabled=true;await availability.getByRole('button',{name:'Refresh availability'}).click();
+ await availability.getByRole('link',{name:'Crypto deposits: Enabled · checks apply',exact:true}).waitFor();
+ await availability.getByRole('link',{name:'Withdrawal requests: Enabled · checks apply',exact:true}).waitFor();
+ availabilityFails=true;await availability.getByRole('button',{name:'Refresh availability'}).click();
+ await availability.getByRole('link',{name:'Crypto deposits: Status unavailable',exact:true}).waitFor();
+ availabilityFails=false;availabilityEnabled=false;await availability.getByRole('button',{name:'Refresh availability'}).click();
+ await availability.getByRole('link',{name:'Crypto deposits: Not enabled',exact:true}).waitFor();
+
  for(const text of ['Fake deposit','999,999','Sample Portfolio','DEMO WORKSPACE'])assert.equal((await page.locator('body').innerText()).includes(text),false);
  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('heading',{name:'Account & security'}).waitFor();
  for(const name of ['Save demo to cloud','Load cloud demo','Restore sample portfolio','Open sandbox checkout'])assert.equal(await page.getByRole('button',{name,exact:true}).count(),0);
@@ -82,9 +94,21 @@ try{
  for(const width of [390,320]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
  await page.getByRole('complementary',{name:'Dashboard workspace navigation'}).getByRole('button',{name:'Overview',exact:true}).click();
  await page.getByRole('region',{name:'Portfolio summary'}).waitFor();
- await page.getByRole('tab',{name:'Passive Income',exact:true}).click();await page.getByRole('heading',{name:'No income recorded'}).waitFor();
+ await page.getByRole('tab',{name:'Passive Income',exact:true}).click();await page.getByRole('heading',{name:'Income analytics unavailable'}).waitFor();
  await page.getByRole('tab',{name:'Performance',exact:true}).click();
- for(const name of ['Withdraw','Invest','Swap','Sell'])assert.equal(await page.getByRole('button',{name,exact:true}).isDisabled(),true);
+ for(const name of ['Withdraw','Invest','Swap','Sell'])assert.equal(await page.getByRole('button',{name,exact:true}).isDisabled(),false);
+ await page.setViewportSize({width:1440,height:1000});
+ for(const action of ['Invest','Swap','Sell']){
+  await page.getByRole('region',{name:'Quick actions'}).getByRole('button',{name:action,exact:true}).click();
+  await page.getByRole('heading',{name:'Buy, sell & swap crypto',exact:true}).waitFor();
+  await page.getByRole('complementary',{name:'Dashboard workspace navigation'}).getByRole('button',{name:'Overview',exact:true}).click();
+ }
+ await page.getByRole('region',{name:'Quick actions'}).getByRole('button',{name:'Withdraw',exact:true}).click();
+ await page.getByRole('heading',{name:'Saved destinations',exact:true}).waitFor();
+ assert.equal(await page.locator('.withdrawal-page.admin-page').count(),0);
+ await page.getByRole('link',{name:'Back to dashboard',exact:true}).click();
+ await page.getByRole('region',{name:'Portfolio summary'}).waitFor();
+
  for(const theme of ['light','dark'])for(const width of [1440,390,320]){
   await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.setViewportSize({width,height:1000});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${theme} overview overflows at ${width}`);
@@ -97,7 +121,7 @@ try{
  await page.getByLabel('Find an asset',{exact:true}).fill('Apple');await page.locator('.asset-directory strong').filter({hasText:/^AAPL$/}).waitFor();await page.getByRole('button',{name:'View AAPL market chart'}).click();await page.getByRole('button',{name:'Load market chart'}).click();await page.getByRole('button',{name:'Retry chart'}).waitFor();await page.getByRole('button',{name:'Close asset chart'}).click();assert.equal(await page.getByText('MSFT',{exact:true}).count(),0);
  await page.getByLabel('Find an asset',{exact:true}).fill('');await page.getByLabel('Asset class',{exact:true}).selectOption('Bond ETFs');await page.locator('.asset-directory strong').filter({hasText:/^BND$/}).waitFor();
  for(const width of [1440,390,320]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
- await page.setViewportSize({width:1440,height:1000});await sidebar.getByRole('button',{name:'Portfolio',exact:true}).click();await page.getByRole('heading',{name:'Recorded asset balances',exact:true}).waitFor();await page.waitForURL('**/#dashboard?section=portfolio');hasLedgerRecords=true;await page.getByRole('button',{name:'Refresh balances'}).click();await page.getByText('1,234,567,890.12345678',{exact:true}).waitFor();await page.getByText('Reserved 23.45',{exact:true}).waitFor();await page.getByText('Unreserved 100',{exact:true}).waitFor();for(const width of [390,320]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}await page.setViewportSize({width:1440,height:1000});
+ await page.setViewportSize({width:1440,height:1000});await sidebar.getByRole('button',{name:'Portfolio',exact:true}).click();await page.getByRole('heading',{name:'Recorded asset balances',exact:true}).waitFor();await page.waitForURL('**/#dashboard?section=portfolio');hasLedgerRecords=true;await page.getByRole('button',{name:'Refresh balances'}).click();await page.getByText('1,234,567,890.12345678',{exact:true}).waitFor();await page.getByText('Reserved 23.45',{exact:true}).waitFor();await page.getByText('Unreserved 100',{exact:true}).waitFor();await sidebar.getByRole('button',{name:'Overview',exact:true}).click();const cashCard=page.getByRole('region',{name:'Recorded cash balance'});await cashCard.getByText('$123.45',{exact:true}).waitFor();await cashCard.getByText('$23.45',{exact:true}).waitFor();await cashCard.getByText('$100.00',{exact:true}).waitFor();await sidebar.getByRole('button',{name:'Portfolio',exact:true}).click();for(const width of [390,320]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}await page.setViewportSize({width:1440,height:1000});
  await sidebar.getByRole('button',{name:'Activity',exact:true}).click();await page.getByRole('heading',{name:'Account activity',exact:true}).waitFor();await page.getByText('+123.45',{exact:true}).waitFor();for(const width of [390,320]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}await page.setViewportSize({width:1440,height:1000});const exportEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Export loaded activity'}).click();assert.equal((await exportEvent).suggestedFilename(),'invemon-loaded-ledger-activity.json');await page.waitForURL('**/#dashboard?section=activity');await page.reload();await page.getByRole('heading',{name:'Account activity',exact:true}).waitFor();await page.goBack();await page.getByRole('heading',{name:'Recorded asset balances',exact:true}).waitFor();hasLedgerRecords=false,passwordFails=true;await page.getByRole('button',{name:'Refresh balances'}).click();await page.getByRole('heading',{name:'No asset balances recorded'}).waitFor();
  await page.setViewportSize({width:1440,height:1000});await sidebar.getByRole('button',{name:'Crypto',exact:true}).click();await page.getByRole('button',{name:'View Bitcoin details',exact:true}).waitFor();
  await page.getByRole('button',{name:'Add Bitcoin to watchlist'}).click();assert.equal(await page.getByRole('button',{name:'Remove Bitcoin from watchlist'}).count(),1);
@@ -105,7 +129,7 @@ try{
  await page.setViewportSize({width:1440,height:1000});await sidebar.getByRole('button',{name:'Overview',exact:true}).click();
  await page.evaluate(()=>document.documentElement.dataset.theme='light');await page.waitForTimeout(300);await page.screenshot({path:'.playwright/customer-account.png',fullPage:true});
  await page.evaluate(()=>document.documentElement.dataset.theme='dark');await page.waitForTimeout(300);await page.screenshot({path:'.playwright/customer-account-dark.png',fullPage:true});
- balanceFails=true;await page.reload();await page.getByText('Balance unavailable. Please reload to retry.',{exact:true}).waitFor();assert.equal(await page.getByText('$0.00',{exact:true}).count(),0);balanceFails=false;await page.getByRole('button',{name:'Retry balance'}).click();await page.getByRole('region',{name:'Available cash'}).getByText('$0.00',{exact:true}).waitFor();
+ balanceFails=true;await page.reload();await page.getByText('Balance unavailable. Please reload to retry.',{exact:true}).waitFor();assert.equal(await page.getByText('$0.00',{exact:true}).count(),0);balanceFails=false;await page.getByRole('button',{name:'Retry balance'}).click();await page.getByRole('region',{name:'Recorded cash balance'}).getByText('$0.00',{exact:true}).first().waitFor();
 
  // Audit every remaining workspace section through navigation and reload.
  for(const [id,label,heading] of [['yield','Yield & Income','Your income, in view'],['autoinvest','Auto-invest','Build a lasting habit'],['insights','Insights','The bigger picture']]){
