@@ -148,3 +148,53 @@ test('analytics is restricted and aggregates real production requests without sa
  const deposits=result.body.rows.filter(r=>r.series==='deposits');assert.equal(deposits.reduce((n,r)=>n+r.count,0),1);
  assert.deepEqual(result.body.rows.filter(r=>r.series==='trades'),[]);
 });
+test('customer operations shows only selected real customer records and no secrets',async()=>{
+ const result=await call({query:{view:'customer-workspace',id:customer}});
+ assert.equal(result.status,200);assert.equal(result.body.customer.id,customer);assert.equal(result.body.payments.length,1);
+ assert.equal(result.body.payments[0].credited_journal_id,null);assert.deepEqual(result.body.trades,[]);
+ assert.equal(result.body.readOnlyCustomerView,true);assert.equal(result.body.adjustmentsEnabled,false);
+ for(const key of ['password_hash','mfa_secret','token_hash','invoice_url'])assert.equal(JSON.stringify(result.body).includes(key),false);
+ assert.equal((await call({query:{view:'customer-workspace',id:'bad'}})).status,400);
+ assert.equal((await call({query:{view:'customer-workspace',id:randomUUID()}})).status,404);
+ assert.equal((await call({auth:customerToken,query:{view:'customer-workspace',id:customer}})).status,403);
+});
+let adjustmentId=randomUUID();
+const adjustment=(extra={})=>call({method:'POST',data:{action:'balance-adjustment',id:adjustmentId,customerId:customer,asset:'USD:BANK',direction:'credit',amount:'5.00',expectedUnits:'10000',reason:'Reviewed accounting correction test',evidenceRef:'correction-test-001',acknowledged:true,currentPassword:password,...extra}});
+test('real adjustments are fail closed, Super Admin only and password protected',async()=>{
+ assert.equal((await adjustment()).status,503);process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED='true';
+ process.env.SUPER_ADMIN_IDS='';assert.equal((await adjustment()).status,403);process.env.SUPER_ADMIN_IDS=admin;
+ assert.equal((await adjustment({currentPassword:'incorrect'})).status,401);
+ assert.equal((await adjustment({acknowledged:false})).status,400);
+ assert.equal((await adjustment({amount:'1.001'})).status,400);
+ assert.equal((await adjustment({amount:'0'})).status,400);
+ assert.equal((await adjustment({reason:'short'})).status,400);
+ assert.equal((await adjustment({customerId:'bad'})).status,400);
+});
+test('adjustments are exact, balanced, immutable and idempotent without modifying payments',async()=>{
+ const paymentsBefore=(await pg.query('SELECT * FROM funding_requests ORDER BY id')).rows;
+ const first=await adjustment();assert.equal(first.status,200);assert.equal(first.body.providerPaymentChanged,false);
+ const retry=await adjustment();assert.equal(retry.status,200);assert.equal(retry.body.journalId,first.body.journalId);
+ assert.equal((await pg.query('SELECT total_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0].total_units,'10500');
+ assert.equal((await pg.query('SELECT count(*) FROM admin_balance_adjustments')).rows[0].count,1);
+ assert.equal((await pg.query('SELECT sum(units) AS total FROM ledger_entries WHERE journal_id=$1',[first.body.journalId])).rows[0].total,'0');
+ assert.equal((await adjustment({amount:'6.00'})).status,409);
+ assert.equal((await adjustment({id:randomUUID(),expectedUnits:'10500'})).status,409,'same evidence cannot credit twice');
+ assert.deepEqual((await pg.query('SELECT * FROM funding_requests ORDER BY id')).rows,paymentsBefore);
+ for(const command of ['DELETE FROM admin_balance_adjustments','UPDATE admin_balance_adjustments SET reason=\'rewritten\'','TRUNCATE admin_balance_adjustments'])await assert.rejects(pg.exec(command),/immutable/);
+});
+test('stale adjustments and debits into reserved funds roll back atomically',async()=>{
+ assert.equal((await adjustment({id:randomUUID(),evidenceRef:'stale-reference'})).status,409);
+ const reservedBefore=BigInt((await pg.query('SELECT reserved_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0].reserved_units);
+ const held=randomUUID();await pg.query('SELECT reserve_customer_funds($1,$2,$3,$4,$5,$6,$7)',[held,customer,account,'USD:BANK','1000','withdrawal','adjustment-reservation']);
+ const rejected=await adjustment({id:randomUUID(),direction:'debit',amount:'100.00',expectedUnits:'10500',evidenceRef:'insufficient-reference'});assert.equal(rejected.status,409);
+ assert.equal((await pg.query('SELECT count(*) FROM admin_balance_adjustments')).rows[0].count,1);
+ const debit=await adjustment({id:randomUUID(),direction:'debit',amount:'5.00',expectedUnits:'10500',evidenceRef:'debit-reference'});assert.equal(debit.status,200);
+ const b=(await pg.query('SELECT * FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0];assert.equal(b.total_units,'10000');assert.equal(b.reserved_units,(reservedBefore+1000n).toString());assert.equal(b.available_units,(9000n-reservedBefore).toString());
+});
+test('new customer liability accounts are created only for registered assets, with audited history',async()=>{
+ const newCustomer=randomUUID();await pg.query("INSERT INTO app_users(id,email,password_hash) VALUES($1,'new-adjust@example.invalid','unused')",[newCustomer]);
+ const credit=await adjustment({id:randomUUID(),customerId:newCustomer,expectedUnits:'0',evidenceRef:'new-customer-correction'});assert.equal(credit.status,200);
+ const view=await call({query:{view:'customer-workspace',id:newCustomer}});assert.equal(view.status,200);assert.equal(view.body.balances[0].total_units,'500');assert.equal(view.body.adjustments.length,1);assert.deepEqual(view.body.payments,[]);
+ assert.equal((await adjustment({id:randomUUID(),asset:'FAKE:NETWORK',expectedUnits:'0',evidenceRef:'bad-asset-reference'})).status,400);
+ delete process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED;
+});
