@@ -8,6 +8,7 @@ export default async function handler(req,res){
   const user=await session(req);
   const params=new URL(req.url||'/api/balances','https://internal.invalid').searchParams;
   if(params.get('view')==='activity')return res.status(200).json(await readLedgerActivity(db(),user.id,params.get('before')));
+  if(params.get('view')==='portfolios'){const portfolios=await db()`SELECT id,label,strategy,status,created_at FROM investment_portfolios WHERE user_id=${user.id} ORDER BY created_at DESC,id DESC LIMIT 100`;return res.status(200).json({portfolios,notice:'Administrative investment portfolio records only. No trades, allocation of ledger funds, custody or returns are created by opening a portfolio.'});}
   if(params.has('view'))throw new HttpError(400,'Unsupported balance view.');
   const balances=await db()`SELECT b.asset,b.total_units,b.reserved_units,b.available_units,a.decimals FROM ledger_spendable_balances b JOIN ledger_assets a ON a.code=b.asset WHERE b.user_id=${user.id} AND b.kind='customer_liability' ORDER BY b.asset`;
   // No liability accounts/entries is a confirmed empty account, not a failed lookup.

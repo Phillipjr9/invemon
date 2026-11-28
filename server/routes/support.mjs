@@ -43,7 +43,7 @@ export default async function handler(req,res) {
    WHERE id=${id} AND revision=${input.revision} AND (user_id=${user.id} OR ${staff}) RETURNING id,revision,status
   ), posted AS (
    INSERT INTO support_messages(id,request_id,actor_id,actor_role,visibility,message)
-   SELECT ${noteId},id,${user.id},${staff?'staff':'customer'},${visibility},${message} FROM changed WHERE ${note} RETURNING id
+   SELECT ${noteId},id,${user.id},${staff?'staff':'customer'},${input.action==='status'?'public':visibility},${input.action==='status'?'Support status updated to '+next+'.':message} FROM changed WHERE ${note||staff} RETURNING id
   ), logged AS (
    INSERT INTO security_events(id,user_id,action) SELECT ${eventId},${user.id},${note?'support.reply':'support.status'} FROM changed
   ) SELECT * FROM changed`;

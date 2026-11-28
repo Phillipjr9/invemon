@@ -20,6 +20,8 @@ try{
   if(view==='deposits')return r.fulfill({json:{deposits:[]}});
   if(view==='customers')return r.fulfill({json:{customers:[{id:customer,email:'customer@example.invalid'}]}});
   if(view==='account')return r.fulfill({json:{customer:{id:customer,email:'customer@example.invalid'},balances:[balance]}});
+  if(view==='communications')return r.fulfill({json:{threads:[],notices:[],thread:null,messages:[],nextCursor:null}});
+  if(view==='customer-management')return r.fulfill({json:{customer:{id:customer,email:'customer@example.invalid',profile:{name:'Customer'},access_status:'active',owner_id:null,owner_revision:0},portfolios:[],owners:[],events:[],sessionCount:0,superAdmin:true}});
   if(view==='customer-workspace')return r.fulfill({json:{customer:{id:customer,email:'customer@example.invalid'},balances:[balance],assets:[{code:'USD:BANK',decimals:2}],payments:[{id:'deposit-request',amount_usd:'100.00',status:'waiting',provider_id:'invoice-123',provider_payment_id:'payment-456',provider_status:'confirming',reconciliation_status:'pending',credited_journal_id:null,created_at:'2026-11-27T10:00:00Z'}],withdrawals:[],trades:[],adjustments:adjusted?[{id:writes.at(-1).id,actor_id:'staff-test',asset:'USD:BANK',delta_units:'500',before_units:'10000',after_units:'10500',reason:'Reviewed accounting correction',evidence_ref:'evidence-test',journal_id:'journal-test',created_at:'2026-11-27T11:00:00Z'}]:[],adjustmentsEnabled:true,limit:100}});
   return r.fulfill({json:{requests:[],role,permissions:['customers']}});
  });

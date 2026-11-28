@@ -1,3 +1,4 @@
+import communications from '../server/routes/communications.mjs';
 import inventoryTrading from '../server/routes/inventory-trading.mjs';
 // One Vercel function; the original public API URLs are unchanged.
 import {createApiRouter} from '../server/api-router.mjs';
@@ -18,4 +19,4 @@ import notifications from '../server/routes/notifications.mjs';
 import support from '../server/routes/support.mjs';
 import withdrawals from '../server/routes/withdrawals.mjs';
 import workspace from '../server/routes/workspace.mjs';
-export default createApiRouter({'inventory-trading':inventoryTrading,'order-worker':orderWorker,orders,activity,account,admin,balances,'email-dispatch':emailDispatch,'funding-ipn':fundingIpn,funding,goals,health,maintenance,mfa,notifications,support,withdrawals,workspace});
+export default createApiRouter({communications,'inventory-trading':inventoryTrading,'order-worker':orderWorker,orders,activity,account,admin,balances,'email-dispatch':emailDispatch,'funding-ipn':fundingIpn,funding,goals,health,maintenance,mfa,notifications,support,withdrawals,workspace});

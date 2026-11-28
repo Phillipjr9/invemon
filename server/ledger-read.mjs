@@ -10,6 +10,7 @@ export async function readLedgerActivity(sql,userId,before=null){
   WHERE acc.user_id=${userId} AND acc.kind='customer_liability'
   GROUP BY e.journal_id,e.asset,a.decimals
  ) SELECT j.id,j.created_at,(j.reverses IS NOT NULL) AS reversal,
+ EXISTS(SELECT 1 FROM admin_balance_adjustments aa WHERE aa.journal_id=j.id) AS admin,
  jsonb_agg(jsonb_build_object('asset',o.asset,'units',o.units,'decimals',o.decimals) ORDER BY o.asset) AS changes
  FROM ledger_journals j JOIN owned o ON o.journal_id=j.id
  WHERE (${before}::uuid IS NULL OR (j.created_at,j.id)<(

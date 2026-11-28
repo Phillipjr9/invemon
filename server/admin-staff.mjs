@@ -2,22 +2,29 @@ import {randomBytes} from 'node:crypto';
 import {requireAdmin,STAFF_PERMISSIONS} from './admin-roles.mjs';
 import {checkPassword,hashPassword,HttpError} from './core.mjs';
 import {requestAccountLink} from './account-links.mjs';
-import {emailConfigured} from './notifications.mjs';
+import {attemptUserNotifications,emailConfigured} from './notifications.mjs';
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
 const bootstrap=id=>(process.env.SUPER_ADMIN_IDS||'').split(',').map(x=>x.trim()).includes(id);
 export async function staffView(sql,user,search=''){
- requireAdmin(user,{superOnly:true});
+ const role=requireAdmin(user,{permission:'customers'});
  if(typeof search!=='string'||search.length>100||(search&&search.length<3))throw new HttpError(400,'Search requires 3–100 characters.');
+ if(role!=='super_admin'){
+  const users=await sql`SELECT u.id,u.email,u.profile->>'name' AS name,u.created_at,u.email_verified_at,(u.mfa_secret IS NOT NULL) AS mfa_enabled FROM app_users u WHERE admin_owns_customer(${user.id}::uuid,u.id) AND (${search}='' OR strpos(lower(u.email),lower(${search}))>0 OR u.id::text=${search}) ORDER BY u.created_at DESC,u.id DESC LIMIT 100`;
+  const events=await sql`SELECT id,actor_id,user_id,action,payload,created_at FROM staff_management_events WHERE actor_id=${user.id} AND action='user.create' ORDER BY created_at DESC,id DESC LIMIT 100`;
+  return {users:users.map(u=>({...u,active:null,permissions:null,revision:0,bootstrap:false,legacyAdmin:false})),events,permissions:[],emailConfigured:emailConfigured(),limit:100,customerInvitesOnly:true};
+ }
  const users=await sql`SELECT u.id,u.email,u.profile->>'name' AS name,u.created_at,u.email_verified_at,(u.mfa_secret IS NOT NULL) AS mfa_enabled,s.active,s.permissions,coalesce(s.revision,0) AS revision FROM app_users u LEFT JOIN staff_access s ON s.user_id=u.id WHERE ${search}='' OR strpos(lower(u.email),lower(${search}))>0 OR u.id::text=${search} ORDER BY u.created_at DESC,u.id DESC LIMIT 100`;
  const events=await sql`SELECT id,actor_id,user_id,action,payload,created_at FROM staff_management_events ORDER BY created_at DESC,id DESC LIMIT 100`;
  return {users:users.map(u=>({...u,bootstrap:bootstrap(u.id),legacyAdmin:!u.permissions&&(process.env.FUNDING_ADMIN_IDS||'').split(',').map(s=>s.trim()).includes(u.id)})),events,permissions:STAFF_PERMISSIONS,emailConfigured:emailConfigured(),limit:100};
 }
 export async function manageStaff(sql,user,input,req){
- requireAdmin(user,{superOnly:true});
+ const role=requireAdmin(user,{permission:'customers'});
+ if(role!=='super_admin'&&(input.operation!=='user.create'||input.role!=='customer'||!Array.isArray(input.permissions)||input.permissions.length!==0||input.revision!==0))throw new HttpError(403,'Limited Admin may only create customer accounts without staff permissions. Staff changes and setup-link resends require Super Admin.');
  if(!uuid(input.requestId)||!['user.create','staff.set','setup.send'].includes(input.operation)||typeof input.reason!=='string'||input.reason.trim().length<10||input.reason.length>2000)throw new HttpError(400,'Provide a request ID, supported operation and reason of 10–2,000 characters.');
- if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current Super Admin password.');
+ if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
  const id=input.operation==='user.create'?input.requestId:input.userId;
  if(!uuid(id))throw new HttpError(400,'Select a valid account.');
+ if(role!=='super_admin'&&(await sql`SELECT id FROM staff_management_events WHERE id=${input.requestId}::uuid AND actor_id=${user.id} AND action='user.create' AND NOT admin_owns_customer(${user.id}::uuid,user_id)`).length)throw new HttpError(404,'This customer is no longer assigned to you.');
  if(input.operation==='staff.set'&&(id===user.id||bootstrap(id)))throw new HttpError(403,'Self-access and bootstrap Super Admin changes are not allowed here.');
  let data={reason:input.reason.trim()};let hash='';
  if(input.operation!=='setup.send'){
@@ -38,5 +45,6 @@ export async function manageStaff(sql,user,input,req){
   const rows=await sql`SELECT id,email,email_verified_at FROM app_users WHERE id=${id}`;
   try{const reset=await requestAccountLink(req,'reset',rows[0].email);const verify=rows[0].email_verified_at?{accepted:true}:await requestAccountLink(req,'verify',rows[0].email,rows[0]);emailStatus=reset?.accepted&&verify?.accepted?'requested':'retry_required';}catch{emailStatus='retry_required';}
  }
+ await attemptUserNotifications(id);
  return {id,saved:true,emailStatus,sessionsRevoked:input.operation==='staff.set',customerFundsChanged:false};
 }

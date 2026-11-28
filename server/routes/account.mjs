@@ -29,7 +29,7 @@ export default async function handler(req,res) {
    const users=await db()`SELECT * FROM app_users WHERE email=${email}`;
    // Equivalent expensive derivation for unknown users prevents a timing shortcut.
    const valid=await checkPassword(input.password,users[0]?.password_hash || `scrypt:${'0'.repeat(32)}:${'0'.repeat(128)}`);
-   if(!users[0]||!valid)throw new HttpError(401,'Email or password not recognized.');
+   if(!users[0]||!valid||users[0].access_status!=='active')throw new HttpError(401,'Email or password not recognized.');
    if(users[0].mfa_secret){
     if(!input.code)return res.status(200).json({mfaRequired:true});
     await consumeSecondFactor(users[0],input.code);
@@ -89,7 +89,11 @@ export default async function handler(req,res) {
    const supportMessages=await db()`SELECT m.id,m.request_id,m.actor_role,m.message,m.created_at FROM support_messages m JOIN support_requests r ON r.id=m.request_id WHERE r.user_id=${user.id} AND m.visibility='public' ORDER BY m.created_at DESC LIMIT 1000`;
    const preferences=await db()`SELECT sign_in,support_received,workspace_saved FROM email_preferences WHERE user_id=${user.id}`;
    const policyHistory=await db()`SELECT policy_version,policy_digest,accepted_at,source FROM account_policy_acceptances WHERE user_id=${user.id} ORDER BY accepted_at DESC`;
-   return res.status(200).json({policyHistory,legalAcceptance:legalAcceptance[0]||null,supportMessages,emailHistory:emails,emailPreferences:preferences[0]||null,account:account(user),workspace:workspace[0]||null,events,tickets,notice:'Account profile, support and security data. The workspace field is an archived simulation snapshot, not money or holdings. This export is not a financial or tax statement.'});
+   const investmentPortfolios=await db()`SELECT id,label,strategy,status,created_at,updated_at FROM investment_portfolios WHERE user_id=${user.id} ORDER BY created_at DESC,id DESC LIMIT 1000`;
+   const secureThreads=await db()`SELECT id,subject,status,created_at,updated_at FROM communication_threads WHERE user_id=${user.id} ORDER BY created_at DESC,id DESC LIMIT 1000`;
+   const secureMessages=await db()`SELECT m.id,m.thread_id,m.actor_role,m.message,m.created_at FROM communication_messages m JOIN communication_threads t ON t.id=m.thread_id WHERE t.user_id=${user.id} AND m.visibility='public' ORDER BY m.created_at DESC,m.id DESC LIMIT 1000`;
+   const accountNotices=await db()`SELECT id,title,body,active,created_at FROM customer_notices WHERE user_id=${user.id} ORDER BY created_at DESC,id DESC LIMIT 1000`;
+   return res.status(200).json({secureThreads,secureMessages,accountNotices,investmentPortfolios,policyHistory,legalAcceptance:legalAcceptance[0]||null,supportMessages,emailHistory:emails,emailPreferences:preferences[0]||null,account:account(user),workspace:workspace[0]||null,events,tickets,notice:'Account profile, support and security data. The workspace field is an archived simulation snapshot, not money or holdings. This export is not a financial or tax statement.'});
   }
   throw new HttpError(400,'Unsupported action. Live transfers and trading are not enabled.');
  } catch(error){return fail(res,error);}

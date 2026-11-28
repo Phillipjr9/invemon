@@ -1,5 +1,5 @@
 import {db,headers,guard,session,body,rateLimit,HttpError,fail} from '../core.mjs';
-const eventId=/^(journal|withdrawal|review|cancelled):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const eventId=/^(journal|withdrawal|review|cancelled|admin|management|communication):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default async function handler(req,res){
  headers(res);
  try{

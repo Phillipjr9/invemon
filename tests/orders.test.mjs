@@ -123,6 +123,6 @@ test('operations worker endpoint requires bearer auth and rejects request-config
 test('finance admin recovery queue is restricted and exposes states without private quote references',async()=>{
  const {default:adminHandler}=await import('../server/routes/admin.mjs');
  async function queue(){let status=200,result;await adminHandler({method:'GET',query:{view:'orders'},headers:{cookie:`__Host-invemon-session=${token}`}},{setHeader(){},status(n){status=n;return this;},json(v){result=v;return this;}});return{status,result};}
- assert.equal((await queue()).status,403);process.env.FUNDING_ADMIN_IDS=user;
+ assert.equal((await queue()).status,403);process.env.FUNDING_ADMIN_IDS=user;await pg.query('INSERT INTO customer_admin_assignments(user_id,owner_id) VALUES($1,$1)',[user]);
  const response=await queue();assert.equal(response.status,200);assert.equal(response.result.manualFillEnabled,false);assert.ok(response.result.orders.some(o=>o.state==='dispatch_pending'));assert.equal(JSON.stringify(response.result).includes('provider_quote_ref'),false);assert.equal(JSON.stringify(response.result).includes('password_hash'),false);
 });

@@ -1,8 +1,11 @@
+import {requireCustomerScope} from './admin-customer-management.mjs';
+import {attemptUserNotifications} from './notifications.mjs';
 import {requireAdmin} from './admin-roles.mjs';
 import {checkPassword,HttpError,randomUUID} from './core.mjs';
 import {decimalToUnits} from './ledger.mjs';
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 export async function customerWorkspace(sql,user,id){
+ await requireCustomerScope(sql,user,id);
  if(!uuid(id))throw new HttpError(400,'Invalid customer ID.');
  const customers=await sql`SELECT id,email,email_verified_at,created_at FROM app_users WHERE id=${id}`;
  if(!customers.length)throw new HttpError(404,'Customer not found.');
@@ -26,6 +29,7 @@ export async function adjustCustomerBalance(sql,user,input){
  const delta=input.direction==='debit'?'-'+units:units;
  try{
   const rows=await sql`SELECT admin_adjust_customer_balance(${input.id}::uuid,${user.id}::uuid,${input.customerId}::uuid,${input.asset},${delta},${input.expectedUnits},${input.reason.trim()},${input.evidenceRef.trim()}) AS journal_id`;
+  await attemptUserNotifications(input.customerId);
   return {journalId:rows[0].journal_id,adjustmentId:input.id,providerPaymentChanged:false};
  }catch(error){
   if(error.code==='P0002')throw new HttpError(404,'Customer or asset not found.');

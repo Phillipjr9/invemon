@@ -64,7 +64,7 @@ test('ticket writes are atomic, revision checked and status constrained',async()
  const publicReply=await call(support,{cookie:agent.cookie,data:{action:'reply',id,revision,message:'Please try again. <script>not executable</script>',currentPassword:password}});assert.equal(publicReply.status,200);assert.equal(publicReply.value.ticket.status,'waiting');revision=publicReply.value.ticket.revision;
  let result=await call(support,{cookie:agent.cookie,data:{action:'status',id,revision,status:'closed',currentPassword:password}});assert.equal(result.status,200);revision=result.value.ticket.revision;
  result=await call(support,{cookie:owner.cookie,data:{action:'reply',id,revision,message:'Still having trouble.'}});assert.equal(result.status,200);assert.equal(result.value.ticket.status,'open');revision=result.value.ticket.revision;
- assert.equal((await call(support,{method:'GET',cookie:owner.cookie,query:{id}})).value.messages.length,2);
+ const messages=(await call(support,{method:'GET',cookie:owner.cookie,query:{id}})).value.messages;assert.equal(messages.length,3);assert.ok(messages.some(m=>m.actor_role==='staff'&&m.message==='Support status updated to closed.'));
  const events=(await pg.query("SELECT * FROM security_events WHERE action LIKE 'support.%'")).rows;assert.equal(events.length,4);
  delete process.env.SUPPORT_AGENT_IDS;
  assert.equal((await call(support,{method:'GET',cookie:agent.cookie,query:{id}})).status,404);
@@ -95,7 +95,7 @@ test('cleanup defaults to dry-run, requires explicit enablement, only removes ex
  const cleaned=await call(maintenance,{authorization,data:{execute:true}});assert.equal(cleaned.status,200);assert.equal(cleaned.value.dryRun,false);assert.equal(cleaned.value.counts.rate_limits,1000);
  assert.equal((await pg.query("SELECT * FROM app_rate_limits WHERE key LIKE 'expired-%'")).rows.length,5);
  assert.equal((await call(auth,{method:'GET',cookie:owner.cookie})).value.account.email,'owner@example.com');
- assert.equal((await pg.query('SELECT * FROM support_messages')).rows.length,3);assert.equal((await pg.query('SELECT * FROM app_users')).rows.length,3);
+ assert.equal((await pg.query('SELECT * FROM support_messages')).rows.length,4);assert.equal((await pg.query('SELECT * FROM app_users')).rows.length,3);
  const defaultPost=await call(maintenance,{authorization,data:{}});assert.equal(defaultPost.value.dryRun,true);
 });
 test('deleting owner removes ticket threads, including internal notes',async()=>{

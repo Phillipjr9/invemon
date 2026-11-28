@@ -5,5 +5,6 @@ if(process.env.RUN_DB_MIGRATIONS==='true'){
  if(process.env.VERCEL_ENV!=='production')throw new Error('Hosted migrations require an explicitly authorized production build.');
  console.log('Applying the complete numbered database schema atomically.');
  run(['scripts/migrate-neon.mjs']);
+ run(['scripts/verify-deployment-schema.mjs']);
 }
 run(['node_modules/vite/bin/vite.js','build']);
