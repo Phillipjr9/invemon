@@ -50,3 +50,9 @@ Release: apply the complete migration runner through 023 and deploy this compati
 Automated tests cover exact-once enqueue/replay, no notice from provider `finished` alone, credited-vs-failed suppression, sandbox exclusion, stored recipient delivery, transaction rollback on queue failure, templates and migration reapplication. All provider calls are mocked; real inbox delivery is not certified.
 
 Still separate operational requirements: configure a secure external scheduler for `/api/email-dispatch` at an interval/capacity that drains three-message batches before the 23-hour expiry, and implement authenticated provider delivery/bounce tracking if inbox outcomes are required. Neither a scheduler nor provider-webhook credentials are silently created by this change. Actual withdrawal-paid notifications remain gated on implementing and recording a genuine payout-completion event; approval remains explicitly not payment.
+
+### Hosted activation
+
+The pre-release note above is superseded: source `50eca954e75a7e88a6216ff04d0478ddd190adf7` was first deployed READY/PROMOTED as `dpl_DJYGQP99VrCn8wTwhzhg2SGbXa1c` before installing the triggers. The complete hosted migration runner then applied 001–023 atomically in `dpl_Gfr4gE579AYXkP5XsKXoGAKZqhmP` (build logs confirm `023_funding_emails.sql`). RUN_DB_MIGRATIONS was restored to false immediately after starting that build. Final deployment `dpl_D3xXUxmh21BshETxjE7EBFLjcvYH` was verified READY/PROMOTED with www.invemon.org assigned.
+
+Fresh email/migration tests, all mocked browser suites, TypeScript and build passed during activation. No production payment events, balance changes, payouts or historical email backfill were performed to test this release. Actual inbox delivery is still unverified. This activation does not configure automatic retry scheduling, bounce/delivery tracking or a paid-withdrawal completion workflow.
