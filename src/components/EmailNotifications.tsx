@@ -1,3 +1,5 @@
+import Icon from './Icon';
+import './security-panels.css';
 import './transaction-motion.css';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../services/api';
@@ -33,7 +35,7 @@ export default function EmailNotifications({onDirtyChange}:{onDirtyChange?:(dirt
   setBusy(true);setNotice('');try{await load();}finally{setBusy(false);}
  }
 
- return <section className="db-card db-span-4 transaction-flow"><div className="db-card-head"><h2>Email notifications</h2><span className="db-tag info">{data ? data.configured ? 'Provider configured' : 'Delivery not configured' : 'Account emails'}</span></div>
+ return <section className="db-card db-span-4 transaction-flow notification-settings"><div className="db-card-head"><h2><Icon name="mail" size={22}/> Email notifications</h2><span className="db-tag info">{data ? data.configured ? 'Provider configured' : 'Delivery not configured' : 'Account emails'}</span></div>
   <p className="db-small db-muted">Choose useful account updates. Welcome, password-change, settled-trade and withdrawal status notices are transactional messages, not marketing. Email preferences are separate from in-app reminders.</p>
   {data && !data.configured && <p className="db-small" style={{marginTop:12}}>Delivery is off until your administrator configures a verified sender and email provider.</p>}
   {error && <p role="alert" className="db-alert">{error}</p>}{notice && <p role="status" className="db-alert ok flow-success">{notice}</p>}
@@ -42,7 +44,7 @@ export default function EmailNotifications({onDirtyChange}:{onDirtyChange?:(dirt
    ['sign_in','New sign-ins','A notice when your password is used to sign in. Off by default.'],
    ['support_received','Support acknowledgments','A receipt reference when you submit a support request.'],
   ] as const).map(([key,title,description]) => <label className="db-setting" key={key}><span><strong>{title}</strong><small>{description}</small></span><input type="checkbox" checked={Boolean(prefs[key])} onChange={event=>setPrefs({...prefs,[key]:event.target.checked})} /></label>)}
-   <button type="button" className="db-btn" disabled={busy} onClick={()=>void savePreferences()}>Save email preferences</button>
+   <button type="button" className="db-btn" disabled={busy||!dirty} onClick={()=>void savePreferences()}>{busy?'Saving…':'Save email preferences'}</button>
   </fieldset>}
   <div className="db-btn-row" style={{marginTop:18}}><button type="button" className="db-btn ghost" disabled={busy} onClick={()=>void refresh()}>Refresh email status</button></div>
   <p className="db-small db-muted" style={{marginTop:12}}>Accepted means the email provider accepted the message, not that it reached your inbox. Trade and withdrawal emails describe recorded internal events. Withdrawal approval is not payment. Open account activity for the latest status.</p>

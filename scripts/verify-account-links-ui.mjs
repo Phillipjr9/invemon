@@ -17,13 +17,29 @@ try {
  await page.goto(`${base}/#reset?token=${token}`);
  await page.getByRole('heading',{name:'Set a new password'}).waitFor();
  assert.equal(page.url().includes(token),false);
+ for(const theme of ['light','dark'])for(const width of [320,390,1440]){
+  await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.setViewportSize({width,height:1000});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`Recovery overflow ${theme} ${width}`);
+ }
+ await page.screenshot({path:'.playwright/account-reset-upgraded.png',fullPage:true});
  await page.getByLabel('New password',{exact:true}).fill('replacement password!');
+ const resetInput=page.getByLabel('New password',{exact:true});
+ const resetToggle=page.getByRole('button',{name:'Show password',exact:true}).first();
+ await resetToggle.focus();await page.keyboard.press('Space');
+ assert.equal(await resetInput.getAttribute('type'),'text');
+ assert.equal(await resetInput.inputValue(),'replacement password!');
+ assert.equal(await page.getByLabel('Confirm new password',{exact:true}).getAttribute('type'),'password');
+ await page.getByRole('button',{name:'Hide password',exact:true}).click();
+ assert.equal(await resetInput.getAttribute('type'),'password');
+ assert.equal(calls.length,1,'visibility toggle must not submit form');
  await page.getByLabel('Confirm new password',{exact:true}).fill('does not match!');
  await page.getByRole('button',{name:'Update password'}).click();
  await page.getByRole('alert').waitFor();assert.equal(calls.length,1);
  await page.getByLabel('Confirm new password',{exact:true}).fill('replacement password!');
  await page.getByRole('button',{name:'Update password'}).click();
  await page.getByRole('status').waitFor();assert.equal(calls.at(-1).token,token);
+ await page.goto(`${base}/#reset`);await page.reload();await page.getByRole('alert').filter({hasText:'missing its token'}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Update password',exact:true}).count(),0);
  const before=calls.length;
  await page.goto(`${base}/#verify?token=${token}`);
  await page.getByRole('heading',{name:'Verify your email',exact:true}).waitFor();

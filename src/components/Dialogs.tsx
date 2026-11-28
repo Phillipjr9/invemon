@@ -1,9 +1,11 @@
+import PasswordInput from './PasswordInput';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon';
 
 export type InvestmentAccount = {
   serverUserId?: string;
+  adminRole?: 'admin' | 'super_admin' | null;
   emailVerified?: boolean;
   mfaEnabled?: boolean;
   name: string;
@@ -55,7 +57,7 @@ function LoginForm({ account, onAccount, onOpen, onClose, onGoSignup, onGoDashbo
 
   if (complete) return <div className="dialog-success"><SuccessMark /><h2 id="dialog-title">Welcome back.</h2><p>You're signed in as <strong>{account?.email}</strong>. Your investment profile is ready.</p><button className="button button-lime full-width" onClick={() => { onClose(); onGoDashboard?.(); }}>Open dashboard <Icon name="arrow" size={18} /></button><button className="sign-out" onClick={() => onOpen({ type: 'account' })}>View profile</button><small>Your session is stored on this device.</small></div>;
 
-  return <><span className="dialog-eyebrow">Welcome back</span><h2 id="dialog-title">Sign in to Invemon.</h2><p className="dialog-description">Access your portfolio, automated investments, and market insights.</p><form className="dialog-form" onSubmit={submit}><label className="field">Email address<input data-autofocus type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={event => setEmail(event.target.value)} required /></label><label className="field">Password<input type="password" autoComplete="current-password" placeholder="Your password" value={password} onChange={event => setPassword(event.target.value)} required minLength={8} /></label><button className="button button-lime full-width" type="submit">Sign in <Icon name="arrow" size={18} /></button></form><p className="dialog-switch">New to investing? <button onClick={() => goToSignup(onClose, onGoSignup)}>Create an account</button></p></>;
+  return <><span className="dialog-eyebrow">Welcome back</span><h2 id="dialog-title">Sign in to Invemon.</h2><p className="dialog-description">Access your portfolio, automated investments, and market insights.</p><form className="dialog-form" onSubmit={submit}><label className="field">Email address<input data-autofocus type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={event => setEmail(event.target.value)} required /></label><label className="field">Password<PasswordInput autoComplete="current-password" placeholder="Your password" value={password} onChange={event => setPassword(event.target.value)} required minLength={8} /></label><button className="button button-lime full-width" type="submit">Sign in <Icon name="arrow" size={18} /></button></form><p className="dialog-switch">New to investing? <button onClick={() => goToSignup(onClose, onGoSignup)}>Create an account</button></p></>;
 }
 
 function Support() {

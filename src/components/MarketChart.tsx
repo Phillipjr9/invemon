@@ -22,6 +22,7 @@ export function chartSymbol(symbol: string, coinId?: string) {
 }
 
 export default function MarketChart({ symbol, coinId }: { symbol: string; coinId?: string }) {
+ const [expanded,setExpanded]=useState(false);
  const instrument = chartSymbol(symbol, coinId);
  const host = useRef<HTMLDivElement>(null);
  const [enabled, setEnabled] = useState(false);
@@ -56,8 +57,8 @@ export default function MarketChart({ symbol, coinId }: { symbol: string; coinId
   target.append(script);
   return () => { window.clearTimeout(timer); observer.disconnect(); script.onerror = null; target.replaceChildren(); };
  }, [enabled, instrument, theme, attempt, symbol]);
- return <section className="market-chart" aria-label={`${symbol} real market chart`}>
-  <div className="market-chart-heading"><h3>Market price chart</h3><span>EXTERNAL MARKET DATA</span></div>
+ return <section className={`market-chart ${expanded?'market-chart-expanded':''}`} aria-label={`${symbol} real market chart`}>
+  <div className="market-chart-heading"><h3>Market price chart</h3><div className="market-chart-tools"><span>EXTERNAL MARKET DATA</span><button type="button" className="db-btn" aria-pressed={expanded} onClick={()=>setExpanded(value=>!value)}>{expanded?'Standard size':'Expand chart'}</button></div></div>
   {!instrument ? <p role="status">A verified chart listing is not configured for this asset. No generated price history is substituted.</p> : <>
    {!enabled && <div className="market-chart-consent"><p>Explore actual market history for <strong>{instrument}</strong>, with candles, time ranges, and drawing tools.</p><p>Loading connects to TradingView, a third-party service.</p><button type="button" className="db-btn" onClick={() => setEnabled(true)}>Load market chart</button></div>}
    {enabled && status === 'loading' && <p role="status">Loading external chart…</p>}

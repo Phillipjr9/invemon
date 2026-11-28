@@ -159,7 +159,7 @@ export async function getCryptoHistory(id: string, period: CryptoPeriod, signal?
   const params = new URLSearchParams({ start: new Date(Date.now() - days * 86400000 + boundaryBuffer).toISOString(), interval, quote: 'usd' });
   const response = await requestJson<CryptoHistoryPoint[]>(`/tickers/${encodeURIComponent(id)}/historical?${params}`, signal);
   if (!Array.isArray(response)) throw new Error('Price history is not available for this asset.');
-  return response.filter(point => typeof point.timestamp === 'string' && typeof point.price === 'number' && Number.isFinite(point.price));
+  return response.filter(point => typeof point.timestamp === 'string' && Number.isFinite(Date.parse(point.timestamp)) && typeof point.price === 'number' && Number.isFinite(point.price) && point.price >= 0).sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp));
 }
 
 export function formatCryptoPrice(value: number | null): string {

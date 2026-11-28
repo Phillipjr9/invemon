@@ -142,3 +142,9 @@ test('deposit monitor is restricted, production-only, read-only and flags missin
  assert.equal(result.body.deposits.length,1);assert.equal(result.body.deposits[0].id,production);assert.equal(result.body.deposits[0].attention,'settled_without_credit');assert.equal(result.body.deposits[0].credited_journal_id,null);
  assert.equal((await pg.query('SELECT credited_journal_id FROM funding_requests WHERE id=$1',[production])).rows[0].credited_journal_id,null);
 });
+test('analytics is restricted and aggregates real production requests without sandbox records',async()=>{
+ assert.equal((await call({auth:customerToken,query:{view:'analytics'}})).status,403);
+ const result=await call({query:{view:'analytics'}});assert.equal(result.status,200);assert.equal(result.body.timezone,'UTC');assert.equal(result.body.days,30);
+ const deposits=result.body.rows.filter(r=>r.series==='deposits');assert.equal(deposits.reduce((n,r)=>n+r.count,0),1);
+ assert.deepEqual(result.body.rows.filter(r=>r.series==='trades'),[]);
+});

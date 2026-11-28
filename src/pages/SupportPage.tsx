@@ -1,3 +1,5 @@
+import PasswordInput from '../components/PasswordInput';
+import ContactLinks from '../components/ContactLinks';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, accountAction } from '../services/api';
 import { Wordmark } from './HomePage';
@@ -48,8 +50,8 @@ export default function SupportPage({ signedIn, onBack, onLogin }: { signedIn: b
   } catch (err) { setError(err instanceof Error ? err.message : 'Unable to update request.'); }
   finally { setBusy(false); }
  }
- return <main className="support-page"><header className="support-header"><Wordmark /><button className="db-btn" onClick={onBack}>Back to workspace</button></header>
-  <div className="support-intro"><span className="support-eyebrow">A LITTLE GUIDANCE, WHEN YOU NEED IT</span><h1>{staff ? 'Support desk.' : 'Let’s work through it.'}</h1><p>{staff ? 'Restricted staff workspace. Access and updates are authorized on the server.' : 'A place for questions about your Invemon account and simulated workspace.'}</p><p>Never send passwords, identity documents, card numbers, wallet keys, or seed phrases. Not an emergency channel or investment advice.</p></div>
+ return <main className="support-page"><header className="support-header"><Wordmark /><nav className="support-account-nav" aria-label="Support navigation"><a href="#funding">Deposits</a><a href="#withdrawals">Withdrawals</a><button className="db-btn" onClick={onBack}>Back to dashboard</button></nav></header>
+  <ContactLinks/><div className="support-intro"><span className="support-eyebrow">A LITTLE GUIDANCE, WHEN YOU NEED IT</span><h1>{staff ? 'Support desk.' : 'Let’s work through it.'}</h1><p>{staff ? 'Restricted staff workspace. Access and updates are authorized on the server.' : 'A place for questions about your Invemon account, payments and account activity.'}</p><p>Never send passwords, identity documents, card numbers, wallet keys, or seed phrases. Not an emergency channel or investment advice.</p></div>
   {!signedIn ? <section className="support-panel"><h2>Sign in to contact support</h2><p>Your requests and replies are private to your account and authorized support staff.</p><button className="db-btn" onClick={onLogin}>Sign in</button></section> : <>
    {error && <p className="support-error" role="alert">{error} <button className="db-btn" disabled={busy} onClick={() => { setError(''); setReload(v => v + 1); }}>Reload requests</button></p>}
    {notice && <p className="support-notice" role="status">{notice}</p>}
@@ -66,7 +68,7 @@ export default function SupportPage({ signedIn, onBack, onLogin }: { signedIn: b
      <ol className="support-messages">{messages.map(message => <li key={message.id}><article className={`support-message ${message.visibility === 'internal' ? 'is-internal' : ''}`}><span>{message.actor_role === 'staff' ? 'Support team' : 'Customer'}{message.visibility === 'internal' ? ' · INTERNAL NOTE' : ''}</span><p>{message.message}</p><small>{date(message.created_at)}</small></article></li>)}</ol>
      <p className="support-fine">Original request plus up to 100 recent messages. Replies are stored here, not automatically emailed.</p>
      <form className="support-form" onSubmit={event => void update('reply', event)}><label>{staff && visibility === 'internal' ? 'Internal note' : 'Reply'}<textarea aria-label={staff && visibility === 'internal' ? 'Internal note' : 'Reply'} required maxLength={4000} rows={4} value={draft} onChange={event => setDraft(event.target.value)} /></label>
-      {staff && <><label>Visibility<select aria-label="Visibility" value={visibility} onChange={event => setVisibility(event.target.value)}><option value="public">Customer-visible reply</option><option value="internal">Staff-only internal note</option></select></label><label>Confirm staff password<input type="password" autoComplete="current-password" maxLength={128} required value={password} onChange={event => setPassword(event.target.value)} /></label></>}
+      {staff && <><label>Visibility<select aria-label="Visibility" value={visibility} onChange={event => setVisibility(event.target.value)}><option value="public">Customer-visible reply</option><option value="internal">Staff-only internal note</option></select></label><label>Confirm staff password<PasswordInput autoComplete="current-password" maxLength={128} required value={password} onChange={event => setPassword(event.target.value)} /></label></>}
       <button className="db-btn" disabled={busy || detailLoading} type="submit">{visibility === 'internal' ? 'Save internal note' : 'Send reply'}</button>
      </form>
      {staff && <form className="support-form support-status-form" onSubmit={event => void update('status', event)}><label>Request status<select aria-label="Request status" value={nextStatus} onChange={event => setNextStatus(event.target.value)}>{statuses.map(value => <option key={value} value={value}>{statusLabel(value)}</option>)}</select></label><p className="support-fine">Enter your staff password above to confirm a status change.</p><button className="db-btn" disabled={busy || !password || detailLoading} type="submit">Update status</button></form>}
