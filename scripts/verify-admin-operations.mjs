@@ -23,8 +23,8 @@ try{
  await nav.getByRole('button',{name:'System operations',exact:true}).click();
  const system=page.getByRole('region',{name:'System operations',exact:true});await system.getByText('42',{exact:true}).waitFor();await system.getByText(/does not have support-desk permission/).waitFor();
  await nav.getByRole('button',{name:'Email delivery',exact:true}).click();
- const email=page.getByRole('region',{name:'Email delivery monitor',exact:true});await email.getByText('customer@example.invalid · pending',{exact:true}).waitFor();
- await email.getByLabel('Delivery status',{exact:true}).selectOption('failed');await email.getByText('customer@example.invalid · failed',{exact:true}).waitFor();
+ const email=page.getByRole('region',{name:'Email delivery monitor',exact:true});await email.getByText('customer@example.invalid · Pending',{exact:true}).waitFor();
+ await email.getByLabel('Delivery status',{exact:true}).selectOption('failed');await email.getByText('customer@example.invalid · Failed',{exact:true}).waitFor();
  await email.getByRole('checkbox').check();await email.getByLabel('Confirm email batch password',{exact:true}).fill('test password');await email.getByRole('button',{name:'Process up to 3 due emails',exact:true}).click();
  await email.getByText(/Provider accepted: 1;/).waitFor();assert.equal(writes.length,1);assert.equal(writes[0].acknowledged,true);assert.equal(writes[0].currentPassword,'test password');assert.equal(await email.getByLabel('Confirm email batch password',{exact:true}).inputValue(),'');
  await nav.getByRole('button',{name:'Audit log',exact:true}).click();const audit=page.getByRole('region',{name:'Consolidated audit log',exact:true});await audit.getByRole('alert').waitFor();failAudit=false;await audit.getByRole('button',{name:'Refresh audit log',exact:true}).click();await audit.getByText('security · <script>never execute</script>',{exact:true}).waitFor();

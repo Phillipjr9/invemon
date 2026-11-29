@@ -31,7 +31,7 @@ try{
  await page.goto(`${process.env.SERVER_TEST_BASE_URL||'http://localhost:5187'}/#admin`);await page.getByRole('alert').waitFor();assert.equal(await page.getByRole('heading',{name:'Customer lookup'}).count(),0);
  allowed=true;await page.getByRole('button',{name:'Refresh workspace'}).click();await page.getByText('Loaded withdrawals',{exact:true}).waitFor();
  const nav=page.getByRole('navigation',{name:'Administration',exact:true});
- await nav.getByRole('button',{name:'Order recovery',exact:true}).click();await page.getByText('State: uncertain · Funds: held',{exact:true}).waitFor();
+ await nav.getByRole('button',{name:'Order recovery',exact:true}).click();await page.getByText('State: Uncertain · Funds: Funds held',{exact:true}).waitFor();
  await nav.getByRole('button',{name:'Withdrawals',exact:true}).click();await page.getByRole('heading',{name:'Withdrawal reviews'}).waitFor();
  await page.getByRole('button',{name:'Review 11111111'}).click();await page.getByText('No reviews recorded.',{exact:true}).waitFor();
  await page.getByLabel('Decision',{exact:true}).selectOption('approved');await page.getByLabel('Internal review note').fill('Reviewed test reservation');await page.getByLabel('Current password',{exact:true}).fill('test password');page.on('dialog',d=>d.accept());
