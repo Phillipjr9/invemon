@@ -30,6 +30,25 @@ test('link requests fail closed when email is not configured',async()=>{
  assert.equal((await call(auth,{data:{action:'request-reset',email:registration.email}})).status,503);
  process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='Invemon <no-reply@example.com>';
 });
+test('signup automatically sends a single-use verification link; failed delivery preserves signup',async()=>{
+ const email='signup-verify@example.com';
+ const result=await call(auth,{ip:'signup-auto',data:{...registration,email}});
+ assert.equal(result.status,201);assert.equal(result.value.account.emailVerified,false);
+ assert.equal(sent.at(-1).body.subject,'Verify your Invemon email');
+ assert.deepEqual(sent.at(-1).body.to,[email]);
+ const token=lastToken();
+ assert.ok(sent.at(-1).body.text.includes('https://invemon.example/#verify?token='));
+ assert.equal((await call(auth,{data:{action:'verify-email',token}})).status,200);
+ assert.equal((await call(auth,{data:{action:'verify-email',token}})).status,400);
+ assert.equal((await call(auth,{method:'GET',cookie:result.cookie})).value.account.emailVerified,true);
+ deliveryStatus=500;
+ try {
+  const failed=await call(auth,{ip:'signup-email-failed',data:{...registration,email:'signup-failed@example.com'}});
+  assert.equal(failed.status,201);assert.ok(failed.cookie);
+  assert.equal((await call(auth,{method:'GET',cookie:failed.cookie})).value.account.emailVerified,false);
+  assert.equal((await pg.query('SELECT * FROM account_action_tokens WHERE user_id=$1',[failed.value.account.serverUserId])).rows.length,0);
+ }finally{deliveryStatus=200;}
+});
 test('reset response is generic, origin protected; only hashes stored; new links supersede old',async()=>{
  assert.equal((await call(auth,{origin:'https://evil.example',data:{action:'request-reset',email:registration.email}})).status,403);
  const known=await call(auth,{ip:'2',data:{action:'request-reset',email:registration.email}});const old=lastToken();

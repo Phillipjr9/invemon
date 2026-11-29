@@ -20,6 +20,12 @@ export default async function handler(req,res) {
    const data=profile(input), passwordHash=await hashPassword(input.password), id=randomUUID();
    try { const sql=db(); await sql.transaction([sql`INSERT INTO app_users(id,email,password_hash,profile) VALUES (${id},${email},${passwordHash},${JSON.stringify(data)}::jsonb)`,...legalAcceptanceQueries(sql,id),notificationInsert(sql,id,'welcome',{name:data.name},`welcome:${id}`)]);} catch(error){if(error.code==='23505')throw new HttpError(409,'Unable to create this account. Try signing in instead.');throw error;}
    await issueSession(res,id);await audit(id,'account.created');await attemptUserNotifications(id);
+   // Account creation is already committed: email delivery must not turn it into
+   // an apparent failed signup. Profile retains the rate-limited resend action.
+   if(emailConfigured()) {
+    try { await requestAccountLink(req,'verify',email,{id,email,email_verified_at:null}); }
+    catch { console.error('Signup verification email request failed'); }
+   }
    return res.status(201).json({account:{...data,email,serverUserId:id,emailVerified:false,adminRole:null}});
   }
   if(action==='login') {
