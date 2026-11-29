@@ -54,3 +54,9 @@ Tests: `npm run test:team`, full `npm test`, TypeScript and build; browser suite
 On screens up to 800px both directories become a single horizontally scrollable row with scroll snapping, visible arrow controls, keyboard-focusable scroll regions and reduced-motion support. Card portraits shrink to 185px; neither section stacks every profile vertically. Desktop keeps the existing grid. Required photo attribution and biography references move out of individual cards into a single collapsed **Credits & references** section below the spotlight. Credits are retained for licensed photographs; removing a credit from a card does not remove the attribution obligation.
 
 Actual Invemon staff still require confirmed identities, roles and publishing rights through Super Admin. Do not populate Our Team using unrelated public figures, fictional people or inferred employment from a repository/account name.
+
+## Teams we're building fallback
+
+When the public team endpoint successfully returns no published members, the homepage now shows **Teams we’re building**: Investment Research, Customer Support, Platform Engineering and Operations. These are descriptions of focus areas, with original vector role illustrations, not employee biographies or claims that specific staff have been hired. No random names, stock headshots, fabricated credentials, social accounts or production staff records are created. The cards share the compact mobile horizontal rail.
+
+Publishing the first genuine profile through Super Admin automatically replaces this fallback with **Our Team** and the published members. Unpublishing every member restores the focus-area cards. Loading failures still display an explicit retry state rather than masquerading as an empty team. Super Admin-only publication, affiliation attestation and portrait rights checks are unchanged.
