@@ -1,0 +1,38 @@
+// Read-only indicative valuation. Never used to authorize a financial operation.
+const markets={
+ 'BTC:BITCOIN':['Bitcoin','btc-bitcoin'],
+ 'ETH:ETHEREUM':['Ethereum','eth-ethereum'],'ETH:BASE':['Ethereum','eth-ethereum'],'ETH:ARBITRUM':['Ethereum','eth-ethereum'],
+ 'SOL:SOLANA':['Solana','sol-solana'],'XRP:XRP':['XRP','xrp-xrp'],
+ 'USDC:ETHEREUM':['USD Coin','usdc-usd-coin'],'USDC:BASE':['USD Coin','usdc-usd-coin'],'USDC:POLYGON':['USD Coin','usdc-usd-coin'],
+ 'USDT:ETHEREUM':['Tether','usdt-tether'],'USDT:TRON':['Tether','usdt-tether']
+};
+const cache=new Map(),inflight=new Map();
+export async function marketQuote(id,now=Date.now()){
+ const prior=cache.get(id);if(prior&&now>=prior.fetchedAt&&now-prior.fetchedAt<60000&&prior.updatedAt<=now+60000&&now-prior.updatedAt<=900000)return prior;
+ if(inflight.has(id))return inflight.get(id);
+ const pending=(async()=>{try{
+  const response=await fetch(`https://api.coinpaprika.com/v1/tickers/${id}`,{signal:AbortSignal.timeout(5000),redirect:'error',headers:{Accept:'application/json'}});
+  if(!response.ok)return null;const data=await response.json(),price=data.quotes?.USD?.price,updatedAt=Date.parse(data.last_updated);
+  if(data.id!==id||typeof price!=='number'||!Number.isFinite(price)||price<=0||price>=1e12||!Number.isFinite(updatedAt)||updatedAt>now+60000||now-updatedAt>900000)return null;
+  const fixed=price.toFixed(8);if(!/^\d+\.\d{8}$/.test(fixed)||BigInt(fixed.replace('.',''))===0n)return null;
+  const result={priceUnits:fixed.replace('.',''),updatedAt,fetchedAt:now};cache.set(id,result);return result;
+ }catch{return null;}finally{inflight.delete(id);}})();inflight.set(id,pending);return pending;
+}
+export async function readPortfolio(sql,userId){
+ const rows=await sql`SELECT b.asset,b.total_units,b.reserved_units,b.available_units,a.decimals FROM ledger_spendable_balances b JOIN ledger_assets a ON a.code=b.asset WHERE b.user_id=${userId} AND b.kind='customer_liability' ORDER BY b.asset`;
+ const asOf=new Date().toISOString();
+ const needed=[...new Set(rows.filter(r=>BigInt(r.total_units)!==0n&&markets[r.asset]).map(r=>markets[r.asset][1]))];
+ const quotes=new Map(await Promise.all(needed.map(async id=>[id,await marketQuote(id)])));
+ const holdings=rows.map(r=>{
+  const cash=(r.asset==='USD'||r.asset==='USD:BANK')&&r.decimals===2,market=markets[r.asset],quote=market?quotes.get(market[1]):null,zero=BigInt(r.total_units)===0n;
+  const priceUnits=cash?'100000000':quote?.priceUnits||null;
+  const valueUnits=zero?'0':priceUnits!==null?(BigInt(r.total_units)*BigInt(priceUnits)/10n**BigInt(r.decimals)).toString():null;
+  return {asset:r.asset,name:cash?'US dollar balance':market?.[0]||r.asset.split(':')[0],units:r.total_units,reservedUnits:r.reserved_units,unreservedUnits:r.available_units,decimals:r.decimals,
+   priceUnits,valueUnits,priceAsOf:quote?new Date(quote.updatedAt).toISOString():null,valuation:cash?'recorded_usd':quote?'market_estimate':zero?'zero_balance':'unavailable'};
+ });
+ const unvalued=holdings.filter(r=>BigInt(r.units)!==0n&&r.valueUnits===null).map(r=>r.asset);
+ const supportedValueUnits=holdings.reduce((sum,r)=>sum+BigInt(r.valueUnits||'0'),0n).toString();
+ return {holdings,asOf,currency:'USD',valueDecimals:8,supportedValueUnits,totalValueUnits:unvalued.length?null:supportedValueUnits,unvaluedAssets:unvalued,
+  pricingSource:'CoinPaprika for supported crypto assets; recorded USD at face value',maxPriceAgeSeconds:900,costBasisAvailable:false,
+  notice:'Indicative market estimates, not executable quotes, proof of custody, cash availability or guaranteed proceeds. Stablecoins use market prices, not a promised dollar peg. Cost basis and investment returns are not available.'};
+}
