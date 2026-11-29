@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:1100}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
- let role='super_admin',members=[],failSave=true,calls=[];
+ let role='super_admin',members=[],failSave=true,calls=[],failRead=false,malformed=false;
  await page.route('https://upload.wikimedia.org/**',r=>r.abort());
  await page.route('**/api/**',r=>r.fulfill({json:{}}));
  await page.route('**/api/account',r=>r.fulfill({json:{account:{serverUserId:'11111111-1111-4111-8111-111111111111',name:'Team editor',email:'staff@example.com',adminRole:role,emailVerified:true,mfaEnabled:true}}}));
  await page.route('**/api/admin**',r=>r.fulfill({json:{requests:[],role,permissions:[],rows:[],assets:[],inventories:[],pairs:[],events:[],tradingEnabled:false}}));
  await page.route('**/api/team**',r=>{
+  if(r.request().method()==='GET'&&failRead)return r.fulfill({status:503,json:{error:'Test database outage'}});
+  if(r.request().method()==='GET'&&malformed)return r.fulfill({json:{}});
   if(r.request().method()==='GET')return r.fulfill({json:new URL(r.request().url()).searchParams.get('manage')==='true'?{members,events:[]}:{members:members.filter(m=>m.published)}});
   const input=r.request().postDataJSON();calls.push(input);if(failSave)return r.fulfill({status:409,json:{error:'Profile changed. Retry or reconcile.'}});
   const member={...input,image_credit:input.imageCredit,sort_order:input.sortOrder,revision:input.revision+1};members=[...members.filter(m=>m.id!==input.id),member];return r.fulfill({json:{id:input.id,revision:member.revision}});
@@ -17,6 +19,9 @@ try{
  await page.goto(base);await page.getByRole('heading',{name:'Teams we’re building.'}).waitFor();const building=page.getByRole('region',{name:'Teams we’re building',exact:true});assert.equal(await building.locator('article').count(),4);for(const name of ['Investment Research','Customer Support','Platform Engineering','Operations'])await building.getByRole('heading',{name,exact:true}).waitFor();assert.equal(await building.locator('img').count(),0);await page.getByText('Independent profiles for educational purposes.',{exact:true}).waitFor();
  const spotlight=page.getByRole('region',{name:'Investment Leaders Spotlight.'});assert.equal(await spotlight.locator('article').count(),5);assert.equal(await page.locator('#iv-team article').count(),4);await page.setViewportSize({width:390,height:844});await page.emulateMedia({reducedMotion:'reduce'});await page.getByRole('button',{name:'Scroll Teams we’re building right',exact:true}).click();assert.ok(await building.evaluate(e=>e.scrollLeft>0));assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.setViewportSize({width:1440,height:1100});
  for(const name of ['Warren Buffett','Ray Dalio','Mellody Hobson','Howard Marks','Cathie Wood'])await spotlight.getByRole('heading',{name,exact:true}).waitFor();
+ failRead=true;await page.reload();await page.getByText('Published team profiles could not be loaded.',{exact:true}).waitFor();assert.equal(await building.locator('article').count(),4);
+ failRead=false;malformed=true;await page.getByRole('button',{name:'Retry published profiles',exact:false}).click();await page.getByText('Published team profiles could not be loaded.',{exact:true}).waitFor();assert.equal(await building.locator('article').count(),4);
+ malformed=false;await page.getByRole('button',{name:'Retry published profiles',exact:false}).click();await page.getByText('Published team profiles could not be loaded.',{exact:true}).waitFor({state:'hidden'});assert.equal(await building.locator('article').count(),4);
  await page.goto(`${base}/#admin`);await page.getByRole('navigation',{name:'Administration',exact:true}).getByRole('button',{name:'Homepage team',exact:true}).click();
  await page.getByText('No team members yet. Add your first genuine team member below.').waitFor();
  await page.getByLabel('Team member name',{exact:true}).fill('Actual Team Person');await page.getByLabel('Team member role',{exact:true}).fill('Chief Executive Officer');await page.getByLabel('Team member biography',{exact:true}).fill('A real team biography supplied with permission for publication.');await page.getByLabel('Team portrait URL',{exact:true}).fill('/assets/Phone-Mockup-B2GNQEM.png');await page.getByLabel('Team portrait credit',{exact:true}).fill('Business-owned portrait');await page.getByLabel('Team LinkedIn URL',{exact:true}).fill('https://www.linkedin.com/in/example-person/');await page.getByLabel('Publish team member',{exact:true}).check();await page.getByLabel('Confirm team affiliation and publishing rights',{exact:true}).check();await page.getByLabel('Team change reason',{exact:true}).fill('Publish genuine authorized team profile');await page.getByLabel('Team management current password',{exact:true}).fill('current test password');
