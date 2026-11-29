@@ -21,3 +21,28 @@
 /* Keep an exit route available in the compact shell. */
 @media(max-width:1000px){.admin-console .admin-sidebar-bottom{display:flex;flex-basis:100%;align-items:center;flex-wrap:wrap;gap:10px;margin:0;padding:8px 0 0;border:0}.admin-console .admin-sidebar-bottom>svg,.admin-console .admin-sidebar-bottom>small{display:none}.admin-console .admin-sidebar-bottom a{display:inline-flex;align-items:center;min-height:44px;margin:0;padding:8px 12px}}
 .admin-queue-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-block:18px}.admin-console .admin-queue-filters label{font-size:12px;min-width:0}@media(max-width:600px){.admin-queue-filters{grid-template-columns:1fr}}
+/* Compact desktop rail: group headings replace the full-height tool catalog. */
+@media(min-width:1001px){
+ .admin-page.admin-console{display:grid;grid-template-columns:244px minmax(0,1fr);grid-template-rows:auto 1fr;min-height:100dvh}
+ .admin-console .admin-utility{grid-column:1/-1;padding:10px 24px}
+ .admin-page.admin-console .admin-sidebar{position:sticky;top:0;align-self:start;height:100dvh;min-height:0;padding:28px 16px 18px;display:flex;flex-direction:column;gap:20px;overflow:hidden}
+ .admin-console .admin-workspace-label{border:0;padding:0 12px;align-self:stretch}
+ .admin-console .admin-sidebar>a{align-self:flex-start;padding-inline:12px}
+ .admin-console .admin-sidebar nav{display:flex;flex:1;min-height:0;max-height:none;overflow-y:auto;gap:6px;margin:0;padding:2px;scrollbar-width:thin}
+ .admin-console .admin-sidebar nav button{border:0;border-radius:7px;padding:10px 12px;min-height:44px;font-size:12px}
+ .admin-page.admin-console .admin-sidebar nav button[aria-current=page]{background:#204668;border:0;border-radius:7px;box-shadow:inset 3px 0 #8ac7fa}
+ .admin-console .admin-sidebar-bottom{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:16px 10px 0;border-top:1px solid #ffffff26;font-size:11px}
+ .admin-console .admin-sidebar-bottom small{display:block;margin:0;font-size:10px}
+ .admin-console .admin-sidebar-bottom>svg{display:none}
+ .admin-console .admin-sidebar-bottom>a:last-child{display:flex}
+ .admin-console .admin-sidebar-bottom a{display:flex;align-items:center;min-height:40px;padding:8px 10px}
+ .admin-console .admin-main{width:100%;min-width:0;padding-inline:28px;margin:0 auto;display:flex;flex-direction:column}
+ .admin-console .admin-main>.admin-footer{margin-top:auto}
+}
+.admin-console .admin-nav-group{gap:0}.admin-console .admin-group-items{display:grid;gap:3px;padding:2px 0 8px 8px}.admin-console .admin-sidebar nav button.admin-group-toggle{justify-content:space-between;color:#e0e9f4;font-weight:600}.admin-console .admin-sidebar nav .admin-group-toggle>span.admin-group-title{width:auto;text-align:left;display:block}.admin-console .admin-sidebar nav .admin-group-toggle>span:last-child{font-size:17px;width:16px}.admin-nav-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* A shared, visible footer for every Admin workspace, including short pages. */
+.admin-console .admin-main>.admin-footer{border-top:1px solid var(--ad-border);padding:28px 0 0;margin-top:32px;color:var(--ad-muted);font-size:12px}.admin-footer-top{display:flex;align-items:flex-start;justify-content:space-between;gap:24px}.admin-footer .iv-wordmark{font-size:25px;color:var(--ad-text)}.admin-footer-top p{margin:10px 0!important}.admin-footer-top nav{display:flex;gap:6px 20px;flex-wrap:wrap;max-width:400px}.admin-footer a{color:var(--ad-text);text-underline-offset:4px;display:inline-flex;align-items:center;min-height:44px;font-size:12px}.admin-footer .legal-links{border-top:1px solid var(--ad-border);margin-top:16px;padding-top:12px;display:flex;gap:4px 20px;flex-wrap:wrap}.admin-footer .admin-footer-safety{font-size:11px;margin:12px 0;max-width:760px}.admin-footer-bottom{display:flex;justify-content:space-between;gap:16px;border-top:1px solid var(--ad-border);padding-top:16px;margin-top:20px;font-size:11px}.admin-footer-bottom>span:last-child{display:inline-flex;align-items:center;gap:6px}
+@media(min-width:1001px){.admin-console .admin-main>.admin-footer{margin-top:auto}.admin-console .admin-footer:before{content:'';display:block;height:12px}}
+@media(max-width:600px){.admin-footer-top{flex-direction:column;gap:8px}.admin-footer-top nav{gap:0 18px}.admin-footer-bottom{flex-direction:column;gap:8px}.admin-console .admin-main>.admin-footer{padding-top:24px;margin-top:24px}}
+@media(min-width:1001px){.admin-console .admin-mobile-workspace{display:none}.admin-console .admin-sidebar nav .admin-group-toggle>.admin-group-title{font-size:12px;line-height:1.5}.admin-console .admin-overview-grid>.admin-safety-card{align-self:start}.admin-console .admin-workspace-group .admin-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1001px) and (max-width:1200px){.admin-console .admin-workspace-group .admin-shortcuts{grid-template-columns:1fr}}

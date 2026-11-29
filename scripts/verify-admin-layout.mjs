@@ -1,3 +1,4 @@
+import {selectAdminTool} from './admin-navigation-helpers.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
@@ -16,16 +17,22 @@ try{
  assert.equal(await page.getByText('No activity yet',{exact:true}).count(),3);
  await page.getByText('No withdrawal requests to display',{exact:true}).waitFor();
  const nav=page.getByRole('navigation',{name:'Administration',exact:true});
+ assert.equal(await nav.getByRole('button',{name:'Money & trading',exact:true}).getAttribute('aria-expanded'),'false');
+ assert.equal(await nav.getByRole('button',{name:'Deposits',exact:true}).isVisible(),false);
+ await nav.getByRole('button',{name:'Money & trading',exact:true}).click();await nav.getByRole('button',{name:'Deposits',exact:true}).waitFor();
+ await nav.getByRole('button',{name:'Money & trading',exact:true}).click();assert.equal(await nav.getByRole('button',{name:'Deposits',exact:true}).isVisible(),false);
+ assert.ok((await page.locator('.admin-sidebar').boundingBox()).width<300,'desktop uses a compact rail, not a tall header');
+ const footer=page.getByRole('contentinfo',{name:'Administration footer',exact:true});await footer.getByRole('link',{name:'My account',exact:true}).waitFor();await footer.getByRole('link',{name:'Terms of Service',exact:true}).waitFor();
  for(const name of ['Start here','Customers & access','Money & trading','Website','System & oversight'])await nav.getByRole('group',{name,exact:true}).waitFor();
- await page.getByLabel('Find administration tool',{exact:true}).fill('pricing');assert.equal(await nav.getByRole('button').count(),1);await nav.getByRole('button',{name:'Inventory & pricing',exact:true}).waitFor();await page.getByLabel('Find administration tool',{exact:true}).fill('unmatched tool');await nav.getByRole('status').waitFor();await page.getByLabel('Find administration tool',{exact:true}).fill('');
+ await page.getByLabel('Find administration tool',{exact:true}).fill('pricing');assert.equal(await nav.locator('.admin-group-items button').count(),1);await nav.getByRole('button',{name:'Inventory & pricing',exact:true}).waitFor();await page.getByLabel('Find administration tool',{exact:true}).fill('unmatched tool');await nav.getByRole('status').waitFor();await page.getByLabel('Find administration tool',{exact:true}).fill('');
 
  for(const [name,heading] of [['Deposits','Deposit reconciliation monitor'],['Inventory & pricing','Crypto inventory & pricing'],['Bank instructions','US bank deposit instructions'],['Customers','Customer lookup'],['Withdrawals','Withdrawal reviews']]){
-  await nav.getByRole('button',{name,exact:true}).click();await page.getByRole('heading',{name:heading,exact:true}).waitFor({state:'visible'});if(name==='Deposits')await page.getByText('No production deposit requests recorded.',{exact:true}).waitFor();
+  await selectAdminTool(page,name);await page.getByRole('heading',{name:heading,exact:true}).waitFor({state:'visible'});await footer.getByRole('link',{name:'Help & support',exact:true}).waitFor();if(name==='Deposits')await page.getByText('No production deposit requests recorded.',{exact:true}).waitFor();
  }
- await nav.getByRole('button',{name:'Email delivery',exact:true}).click();
+ await selectAdminTool(page,'Email delivery');
  await page.getByLabel('Confirm email batch password',{exact:true}).fill('draft-secret');
- page.once('dialog',d=>d.dismiss());await nav.getByRole('button',{name:'Overview',exact:true}).click();await page.getByRole('heading',{name:'Email delivery',exact:true}).waitFor();
- page.once('dialog',d=>d.accept());await nav.getByRole('button',{name:'Overview',exact:true}).click();
+ page.once('dialog',d=>d.dismiss());await selectAdminTool(page,'Overview');await page.getByRole('heading',{name:'Email delivery',exact:true}).waitFor();
+ page.once('dialog',d=>d.accept());await selectAdminTool(page,'Overview');
 
  for(const theme of ['light','dark']){
   await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);

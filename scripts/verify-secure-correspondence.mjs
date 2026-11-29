@@ -1,3 +1,4 @@
+import {selectAdminTool} from './admin-navigation-helpers.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
@@ -40,7 +41,7 @@ try{
   return r.fulfill({json:{}});
  });
  const base=process.env.SERVER_TEST_BASE_URL||'http://localhost:5187';await page.goto(`${base}/#admin`);
- await page.getByRole('navigation',{name:'Administration',exact:true}).getByRole('button',{name:'Customers',exact:true}).click();await page.getByLabel('Find customer',{exact:true}).fill('customer@');await page.getByRole('button',{name:'Search customers',exact:true}).click();await page.getByRole('button',{name:'customer@example.invalid',exact:true}).click();
+ await selectAdminTool(page,'Customers');await page.getByLabel('Find customer',{exact:true}).fill('customer@');await page.getByRole('button',{name:'Search customers',exact:true}).click();await page.getByRole('button',{name:'customer@example.invalid',exact:true}).click();
  let workspace=page.getByRole('region',{name:'Customer secure correspondence',exact:true}),form=workspace.getByRole('form',{name:'Manage customer correspondence',exact:true});await form.waitFor();
  await form.getByLabel('Conversation subject',{exact:true}).fill('Investment documentation');await form.getByLabel('Secure message',{exact:true}).fill('Please review your portfolio documents.');await form.getByLabel('Internal communication reason',{exact:true}).fill('Customer requested documentation review');await form.getByLabel('Confirm communication password',{exact:true}).fill('test password');await form.getByRole('button',{name:'Save secure communication',exact:true}).click();await workspace.getByRole('alert').waitFor();assert.equal(await form.getByLabel('Secure message',{exact:true}).isDisabled(),true);assert.equal(await form.getByLabel('Confirm communication password',{exact:true}).inputValue(),'');
  conflict=false;await form.getByLabel('Confirm communication password',{exact:true}).fill('test password');await form.getByRole('button',{name:'Retry same communication',exact:true}).click();await workspace.getByText('Please review your portfolio documents.',{exact:true}).waitFor();assert.equal(writes[0].requestId,writes[1].requestId);

@@ -1,3 +1,4 @@
+import {selectAdminTool} from './admin-navigation-helpers.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
@@ -26,7 +27,7 @@ try{
   return r.fulfill({json:{requests:[],role,permissions:['customers']}});
  });
  await page.goto(`${process.env.SERVER_TEST_BASE_URL||'http://localhost:5187'}/#admin`);
- await page.getByRole('navigation',{name:'Administration',exact:true}).getByRole('button',{name:'Customers',exact:true}).click();
+ await selectAdminTool(page,'Customers');
  await page.getByLabel('Find customer',{exact:true}).fill('customer@');await page.getByRole('button',{name:'Search customers',exact:true}).click();await page.getByRole('button',{name:'customer@example.invalid',exact:true}).click();
  const workspace=page.getByRole('region',{name:'Customer operations',exact:true});await workspace.getByRole('heading',{name:'NOWPayments deposit history'}).waitFor();
  await workspace.getByRole('cell',{name:/Confirming/}).waitFor();await workspace.getByText('Not final',{exact:true}).waitFor();assert.equal(await workspace.getByText('not_final',{exact:true}).count(),0);await workspace.getByText('No posted credit linked',{exact:false}).waitFor();

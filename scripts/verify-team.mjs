@@ -1,3 +1,4 @@
+import {selectAdminTool} from './admin-navigation-helpers.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
@@ -22,7 +23,7 @@ try{
  failRead=true;await page.reload();await page.getByText('Published team profiles could not be loaded.',{exact:true}).waitFor();assert.equal(await building.locator('article').count(),4);
  failRead=false;malformed=true;await page.getByRole('button',{name:'Retry published profiles',exact:false}).click();await page.getByText('Published team profiles could not be loaded.',{exact:true}).waitFor();assert.equal(await building.locator('article').count(),4);
  malformed=false;await page.getByRole('button',{name:'Retry published profiles',exact:false}).click();await page.getByText('Published team profiles could not be loaded.',{exact:true}).waitFor({state:'hidden'});assert.equal(await building.locator('article').count(),4);
- await page.goto(`${base}/#admin`);await page.getByRole('navigation',{name:'Administration',exact:true}).getByRole('button',{name:'Homepage team',exact:true}).click();
+ await page.goto(`${base}/#admin`);await selectAdminTool(page,'Homepage team');
  await page.getByText('No team members yet. Add your first genuine team member below.').waitFor();
  await page.getByLabel('Team member name',{exact:true}).fill('Actual Team Person');await page.getByLabel('Team member role',{exact:true}).fill('Chief Executive Officer');await page.getByLabel('Team member biography',{exact:true}).fill('A real team biography supplied with permission for publication.');await page.getByLabel('Team portrait URL',{exact:true}).fill('/assets/Phone-Mockup-B2GNQEM.png');await page.getByLabel('Team portrait credit',{exact:true}).fill('Business-owned portrait');await page.getByLabel('Team LinkedIn URL',{exact:true}).fill('https://www.linkedin.com/in/example-person/');await page.getByLabel('Publish team member',{exact:true}).check();await page.getByLabel('Confirm team affiliation and publishing rights',{exact:true}).check();await page.getByLabel('Team change reason',{exact:true}).fill('Publish genuine authorized team profile');await page.getByLabel('Team management current password',{exact:true}).fill('current test password');
  await page.getByRole('button',{name:'Save team profile',exact:true}).click();await page.getByRole('alert').filter({hasText:'Profile changed'}).waitFor();assert.equal(await page.getByLabel('Team management current password',{exact:true}).inputValue(),'');assert.equal(await page.getByLabel('Team member name',{exact:true}).isDisabled(),true);
@@ -40,6 +41,6 @@ try{
  }
  assert.equal(await page.locator('.people-card .people-credit').count(),0);await page.getByText('Credits & references',{exact:true}).click();await page.getByRole('link',{name:'CC BY 3.0',exact:true}).waitFor();
  // No team-management navigation is mounted for a limited Admin.
- role='admin';await page.goto(`${base}/#admin`);await page.getByRole('heading',{name:'Your operations, at a glance.'}).waitFor();assert.equal(await page.getByRole('navigation',{name:'Administration',exact:true}).getByRole('button',{name:'Homepage team',exact:true}).count(),0);
+ role='admin';await page.goto(`${base}/#admin`);await page.getByRole('heading',{name:'Your operations, at a glance.'}).waitFor();assert.equal(await page.getByRole('navigation',{name:'Administration',exact:true}).getByRole('button',{name:'Homepage team',exact:true,includeHidden:true}).count(),0);
  assert.deepEqual(errors,[]);console.log('PASS: distinct real-team/independent spotlight, Super Admin publication UI, stable conflict retry/password clearing, public updates and 320–1440px light/dark layouts (HTTP mocked).');
 }finally{await browser.close();}

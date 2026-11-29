@@ -1,3 +1,4 @@
+import {selectAdminTool} from './admin-navigation-helpers.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
@@ -18,7 +19,7 @@ try{
   return r.fulfill({json:{requests:[],role:'super_admin'}});
  });
  await page.goto(`${process.env.SERVER_TEST_BASE_URL||'http://localhost:5187'}/#admin`);
- await page.getByRole('navigation',{name:'Administration',exact:true}).getByRole('button',{name:'Inventory & pricing',exact:true}).click();
+ await selectAdminTool(page,'Inventory & pricing');
  const region=page.getByRole('region',{name:'Internal trading administration'});
  await region.getByRole('button',{name:'Edit USD:BANK to BTC:BITCOIN'}).click();assert.equal(await region.getByLabel('Source asset',{exact:true}).isDisabled(),true);
  await region.getByText('1 USD:BANK → 0.0000001 BTC:BITCOIN before source fee (rounded down).',{exact:true}).waitFor();

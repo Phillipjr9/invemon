@@ -1,3 +1,4 @@
+import {selectAdminTool} from './admin-navigation-helpers.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
@@ -31,14 +32,14 @@ try{
  await page.goto(`${process.env.SERVER_TEST_BASE_URL||'http://localhost:5187'}/#admin`);await page.getByRole('alert').waitFor();assert.equal(await page.getByRole('heading',{name:'Customer lookup'}).count(),0);
  allowed=true;await page.getByRole('button',{name:'Refresh workspace'}).click();await page.getByText('Loaded withdrawals',{exact:true}).waitFor();
  const nav=page.getByRole('navigation',{name:'Administration',exact:true});
- await nav.getByRole('button',{name:'Order recovery',exact:true}).click();await page.getByText('State: Uncertain · Funds: Funds held',{exact:true}).waitFor();
- await nav.getByRole('button',{name:'Withdrawals',exact:true}).click();await page.getByRole('heading',{name:'Withdrawal reviews'}).waitFor();await page.getByLabel('Search loaded withdrawals',{exact:true}).fill('missing-record');await page.getByText('No loaded withdrawals match these filters.',{exact:true}).waitFor();await page.getByLabel('Search loaded withdrawals',{exact:true}).fill('');await page.getByLabel('Withdrawal review filter',{exact:true}).selectOption('approved');await page.getByText('No loaded withdrawals match these filters.',{exact:true}).waitFor();await page.getByLabel('Withdrawal review filter',{exact:true}).selectOption('all');
+ await selectAdminTool(page,'Order recovery');await page.getByText('State: Uncertain · Funds: Funds held',{exact:true}).waitFor();
+ await selectAdminTool(page,'Withdrawals');await page.getByRole('heading',{name:'Withdrawal reviews'}).waitFor();await page.getByLabel('Search loaded withdrawals',{exact:true}).fill('missing-record');await page.getByText('No loaded withdrawals match these filters.',{exact:true}).waitFor();await page.getByLabel('Search loaded withdrawals',{exact:true}).fill('');await page.getByLabel('Withdrawal review filter',{exact:true}).selectOption('approved');await page.getByText('No loaded withdrawals match these filters.',{exact:true}).waitFor();await page.getByLabel('Withdrawal review filter',{exact:true}).selectOption('all');
  await page.getByRole('button',{name:'Review 11111111'}).click();await page.getByText('No reviews recorded.',{exact:true}).waitFor();
  await page.getByLabel('Decision',{exact:true}).selectOption('approved');await page.getByLabel('Internal review note').fill('Reviewed test reservation');await page.getByLabel('Current password',{exact:true}).fill('test password');page.on('dialog',d=>d.accept());
  await page.getByRole('button',{name:'Record decision',exact:true}).click();await page.getByText('Review recorded. No payout was initiated.',{exact:true}).waitFor();assert.equal(posts,1);
  await page.getByRole('button',{name:'Review 11111111'}).click();await page.getByText('approved · revision 1',{exact:true}).waitFor();
  conflict=true;await page.getByLabel('Internal review note').fill('Keep my draft');await page.getByLabel('Current password',{exact:true}).fill('test password');await page.getByRole('button',{name:'Record decision',exact:true}).click();await page.getByRole('alert').filter({hasText:'This request changed'}).waitFor();assert.equal(await page.getByLabel('Current password',{exact:true}).inputValue(),'');assert.equal(await page.getByLabel('Internal review note').inputValue(),'Keep my draft');
- await nav.getByRole('button',{name:'Customers',exact:true}).click();
+ await selectAdminTool(page,'Customers');
  await page.getByLabel('Find customer').fill('customer@');await page.getByRole('button',{name:'Search customers'}).click();await page.getByRole('button',{name:'customer@example.com',exact:true}).click();await page.getByText('USD:BANK · Total 100 · Reserved 25 · Unreserved 75',{exact:true}).waitFor();
  for(const theme of ['light','dark'])for(const width of [1440,390,320]){await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.setViewportSize({width,height:1050});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
  await page.getByLabel('Choose administration workspace',{exact:true}).selectOption('withdrawals');await page.getByLabel('Internal review note').fill('');await page.setViewportSize({width:1440,height:1050});await page.screenshot({path:'.playwright/admin-workspace.png',fullPage:true});

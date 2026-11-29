@@ -1,3 +1,4 @@
+import {selectAdminTool} from './admin-navigation-helpers.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
@@ -22,7 +23,7 @@ try{
   return r.fulfill({json:{requests:[],role,permissions:role==='super_admin'?['customers','deposits','withdrawals','orders','analytics']:['customers']}});
  });
  const base=process.env.SERVER_TEST_BASE_URL||'http://localhost:5187';await page.goto(`${base}/#admin`);
- const nav=page.getByRole('navigation',{name:'Administration',exact:true});await nav.getByRole('button',{name:'Users & staff',exact:true}).click();
+ const nav=page.getByRole('navigation',{name:'Administration',exact:true});await selectAdminTool(page,'Users & staff');
  const workspace=page.getByRole('region',{name:'Users and staff management',exact:true});await workspace.getByText('Accounts and access',{exact:true}).waitFor();
  const form=workspace.getByRole('form',{name:'Manage users and staff',exact:true});
  await form.getByLabel('New account name',{exact:true}).fill('Invited Customer');await form.getByLabel('New account email',{exact:true}).fill('invite@example.invalid');await form.getByLabel('Account management reason',{exact:true}).fill('Approved account creation for customer');await form.getByLabel('Confirm management password',{exact:true}).fill('test password');if(await form.getByLabel('Initial account password',{exact:true}).count())await form.getByLabel('Initial account password',{exact:true}).fill('Initial account password!');
@@ -35,10 +36,10 @@ try{
  await page.screenshot({path:'.playwright/admin-staff-management.png',fullPage:true});
  role='admin';let releaseAccess;accessGate=new Promise(resolve=>{releaseAccess=resolve;});await page.reload();
  await page.waitForFunction(()=>document.querySelector('h1')?.textContent==='Your operations, at a glance.');
- for(const name of ['Customers','Deposits','Withdrawals','Users & staff'])assert.equal(await nav.getByRole('button',{name,exact:true}).count(),0,'no privileged navigation before authorization');
- releaseAccess();accessGate=null;await nav.getByRole('button',{name:'Customers',exact:true}).waitFor();
- for(const name of ['Users & staff','Deposits','Withdrawals','Order recovery','Inventory & pricing','Bank instructions'])assert.equal(await nav.getByRole('button',{name,exact:true}).count(),0);
- await nav.getByRole('button',{name:'My customer invitations',exact:true}).click();
+ for(const name of ['Customers','Deposits','Withdrawals','Users & staff'])assert.equal(await nav.getByRole('button',{name,exact:true,includeHidden:true}).count(),0,'no privileged navigation before authorization');
+ releaseAccess();accessGate=null;await nav.getByRole('button',{name:'Customers',exact:true,includeHidden:true}).waitFor({state:'attached'});
+ for(const name of ['Users & staff','Deposits','Withdrawals','Order recovery','Inventory & pricing','Bank instructions'])assert.equal(await nav.getByRole('button',{name,exact:true,includeHidden:true}).count(),0);
+ await selectAdminTool(page,'My customer invitations');
  await workspace.getByRole('heading',{name:'My customer invitations',exact:true}).waitFor();
  assert.equal(await form.getByLabel('Account role',{exact:true}).count(),0);
  assert.deepEqual(await form.getByLabel('Account operation',{exact:true}).locator('option').evaluateAll(options=>options.map(o=>o.value)),['user.create','setup.send']);
