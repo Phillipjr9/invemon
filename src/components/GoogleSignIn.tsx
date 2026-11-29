@@ -6,10 +6,10 @@ type GoogleApi={accounts:{id:{initialize:(options:{client_id:string;nonce:string
 declare global {interface Window {google?:GoogleApi}}
 let googleScript:Promise<void>|undefined;
 function loadGoogle(){
- if(window.google)return Promise.resolve();
+ if(window.google?.accounts?.id)return Promise.resolve();
  if(!googleScript)googleScript=new Promise<void>((resolve,reject)=>{
   const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.async=true;script.defer=true;
-  script.onload=()=>resolve();script.onerror=()=>{script.remove();googleScript=undefined;reject(new Error('Google could not load. Use email and password or try again.'));};document.head.appendChild(script);
+  script.onload=()=>{if(window.google?.accounts?.id)resolve();else{script.remove();googleScript=undefined;reject(new Error('Google sign-in could not initialize. Use email and password.'));}};script.onerror=()=>{script.remove();googleScript=undefined;reject(new Error('Google could not load. Use email and password or try again.'));};document.head.appendChild(script);
  });return googleScript;
 }
 type Props={register:boolean;busy:boolean;setBusy:(busy:boolean)=>void;signupData:()=>Record<string,unknown>;onComplete:(account:InvestmentAccount)=>void};

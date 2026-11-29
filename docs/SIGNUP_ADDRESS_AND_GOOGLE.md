@@ -1,0 +1,28 @@
+# Signup address and Google configuration
+
+## Behavior
+
+Password and Google signup now offer the same optional residential address fields: street, apartment/suite, city/town, region, postal code and the selected country of residence. If any address text is supplied, street, city/town and country are required server-side. Region and postal code stay optional for international addresses. Signup without an address remains compatible with existing clients and accounts; this change does not introduce a new mandatory identity-collection policy.
+
+Manual entry is always available. Google address search appears only when a Maps browser key is configured and loads only after the user chooses it. The screen explains that searching sends information to Google and links to its privacy policy and Maps terms. Provider attribution remains inside Google's own PlaceAutocompleteElement; it is not replaced with an unbranded predictions list.
+
+Selecting an address fills editable text and updates the country selector when supported. Users must review the result. Missing Google configuration, denied requests, load failures and missing address components do not prevent manual signup. No place ID, coordinates, raw provider record or inferred verification status is stored.
+
+Addresses are allowlisted/length-limited and stored in the existing account profile JSON, so no database migration is needed. Ordinary profile saves preserve the address. Settings displays the submitted address as unverified, with support as the correction route. This is not a KYC/residence verification service. Address data shares the access, export and retention behavior of the existing profile; the operator should review privacy disclosures before collecting it in production.
+
+## Two separate Google values
+
+1. `GOOGLE_CLIENT_ID` — a **Web application OAuth client ID** ending in `.apps.googleusercontent.com`. Used server-side as the ID-token audience and returned to the sign-in widget. Do not supply an API key or client secret here. Authorize `https://www.invemon.org` as a JavaScript origin in Google Cloud. Additional test origins must be individually approved. Google sign-in already has nonce, token verification, policy and MFA checks.
+2. `VITE_GOOGLE_MAPS_API_KEY` — a **browser Maps Platform key**. Enable **Maps JavaScript API** and **Places API (New)** in the same billing-enabled project. Restrict the key to those APIs and HTTP referrers such as `https://www.invemon.org/*`; explicitly approve any additional real origins. Do not broadly authorize all Vercel preview domains. This key is intentionally included in the browser build, so it must not be an unrestricted/server key.
+
+Set both in Vercel Project Settings → Environment Variables for the intended environments. Add keys there, not in committed files or chat. The browser key requires a new build; the sign-in client ID requires a deployment with the updated environment. A client secret is not used by this implementation.
+
+The Vercel environment-list response available during this task was truncated, so presence of these values could not be confirmed. No Google key was invented, decrypted or configured by the agent. Existing production financial flags were not modified. Google API enablement, billing, restrictions and real credential operation still require configuration/verification outside the mocked tests.
+
+## Validation
+
+- API tests cover storage, field allowlisting, invalid/partial input and preservation across a profile save.
+- Google authentication tests cover an address on verified Google signup.
+- Address-component parser unit test covers US and postal-town forms.
+- With a fake build key, browser coverage mocks Google Places and GIS to check opt-in loading, editable address selection, signup payload, Maps/sign-in namespace coexistence, blocked-script fallback, and light/dark layouts at 320, 390 and 1440px.
+- Run the extra browser test with `VITE_GOOGLE_MAPS_API_KEY=test-browser-key` and the normal browser-test command. This fake value is for mocks only and must never be put in Vercel.

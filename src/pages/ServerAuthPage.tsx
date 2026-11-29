@@ -1,3 +1,4 @@
+import SignupAddressFields from '../components/SignupAddressFields';
 import GoogleSignIn from '../components/GoogleSignIn';
 import {useRef} from 'react';
 import PasswordInput from '../components/PasswordInput';
@@ -19,9 +20,12 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
   if(!formRef.current)throw new Error('Reload signup to continue.');
   const data=Object.fromEntries(new FormData(formRef.current));
   for(const key of ['termsAccepted','privacyAcknowledged','riskAcknowledged','adultConfirmed'])if(data[key]!=='on')throw new Error('Review and accept all account-policy acknowledgements above before Google signup.');
+  const hasAddress=['addressLine1','addressLine2','addressCity','addressRegion','addressPostalCode'].some(key=>String(data[key]||'').trim());
+  if(hasAddress&&(!String(data.addressLine1||'').trim()||!String(data.addressCity||'').trim()))throw new Error('Complete your street address and city/town, or clear the optional address fields.');
   delete data.password;delete data.email;
   return {...data,policyVersion:policies.version,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true};
  };
+ const [country,setCountry]=useState(COUNTRIES[0]);
  const [busy, setBusy] = useState(false), [error, setError] = useState('');
  const [recover, setRecover] = useState(false), [notice, setNotice] = useState('');
  const [mfaRequired, setMfaRequired] = useState(false);
@@ -45,7 +49,8 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
    <div className="login-field"><label htmlFor="server-email">Email address</label><input id="server-email" name="email" type="email" required maxLength={254} autoComplete="email" /></div>
    {!recover && <div className="login-field"><label htmlFor="server-password">Password</label><PasswordInput id="server-password" name="password" required minLength={register ? 12 : 1} maxLength={128} autoComplete={register ? 'new-password' : 'current-password'} />{register && <small>12–128 characters. Use a unique password.</small>}</div>}
    {mfaRequired && !recover && !register && <div className="login-field"><label htmlFor="server-mfa">Authenticator or recovery code</label><input id="server-mfa" name="code" autoComplete="one-time-code" maxLength={40} required spellCheck={false} autoCapitalize="none" /></div>}
-   {register && <><div className="login-field"><label htmlFor="server-country">Country of residence</label><select id="server-country" name="country">{COUNTRIES.map(country => <option key={country}>{country}</option>)}</select></div>
+   {register && <><div className="login-field"><label htmlFor="server-country">Country of residence</label><select id="server-country" name="country" value={country} onChange={e=>setCountry(e.target.value)}>{COUNTRIES.map(country => <option key={country}>{country}</option>)}</select></div>
+    <SignupAddressFields onCountryChange={setCountry}/>
     <div className="login-field"><label htmlFor="server-risk">Investment risk profile</label><select id="server-risk" name="risk" defaultValue="Balanced">{RISK_BLUEPRINTS.map(risk => <option key={risk.id}>{risk.id}</option>)}</select></div>
     <div className="login-field"><label htmlFor="server-monthly">Illustrative monthly investment (USD)</label><input id="server-monthly" name="monthlyAmount" type="number" min="0" max="1000000" step="1" defaultValue="250" required /></div>
     <fieldset className="signup-legal" disabled={busy}><legend>Account policies · version {policies.version}</legend><p>Read the linked policies before choosing. Links open in a new tab so your signup stays here.</p><label><input type="checkbox" name="termsAccepted" required/><span>I agree to the <a href="#terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and <a href="#funding-conditions" target="_blank" rel="noopener noreferrer">Funding &amp; Withdrawal Conditions</a>.</span></label><label><input type="checkbox" name="privacyAcknowledged" required/><span>I acknowledge the <a href="#privacy" target="_blank" rel="noopener noreferrer">Privacy Notice</a>. This is not marketing consent.</span></label><label><input type="checkbox" name="riskAcknowledged" required/><span>I have read the <a href="#risk" target="_blank" rel="noopener noreferrer">Risk Disclosure</a> and understand I can lose the full amount committed.</span></label><label><input type="checkbox" name="adultConfirmed" required/><span>I confirm I am at least 18 and have legal capacity to enter this agreement.</span></label><p>Internal crypto trades are not blockchain transfers. Withdrawals are manual; approval is not payment. No returns, insurance or reserve backing are guaranteed by signup.</p></fieldset></>}

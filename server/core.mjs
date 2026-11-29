@@ -74,10 +74,24 @@ export function fail(res,error) {
  if (!(error instanceof HttpError)) console.error('Account API failure', { name:error.name, code:error.code });
  res.status(error instanceof HttpError?error.status:500).json({error:error instanceof HttpError?error.message:'The service could not complete your request. Please try again.'});
 }
+export function addressProfile(input) {
+ const flat=['addressLine1','addressLine2','addressCity','addressRegion','addressPostalCode'].some(key=>input[key]!==undefined);
+ const raw=flat?{line1:input.addressLine1,line2:input.addressLine2,city:input.addressCity,region:input.addressRegion,postalCode:input.addressPostalCode,country:input.country}:input.address;
+ if(raw===undefined||raw===null)return undefined;
+ if(typeof raw!=='object'||Array.isArray(raw))throw new HttpError(400,'Enter a valid residential address.');
+ const result={};
+ for(const [key,max] of Object.entries({line1:200,line2:200,city:100,region:100,postalCode:32,country:80})){
+  const value=raw[key]??'';if(typeof value!=='string'||value.length>max||/[\u0000-\u001f\u007f]/.test(value))throw new HttpError(400,'Enter a valid residential address within the field limits.');result[key]=value.trim();
+ }
+ if(!['line1','line2','city','region','postalCode'].some(key=>result[key]))return undefined;
+ if(!result.line1||!result.city||!result.country)throw new HttpError(400,'Include a street address, city/town and country.');
+ return result;
+}
 export function profile(input) {
  const name=String(input.name || '').trim();if(name.length<2||name.length>100)throw new HttpError(400,'Enter a name between 2 and 100 characters.');
  const monthly=Number(input.monthlyAmount ?? 250);
  if(!Number.isFinite(monthly)||monthly<0||monthly>1000000)throw new HttpError(400,'Monthly amount must be between 0 and 1,000,000 USD.');
  const risk=['Conservative','Balanced','Growth','Aggressive'].includes(input.risk)?input.risk:'Balanced';
- return {name,plan:'Free',risk,country:String(input.country || 'United States').slice(0,80),goal:String(input.goal || 'Long-term growth').slice(0,100),monthlyAmount:String(monthly)};
+ const address=addressProfile(input);
+ return {...(address?{address}:{}),name,plan:'Free',risk,country:String(input.country || 'United States').slice(0,80),goal:String(input.goal || 'Long-term growth').slice(0,100),monthlyAmount:String(monthly)};
 }
