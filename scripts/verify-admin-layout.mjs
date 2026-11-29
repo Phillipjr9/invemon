@@ -16,6 +16,9 @@ try{
  assert.equal(await page.getByText('No activity yet',{exact:true}).count(),3);
  await page.getByText('No withdrawal requests to display',{exact:true}).waitFor();
  const nav=page.getByRole('navigation',{name:'Administration',exact:true});
+ for(const name of ['Start here','Customers & access','Money & trading','Website','System & oversight'])await nav.getByRole('group',{name,exact:true}).waitFor();
+ await page.getByLabel('Find administration tool',{exact:true}).fill('pricing');assert.equal(await nav.getByRole('button').count(),1);await nav.getByRole('button',{name:'Inventory & pricing',exact:true}).waitFor();await page.getByLabel('Find administration tool',{exact:true}).fill('unmatched tool');await nav.getByRole('status').waitFor();await page.getByLabel('Find administration tool',{exact:true}).fill('');
+
  for(const [name,heading] of [['Deposits','Deposit reconciliation monitor'],['Inventory & pricing','Crypto inventory & pricing'],['Bank instructions','US bank deposit instructions'],['Customers','Customer lookup'],['Withdrawals','Withdrawal reviews']]){
   await nav.getByRole('button',{name,exact:true}).click();await page.getByRole('heading',{name:heading,exact:true}).waitFor({state:'visible'});
  }

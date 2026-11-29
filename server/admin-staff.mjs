@@ -36,17 +36,23 @@ export async function manageStaff(sql,user,input,req){
  if(input.operation==='user.create'){
   const email=String(input.email||'').trim().toLowerCase(),name=String(input.name||'').trim();
   if(!/^\S+@\S+\.\S+$/.test(email)||email.length>254||name.length<2||name.length>100||input.revision!==0)throw new HttpError(400,'Enter a valid email and a name of 2–100 characters.');
-  if(!emailConfigured())throw new HttpError(503,'Configure account email delivery before creating invited accounts.');
-  data={...data,email,name};hash=await hashPassword(randomBytes(48).toString('base64url'));
+  if(input.sendEmail===true&&!emailConfigured())throw new HttpError(503,'Configure email delivery before requesting account emails.');
+  if(input.sendEmail!==undefined&&typeof input.sendEmail!=='boolean')throw new HttpError(400,'Choose whether to send account emails.');
+  const sendEmail=input.sendEmail===true,provided=typeof input.initialPassword==='string'&&input.initialPassword.length>0;
+  if(!sendEmail&&!provided)throw new HttpError(400,'Set an initial account password, or explicitly choose to email setup links.');
+  data={...data,email,name,sendEmail,passwordProvided:provided};
+  hash=await hashPassword(provided?input.initialPassword:randomBytes(48).toString('base64url'));
+  const prior=await sql`SELECT u.password_hash FROM staff_management_events e JOIN app_users u ON u.id=e.user_id WHERE e.id=${input.requestId}::uuid AND e.actor_id=${user.id} AND e.action='user.create'`;
+  if(prior.length&&provided&&!await checkPassword(input.initialPassword,prior[0].password_hash))throw new HttpError(409,'The initial password differs or has since changed. Reconcile the saved account before retrying.');
  }
  if(input.operation==='setup.send'&&!emailConfigured())throw new HttpError(503,'Account email delivery is not configured.');
  try{await sql`SELECT admin_manage_staff(${input.requestId}::uuid,${user.id}::uuid,${id}::uuid,${input.operation},${JSON.stringify(data)}::jsonb,${hash})`;}
  catch(error){if(error.code==='23505')throw new HttpError(409,'An account with this email already exists. Search for it instead.');if(error.code==='40001')throw new HttpError(409,'Access or retry details changed. Reload before submitting another change.');if(error.code==='P0002')throw new HttpError(404,'Account not found.');throw error;}
  let emailStatus='not_requested';
- if(input.operation==='user.create'||input.operation==='setup.send'){
+ if(input.operation==='user.create'&&input.sendEmail===true||input.operation==='setup.send'){
   const rows=await sql`SELECT id,email,email_verified_at FROM app_users WHERE id=${id}`;
-  try{const reset=await requestAccountLink(req,'reset',rows[0].email);const verify=rows[0].email_verified_at?{accepted:true}:await requestAccountLink(req,'verify',rows[0].email,rows[0]);emailStatus=reset?.accepted&&verify?.accepted?'requested':'retry_required';}catch{emailStatus='retry_required';}
+  try{const reset=input.operation==='user.create'&&data.passwordProvided?{accepted:true}:await requestAccountLink(req,'reset',rows[0].email);const verify=rows[0].email_verified_at?{accepted:true}:await requestAccountLink(req,'verify',rows[0].email,rows[0]);emailStatus=reset?.accepted&&verify?.accepted?'requested':'retry_required';}catch{emailStatus='retry_required';}
  }
- await attemptUserNotifications(id);
+ if(input.operation!=='user.create'||input.sendEmail===true)await attemptUserNotifications(id);
  return {id,saved:true,emailStatus,sessionsRevoked:input.operation==='staff.set',customerFundsChanged:false};
 }

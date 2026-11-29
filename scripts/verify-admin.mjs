@@ -41,7 +41,7 @@ try{
  await nav.getByRole('button',{name:'Customers',exact:true}).click();
  await page.getByLabel('Find customer').fill('customer@');await page.getByRole('button',{name:'Search customers'}).click();await page.getByRole('button',{name:'customer@example.com',exact:true}).click();await page.getByText('USD:BANK · Total 100 · Reserved 25 · Unreserved 75',{exact:true}).waitFor();
  for(const theme of ['light','dark'])for(const width of [1440,390,320]){await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.setViewportSize({width,height:1050});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
- await nav.getByRole('button',{name:'Withdrawals',exact:true}).click();await page.getByLabel('Internal review note').fill('');await page.setViewportSize({width:1440,height:1050});await page.screenshot({path:'.playwright/admin-workspace.png',fullPage:true});
+ await page.getByLabel('Choose administration workspace',{exact:true}).selectOption('withdrawals');await page.getByLabel('Internal review note').fill('');await page.setViewportSize({width:1440,height:1050});await page.screenshot({path:'.playwright/admin-workspace.png',fullPage:true});
  allowed=false;await page.getByRole('button',{name:'Refresh workspace'}).click();await page.getByRole('alert').waitFor();assert.equal(await page.getByText('customer@example.com',{exact:true}).count(),0);
  assert.deepEqual(errors,[]);console.log('PASS: restricted admin UI, approval without payment, conflict retains note/clears password, lookup and light/dark 320–1440px. HTTP mocked.');
 }finally{await browser.close();}

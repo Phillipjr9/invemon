@@ -206,7 +206,7 @@ test('new customer liability accounts are created only for registered assets, wi
  assert.equal((await adjustment({id:randomUUID(),asset:'FAKE:NETWORK',expectedUnits:'0',evidenceRef:'bad-asset-reference'})).status,400);
  delete process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED;
 });
-const staffOperation=(operation,extra={})=>call({method:'POST',data:{action:'staff-management',operation,requestId:randomUUID(),role:'customer',active:true,permissions:[],revision:0,reason:'Approved manual account management',currentPassword:password,...extra}});
+const staffOperation=(operation,extra={})=>call({method:'POST',data:{action:'staff-management',sendEmail:true,operation,requestId:randomUUID(),role:'customer',active:true,permissions:[],revision:0,reason:'Approved manual account management',currentPassword:password,...extra}});
 let invited,grantRevision=0;
 test('staff grants are Super Admin only and invitations fail closed without email delivery',async()=>{
  process.env.SUPER_ADMIN_IDS='';assert.equal((await call({query:{view:'staff'}})).status,200);assert.equal((await staffOperation('staff.set')).status,403);process.env.SUPER_ADMIN_IDS=admin;
@@ -328,7 +328,7 @@ test('limited Admin can invite their customers but cannot grant staff access or 
   await pg.query("INSERT INTO staff_access(user_id,active,permissions,revision,updated_by) VALUES($1,true,'[\"customers\"]',1,$2)",[id,admin]);
   await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(auth).digest('hex'),id]);
  }
- const requestId=randomUUID(),payload={action:'staff-management',operation:'user.create',requestId,role:'customer',active:true,permissions:[],revision:0,reason:'Customer invitation requested by account team',name:'Limited Invite',email:'limited-invite@example.invalid',currentPassword:password};
+ const requestId=randomUUID(),payload={action:'staff-management',sendEmail:true,operation:'user.create',requestId,role:'customer',active:true,permissions:[],revision:0,reason:'Customer invitation requested by account team',name:'Limited Invite',email:'limited-invite@example.invalid',currentPassword:password};
  const create=(data=payload,auth=limitedToken)=>call({method:'POST',auth,data});
  const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>({id:'test-limited-invitation'})});process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='test@example.invalid';
  try{
@@ -433,4 +433,20 @@ test('expanded limited Admin actions stay assigned-customer scoped and excluded 
   const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>({id:'test-setup-mail'})});process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='test@example.invalid';
   try{const setup={action:'staff-management',operation:'setup.send',userId:owned,requestId:randomUUID(),reason:'Resend customer account setup links',currentPassword:password};assert.equal((await call({auth,method:'POST',data:setup})).status,200);assert.equal((await call({auth,method:'POST',data:{...setup,userId:unowned,requestId:randomUUID()}})).status,404);}finally{globalThis.fetch=originalFetch;delete process.env.RESEND_API_KEY;delete process.env.EMAIL_FROM;}
  }finally{delete process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED;}
+});
+test('direct Admin-created accounts use a password and send no mail unless explicitly selected',async()=>{
+ const id=randomUUID(),initialPassword='Direct account secret 123!';
+ const payload={requestId:id,name:'Direct Customer',email:'direct-create@example.invalid',sendEmail:undefined,initialPassword};
+ const beforeMail=(await pg.query('SELECT count(*) FROM email_outbox')).rows[0].count;
+ assert.equal((await staffOperation('user.create',{...payload,initialPassword:''})).status,400);
+ assert.equal((await staffOperation('user.create',payload)).status,200);
+ const retry=await staffOperation('user.create',payload);assert.equal(retry.status,200);assert.equal(retry.body.emailStatus,'not_requested');
+ const {checkPassword}=await import('../server/core.mjs');const created=(await pg.query('SELECT * FROM app_users WHERE id=$1',[id])).rows[0];assert.equal(await checkPassword(initialPassword,created.password_hash),true);assert.equal(created.email_verified_at,null);assert.equal(created.mfa_secret,null);
+ assert.equal((await pg.query('SELECT count(*) FROM email_outbox')).rows[0].count,beforeMail);
+ assert.equal((await pg.query('SELECT count(*) FROM account_action_tokens WHERE user_id=$1',[id])).rows[0].count,0);
+ const event=(await pg.query('SELECT payload FROM staff_management_events WHERE id=$1',[id])).rows[0].payload;assert.equal(event.sendEmail,false);assert.equal(event.passwordProvided,true);assert.equal(JSON.stringify(event).includes(initialPassword),false);
+ assert.equal((await staffOperation('user.create',{...payload,initialPassword:'Different password 123!'})).status,409);
+ assert.equal((await staffOperation('user.create',{...payload,sendEmail:true})).status,503,'email opt-in must fail closed without provider configuration');
+ const withMail=randomUUID(),originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>({id:'test-optional-mail'})});process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='test@example.invalid';
+ try{const r=await staffOperation('user.create',{...payload,requestId:withMail,email:'opt-in-direct@example.invalid',sendEmail:true});assert.equal(r.status,200);assert.equal(r.body.emailStatus,'requested');const tokens=(await pg.query('SELECT purpose FROM account_action_tokens WHERE user_id=$1',[withMail])).rows;assert.deepEqual(tokens.map(t=>t.purpose),['verify']);assert.equal((await pg.query("SELECT count(*) FROM email_outbox WHERE user_id=$1 AND type='admin_account_created'",[withMail])).rows[0].count,1);}finally{globalThis.fetch=originalFetch;delete process.env.RESEND_API_KEY;delete process.env.EMAIL_FROM;}
 });
