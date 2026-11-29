@@ -1,3 +1,4 @@
+import {selectAdminTool} from './admin-navigation-helpers.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
@@ -20,7 +21,7 @@ try{
   return r.fulfill({json:{requests:[],role,permissions:['customers']}});
  });
  const base=process.env.SERVER_TEST_BASE_URL||'http://localhost:5187';
- async function open(){await page.goto(`${base}/#admin`);await page.getByRole('navigation',{name:'Administration',exact:true}).getByRole('button',{name:'Customers',exact:true}).click();await page.getByLabel('Find customer',{exact:true}).fill('investor@');await page.getByRole('button',{name:'Search customers',exact:true}).click();await page.getByRole('button',{name:'investor@example.invalid',exact:true}).click();await page.getByRole('region',{name:'Investment customer management',exact:true}).getByRole('form',{name:'Manage investment customer',exact:true}).waitFor();}
+ async function open(){await page.goto(`${base}/#admin`);await selectAdminTool(page,'Customers');await page.getByLabel('Find customer',{exact:true}).fill('investor@');await page.getByRole('button',{name:'Search customers',exact:true}).click();await page.getByRole('button',{name:'investor@example.invalid',exact:true}).click();await page.getByRole('region',{name:'Investment customer management',exact:true}).getByRole('form',{name:'Manage investment customer',exact:true}).waitFor();}
  await open();const workspace=page.getByRole('region',{name:'Investment customer management',exact:true}),form=workspace.getByRole('form',{name:'Manage investment customer',exact:true});
  assert.deepEqual(await form.getByLabel('Investment option',{exact:true}).locator('option').evaluateAll(options=>options.map(o=>o.value)),['crypto','diversified','goal_based']);
  await form.getByLabel('Portfolio name',{exact:true}).fill('Long-term crypto plan');await form.getByLabel('Customer operation reason',{exact:true}).fill('Portfolio requested by customer');await form.getByLabel('Confirm customer operation password',{exact:true}).fill('test password');await form.getByRole('button',{name:'Save customer operation',exact:true}).click();await workspace.getByRole('alert').waitFor();assert.equal(await form.getByLabel('Portfolio name',{exact:true}).isDisabled(),true);assert.equal(await form.getByLabel('Confirm customer operation password',{exact:true}).inputValue(),'');
