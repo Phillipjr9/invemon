@@ -1,3 +1,4 @@
+import {useAdminDraftGuard} from '../hooks/useAdminDraftGuard';
 import AdminStatus from './AdminStatus';
 import {useCallback,useEffect,useState} from 'react';
 import {api,downloadJson} from '../services/api';
@@ -7,10 +8,11 @@ type Delivery={id:string;user_id:string;email:string;type:string;status:string;a
 type Event={id:string;created_at:string;source:string;action:string;actor_id:string|null;subject_id:string|null};
 const countLabels:Record<string,string>={customers:'Registered accounts',active_staff:'Active database staff grants',open_support:'Open support requests',open_conversations:'Open secure conversations',active_notices:'Active targeted notice records',pending_email:'Pending emails',failed_email:'Failed emails',unsettled_credits:'Finished deposits without ledger credit'};
 const configLabels:Record<string,string>={email:'Email provider configured',emailWorker:'Email worker credential configured',balanceAdjustments:'Manual balance adjustments flag',internalTrading:'Internal trading flag',maintenanceWrites:'Maintenance writes flag',liveDeposits:'Live deposit submission enabled',withdrawalSubmission:'Withdrawal submission enabled',executionAdapters:'Approved execution adapter installed'};
-export default function AdminOperations({view}:{view:'operations'|'deliveries'|'audit'}){
+export default function AdminOperations({view,onDirtyChange}:{view:'operations'|'deliveries'|'audit';onDirtyChange?:(dirty:boolean)=>void}){
  const [auditFilters,setAuditFilters]=useState({source:'',search:'',actor:'',from:'',to:''}),[auditDraft,setAuditDraft]=useState({source:'',search:'',actor:'',from:'',to:''}),[auditNext,setAuditNext]=useState<string|null>(null);
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null),[messages,setMessages]=useState<Delivery[]|null>(null),[events,setEvents]=useState<Event[]|null>(null);
  const [status,setStatus]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[password,setPassword]=useState(''),[ack,setAck]=useState(false);
+ useAdminDraftGuard(Boolean(password||ack),onDirtyChange);
  const load=useCallback(async(before:string|null=null)=>{setBusy(true);setError('');setSnapshot(null);setMessages(null);if(!before)setEvents(null);try{
   if(view==='operations')setSnapshot(await api<Snapshot>('admin?view=operations'));
   else if(view==='deliveries')setMessages((await api<{messages:Delivery[]}>(`admin?view=deliveries&status=${status}`)).messages);

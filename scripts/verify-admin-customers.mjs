@@ -45,7 +45,7 @@ try{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${theme} ${width}px customer workspace overflow`);
  }
  await page.screenshot({path:'.playwright/admin-customer-operations.png',fullPage:true});
- role='admin';await page.getByRole('button',{name:'Refresh workspace',exact:true}).click();await page.getByRole('button',{name:'Search customers',exact:true}).click();await page.getByRole('button',{name:'customer@example.invalid',exact:true}).click();
+ role='admin';await page.getByRole('button',{name:'Recheck Admin access',exact:true}).click();await page.getByRole('button',{name:'Search customers',exact:true}).click();await page.getByRole('button',{name:'customer@example.invalid',exact:true}).click();
  await workspace.getByRole('heading',{name:'NOWPayments deposit history',exact:true}).waitFor();assert.equal(await workspace.getByText('Adjust real balance',{exact:true}).count(),1);
  assert.deepEqual(errors,[]);console.log('PASS: customer operations, provider status distinct from credit, Super Admin adjustment controls, conflict preserves stable retry, password clearing and 320–1440px themes. HTTP mocked.');
 }finally{await browser.close();}

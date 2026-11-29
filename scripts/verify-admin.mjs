@@ -32,7 +32,7 @@ try{
  allowed=true;await page.getByRole('button',{name:'Refresh workspace'}).click();await page.getByText('Loaded withdrawals',{exact:true}).waitFor();
  const nav=page.getByRole('navigation',{name:'Administration',exact:true});
  await nav.getByRole('button',{name:'Order recovery',exact:true}).click();await page.getByText('State: Uncertain · Funds: Funds held',{exact:true}).waitFor();
- await nav.getByRole('button',{name:'Withdrawals',exact:true}).click();await page.getByRole('heading',{name:'Withdrawal reviews'}).waitFor();
+ await nav.getByRole('button',{name:'Withdrawals',exact:true}).click();await page.getByRole('heading',{name:'Withdrawal reviews'}).waitFor();await page.getByLabel('Search loaded withdrawals',{exact:true}).fill('missing-record');await page.getByText('No loaded withdrawals match these filters.',{exact:true}).waitFor();await page.getByLabel('Search loaded withdrawals',{exact:true}).fill('');await page.getByLabel('Withdrawal review filter',{exact:true}).selectOption('approved');await page.getByText('No loaded withdrawals match these filters.',{exact:true}).waitFor();await page.getByLabel('Withdrawal review filter',{exact:true}).selectOption('all');
  await page.getByRole('button',{name:'Review 11111111'}).click();await page.getByText('No reviews recorded.',{exact:true}).waitFor();
  await page.getByLabel('Decision',{exact:true}).selectOption('approved');await page.getByLabel('Internal review note').fill('Reviewed test reservation');await page.getByLabel('Current password',{exact:true}).fill('test password');page.on('dialog',d=>d.accept());
  await page.getByRole('button',{name:'Record decision',exact:true}).click();await page.getByText('Review recorded. No payout was initiated.',{exact:true}).waitFor();assert.equal(posts,1);
