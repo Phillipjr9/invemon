@@ -69,7 +69,7 @@ export default async function handler(req,res) {
    const signedOut=target.token_hash===user.token_hash;if(signedOut)clearSession(res);
    return res.status(200).json({ok:true,signedOut});
   }
-  if(action==='profile') {const data=profile(input);await db()`UPDATE app_users SET profile=${JSON.stringify(data)}::jsonb WHERE id=${user.id}`;await audit(user.id,'profile.updated');return res.status(200).json({account:account({...user,profile:data})});}
+  if(action==='profile') {const data=profile({...input,...(input.address===undefined?{address:user.profile.address}:{})});await db()`UPDATE app_users SET profile=${JSON.stringify(data)}::jsonb WHERE id=${user.id}`;await audit(user.id,'profile.updated');return res.status(200).json({account:account({...user,profile:data})});}
   if(action==='password' || action==='delete') {
    if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Current password not recognized.');
    if(action==='delete') {

@@ -15,6 +15,7 @@ export type InvestmentAccount = {
   risk?: string;
   monthlyAmount?: string;
   country?: string;
+  address?: {line1:string;line2:string;city:string;region:string;postalCode:string;country:string};
 };
 
 export type DialogState = { type: 'login' | 'account' | 'video' | 'support' | 'careers' } | null;

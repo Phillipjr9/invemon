@@ -44,7 +44,7 @@ test('signed Google identity still requires matching browser nonce, audience, ve
 test('signup requires consent; creates a verified linked account with no usable chosen password and rejects replay',async()=>{
  const c=await challenge(),credential=await token(c.value.nonce);
  assert.equal((await login(c,credential,{mode:'signup'})).status,409);
- const result=await login(c,credential,{mode:'signup',...policies});assert.equal(result.status,200);assert.equal(result.value.account.emailVerified,true);assert.equal(result.value.account.adminRole,null);assert.ok(result.cookie);
+ const result=await login(c,credential,{mode:'signup',...policies,country:'United States',addressLine1:'123 Google Test Street',addressCity:'Newark',addressPostalCode:'07102'});assert.equal(result.status,200);assert.equal(result.value.account.address.line1,'123 Google Test Street');assert.equal(result.value.account.address.country,'United States');assert.equal(result.value.account.emailVerified,true);assert.equal(result.value.account.adminRole,null);assert.ok(result.cookie);
  userId=result.value.account.serverUserId;
  assert.equal((await pg.query('SELECT * FROM account_legal_acceptances WHERE user_id=$1',[userId])).rows.length,1);
  assert.equal((await pg.query('SELECT * FROM google_identities WHERE user_id=$1',[userId])).rows[0].subject,'google-subject-1');

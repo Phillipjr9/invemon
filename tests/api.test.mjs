@@ -1,8 +1,8 @@
-import { test, mock } from 'node:test';
+import { test, mock, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
-const pg = new PGlite();
+const pg = new PGlite();after(()=>pg.close());
 for(const file of fs.readdirSync(new URL('../db/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())await pg.exec(fs.readFileSync(new URL('../db/'+file,import.meta.url),'utf8'));
 function query(text, values=[]) {
  return { text, values, then(resolve,reject) { return pg.query(text,values).then(result=>result.rows).then(resolve,reject); } };
@@ -18,7 +18,7 @@ async function call(handler,{method='POST',data,cookie,origin='https://invemon.e
  await handler({method,body:data,headers:{origin,cookie,'content-type':'application/json','x-forwarded-for':ip}},{setHeader(k,v){headers[k.toLowerCase()]=v;},status(s){status=s;return this;},json(v){value=v;return this;}});
  return {status,value,headers,cookie:headers['set-cookie']?.split(';')[0]};
 }
-const registration={action:'register',policyVersion:'2026-11-27.2',termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,email:'owner@example.com',password:'a long unique password!',name:'Owner',country:'United States',risk:'Growth'};
+const registration={action:'register',policyVersion:'2026-11-27.2',termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,email:'owner@example.com',password:'a long unique password!',name:'Owner',country:'United States',risk:'Growth',address:{line1:'123 Test Street',line2:'Unit 2',city:'Newark',region:'New Jersey',postalCode:'07102',country:'United States',verified:true,lat:99}};
 let owner,other;
 test('same-origin guard and unauthenticated workspace access',async()=>{
  assert.equal((await call(auth,{data:registration,origin:'https://attacker.example'})).status,403);
@@ -27,7 +27,7 @@ test('same-origin guard and unauthenticated workspace access',async()=>{
 });
 test('registration derives password and issues secure opaque session; session never exposes hashes',async()=>{
  owner=await call(auth,{data:registration});assert.equal(owner.status,201);assert.equal((await pg.query("SELECT * FROM email_outbox WHERE type='welcome'")).rows.length,1);assert.match(owner.headers['set-cookie'],/__Host-invemon-session=.*HttpOnly; SameSite=Lax; Path=.*Secure/);
- const stored=(await pg.query('SELECT * FROM app_users')).rows[0];assert.match(stored.password_hash,/^scrypt:/);assert.notEqual(stored.password_hash,registration.password);
+ const stored=(await pg.query('SELECT * FROM app_users')).rows[0];assert.match(stored.password_hash,/^scrypt:/);assert.notEqual(stored.password_hash,registration.password);assert.equal(stored.profile.address.line1,'123 Test Street');assert.equal(stored.profile.address.verified,undefined);assert.equal(stored.profile.address.lat,undefined);
  assert.equal(owner.value.account.emailVerified,false);assert.equal('passwordHash' in owner.value.account,false);
  const session=await call(auth,{method:'GET',cookie:owner.cookie});assert.equal(session.value.account.email,registration.email);assert.equal(session.headers['cache-control'],'no-store');
  assert.equal((await call(auth,{data:{action:'login',email:registration.email,password:'wrong'}})).status,401);
@@ -58,6 +58,7 @@ test('workspace persistence, ownership isolation, optimistic locking, invalid in
 });
 test('profile allowlist prevents privilege injection, support and data export',async()=>{
  const updated=await call(auth,{cookie:owner.cookie,data:{action:'profile',name:'Updated Owner',risk:'Aggressive',role:'ADMIN',email:'hacker@example.com',emailVerified:true}});assert.equal(updated.value.account.email,registration.email);assert.equal(updated.value.account.risk,'Aggressive');assert.equal(updated.value.account.role,undefined);assert.equal(updated.value.account.emailVerified,false);
+ assert.equal(updated.value.account.address.line1,'123 Test Street','ordinary profile saves preserve the address');
  const support=await call(auth,{cookie:owner.cookie,data:{action:'support',subject:'Test support',message:'Please help with this simulation.'}});assert.equal(support.status,201);
  const exported=await call(auth,{cookie:owner.cookie,data:{action:'export'}});assert.equal(exported.value.workspace.snapshot.cash,100);assert.equal(exported.value.tickets.length,1);assert.equal(JSON.stringify(exported.value).includes('scrypt:'),false);
  assert.equal((await call(auth,{cookie:owner.cookie,data:{action:'send-money'}})).status,400);
@@ -118,5 +119,12 @@ test('password login quota follows normalized account email across IPs and inclu
  const registered=await call(auth,{ip:'known-register',data:{...registration,email:knownEmail}});assert.equal(registered.status,201);
  for(let i=0;i<30;i++)assert.equal((await call(auth,{ip:`known-source-${i}`,data:{action:'login',email:knownEmail,password:'wrong password'}})).status,401);
  assert.equal((await call(auth,{ip:'known-source-31',data:{action:'login',email:knownEmail,password:registration.password}})).status,429,'correct password does not reset an exhausted account quota');
- await pg.close();
+
+});
+
+test('residential address validation rejects partial and invalid addresses before creation',async()=>{
+ for(const address of [{line1:'123 Test Street'},'bad',{line1:'123',city:'Newark',country:'US',postalCode:'x'.repeat(33)},{line1:'bad\naddress',city:'Newark',country:'US'}]){
+  const result=await call(auth,{ip:'address-validation',data:{...registration,email:'bad-address@example.invalid',address}});assert.equal(result.status,400);
+ }
+ const result=await call(auth,{ip:'address-manual',data:{...registration,email:'flat-address@example.invalid',address:undefined,addressLine1:' 456 Manual Road ',addressCity:'Newark',addressRegion:'NJ',addressPostalCode:'07102'}});assert.equal(result.status,201);assert.equal(result.value.account.address.line1,'456 Manual Road');
 });
