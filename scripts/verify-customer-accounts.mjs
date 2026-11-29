@@ -95,7 +95,7 @@ try{
  for(const width of [390,320]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
  await page.getByRole('complementary',{name:'Dashboard workspace navigation'}).getByRole('button',{name:'Overview',exact:true}).click();
  await page.getByRole('region',{name:'Portfolio summary'}).waitFor();
- await page.getByRole('tab',{name:'Passive Income',exact:true}).click();await page.getByRole('heading',{name:'Income analytics unavailable'}).waitFor();
+ await page.getByText('Historical analytics · not connected',{exact:true}).click();await page.getByRole('tab',{name:'Passive Income',exact:true}).click();await page.getByRole('heading',{name:'Income analytics unavailable'}).waitFor();
  await page.getByRole('tab',{name:'Performance',exact:true}).click();
  for(const name of ['Withdraw','Invest','Swap','Sell'])assert.equal(await page.getByRole('button',{name,exact:true}).isDisabled(),false);
  await page.setViewportSize({width:1440,height:1000});

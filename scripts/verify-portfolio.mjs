@@ -20,6 +20,15 @@ try{
  await page.getByRole('button',{name:'Hide account values',exact:true}).click();assert.equal(await page.getByRole('button',{name:'Export portfolio snapshot',exact:true}).isDisabled(),true);await page.getByText('Unhide balances to view your allocation.').waitFor();assert.equal(await page.getByRole('cell',{name:'9,007,199,254,740.99312345',exact:true}).count(),0);await page.getByRole('button',{name:'Show account values',exact:true}).click();
  mode='complete';await page.getByRole('button',{name:'Refresh portfolio',exact:true}).click();await page.getByText('Estimated portfolio value',{exact:true}).waitFor();assert.equal(await page.getByText('Total value unavailable',{exact:true}).count(),0);
  for(const theme of ['light','dark'])for(const width of [320,768,1440]){await page.setViewportSize({width,height:1000});await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
+ await page.setViewportSize({width:390,height:844});await page.reload();await page.getByRole('heading',{name:'Holdings',exact:true}).waitFor();
+ assert.equal(await page.locator('.account-service-disclosure').getAttribute('open'),null);assert.equal(await page.locator('.account-service-links').isVisible(),false);
+ await page.locator('.account-service-disclosure summary').click();await page.getByRole('button',{name:'Refresh availability',exact:true}).waitFor();await page.locator('.account-service-disclosure summary').click();
+ assert.ok(await page.getByRole('region',{name:'Portfolio overview',exact:true}).evaluate(e=>e.getBoundingClientRect().top<350));
+ assert.equal(await page.locator('.theme-toggle').isVisible(),false);
+ assert.equal(await page.locator('.portfolio-table-scroll table').evaluate(e=>e.getBoundingClientRect().width<=innerWidth-32),true);
+ assert.equal(await page.locator('.portfolio-table-scroll td[data-label="Reserved"]').first().evaluate(e=>getComputedStyle(e,'::before').content),'"Reserved"');
+ for(const button of await page.locator('.db-top-actions .db-iconbtn').all())assert.ok(await button.evaluate(e=>e.getBoundingClientRect().height>=44));
+ await page.locator('.account-footer-disclosure summary').click();await page.getByRole('button',{name:'Sign out',exact:true}).last().waitFor();
  mode='error';await page.getByRole('button',{name:'Refresh portfolio',exact:true}).click();await page.getByRole('alert').filter({hasText:'Portfolio service unavailable'}).waitFor();assert.equal(await page.getByText('$90,123.45',{exact:true}).count(),0);
  mode='empty';await page.getByRole('button',{name:'Retry portfolio',exact:true}).click();await page.getByRole('heading',{name:'No holdings recorded yet',exact:true}).waitFor();assert.deepEqual(errors,[]);
  console.log('PASS: exact holdings, partial/complete valuations, filtering/details/export, balance privacy, error vs empty and light/dark responsive portfolio (HTTP mocked).');

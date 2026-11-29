@@ -18,8 +18,8 @@ export default function AccountAvailability({onBeforeNavigate}:{onBeforeNavigate
  },[revision]);
  const label=(value:boolean|null)=>busy?'Checking…':value===null?'Status unavailable':value?'Enabled · checks apply':'Not enabled';
  return <section className="account-availability" aria-label="Account service availability" aria-busy={busy}>
-  <div className="account-service-links"><a onClick={event=>{if(!onBeforeNavigate())event.preventDefault();}} href="#funding">Crypto deposits: {label(state.deposit)}</a><a onClick={event=>{if(!onBeforeNavigate())event.preventDefault();}} href="#dashboard?section=portfolio">Internal trading: {label(state.trade)}</a><a onClick={event=>{if(!onBeforeNavigate())event.preventDefault();}} href="#withdrawals">Withdrawal requests: {label(state.withdraw)}</a></div>
+  <details className="account-service-disclosure" open={window.matchMedia('(min-width:901px)').matches}><summary>Service availability <span>Eligibility checks apply</span></summary><div className="account-service-body"><div className="account-service-links"><a onClick={event=>{if(!onBeforeNavigate())event.preventDefault();}} href="#funding">Crypto deposits: {label(state.deposit)}</a><a onClick={event=>{if(!onBeforeNavigate())event.preventDefault();}} href="#dashboard?section=portfolio">Internal trading: {label(state.trade)}</a><a onClick={event=>{if(!onBeforeNavigate())event.preventDefault();}} href="#withdrawals">Withdrawal requests: {label(state.withdraw)}</a></div>
   <button type="button" className="db-btn ghost" disabled={busy} onClick={()=>setRevision(v=>v+1)}>Refresh availability</button>
-  <small>Service flags are not transaction approval. Review current eligibility, limits and asset support in each flow. Bank deposit availability is separate.</small>
+  <small>Service flags are not transaction approval. Review current eligibility, limits and asset support in each flow. Bank deposit availability is separate.</small></div></details>
  </section>;
 }
