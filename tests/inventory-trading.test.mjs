@@ -10,6 +10,9 @@ mock.module('@neondatabase/serverless',{namedExports:{neon:()=>sql}});process.en
 const {default:handler}=await import('../server/routes/inventory-trading.mjs');const {hashPassword}=await import('../server/core.mjs');
 const user=randomUUID(),other=randomUUID(),source=randomUUID(),sourcePool=randomUUID(),targetPool=randomUUID(),custody=randomUUID(),targetCustody=randomUUID(),pair=randomUUID(),reversePair=randomUUID(),token='a'.repeat(64),otherToken='b'.repeat(64),password='Internal trading test only!';
 await pg.query("INSERT INTO app_users(id,email,password_hash,email_verified_at,mfa_secret) VALUES($1,'inventory@example.com',$2,now(),'test-only'),($3,'other-inventory@example.com',$2,now(),'test-only')",[user,await hashPassword(password),other]);
+const {legalAcceptanceQueries}=await import('../server/legal.mjs');
+// Explicit consent fixtures in the isolated test database only.
+for(const uid of [user,other])for(const statement of legalAcceptanceQueries(sql,uid))await statement;
 for(const [id,t]of [[user,token],[other,otherToken]])await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(t).digest('hex'),id]);
 await pg.exec("INSERT INTO ledger_assets VALUES('USD:BANK',2),('BTC:BITCOIN',8)");
 await pg.query("INSERT INTO ledger_accounts VALUES($1,'USD:BANK','customer_liability',$2),($3,'USD:BANK','clearing',NULL),($4,'BTC:BITCOIN','clearing',NULL),($5,'USD:BANK','custody',NULL),($6,'BTC:BITCOIN','custody',NULL)",[source,user,sourcePool,targetPool,custody,targetCustody]);
@@ -87,4 +90,24 @@ test('notification insertion failure rolls back trade, journal and inventory tog
  await pg.exec("CREATE FUNCTION fail_transaction_mail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test mail failure'; END; $$;CREATE TRIGGER fail_transaction_mail BEFORE INSERT ON email_outbox FOR EACH ROW EXECUTE FUNCTION fail_transaction_mail()");
  assert.equal((await accept(q.id)).status,500);
  await pg.exec('DROP TRIGGER fail_transaction_mail ON email_outbox');assert.equal(await pool(targetPool),before);assert.equal((await pg.query('SELECT count(*) FROM dealer_trades')).rows[0].count,trades);
+});
+test('Super Admin manual credits are spendable by the customer for trades and withdrawal holds',async()=>{
+ const {adjustCustomerBalance}=await import('../server/admin-customers.mjs');
+ const priorAdmin=process.env.SUPER_ADMIN_IDS,priorAdjust=process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED;
+ process.env.SUPER_ADMIN_IDS=user;process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED='true';
+ try{
+  const actor={...(await pg.query('SELECT * FROM app_users WHERE id=$1',[user])).rows[0],mfa_verified:true};
+  await adjustCustomerBalance(sql,actor,{id:randomUUID(),customerId:other,asset:'USD:BANK',direction:'credit',amount:'5.00',expectedUnits:'0',reason:'Isolated test of manually credited spendable funds',evidenceRef:'manual-credit-spending-test',acknowledged:true,currentPassword:password});
+  const balance=async()=>(await pg.query("SELECT * FROM ledger_spendable_balances WHERE user_id=$1 AND asset='USD:BANK'",[other])).rows[0];
+  const credited=await balance();assert.equal(credited.available_units,'500');
+  const held=randomUUID();await pg.query('SELECT reserve_customer_funds($1,$2,$3,$4,$5,$6,$7)',[held,other,credited.id,'USD:BANK','200','withdrawal','manual-credit-withdrawal-test']);
+  assert.equal((await balance()).available_units,'300');
+  const quote=await call({action:'quote',pairId:pair,amount:'1.00'},otherToken);assert.equal(quote.status,201);
+  const settled=await accept(quote.body.quote.id,otherToken);assert.equal(settled.status,200);assert.equal(settled.body.externalTransfer,false);
+  const after=await balance();assert.equal(after.total_units,'399');assert.equal(after.reserved_units,'200');assert.equal(after.available_units,'199');
+  assert.equal((await pg.query('SELECT state FROM fund_reservation_states WHERE id=$1',[held])).rows[0].state,'held');
+ }finally{
+  if(priorAdmin===undefined)delete process.env.SUPER_ADMIN_IDS;else process.env.SUPER_ADMIN_IDS=priorAdmin;
+  if(priorAdjust===undefined)delete process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED;else process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED=priorAdjust;
+ }
 });

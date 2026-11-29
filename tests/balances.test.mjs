@@ -52,3 +52,9 @@ test('balance API separates held and unreserved units without reducing total val
  assert.equal(after.units,before.units);assert.equal(after.reservedUnits,'100');assert.equal(after.unreservedUnits,(BigInt(after.units)-100n).toString());
 });
 test('database failures cannot masquerade as empty or zero balances',async()=>{failQuery=true;try{const result=await call();assert.equal(result.status,500);assert.equal(result.body.balances,undefined);}finally{failQuery=false;}});
+
+test('investment portfolio records are customer-scoped metadata, not invented balances',async()=>{
+ const mine=randomUUID();await pg.query("INSERT INTO investment_portfolios(id,user_id,label,strategy,status) VALUES($1,$2,'My crypto plan','crypto','open'),($3,$4,'Other private plan','diversified','open')",[mine,user,randomUUID(),other]);
+ const response=await call({url:'/api/balances?view=portfolios&userId='+other});assert.equal(response.status,200);assert.equal(response.body.portfolios.length,1);assert.equal(response.body.portfolios[0].id,mine);assert.equal(response.body.portfolios[0].label,'My crypto plan');assert.equal(response.body.balances,undefined);assert.match(response.body.notice,/No trades/);
+ assert.equal((await call({url:'/api/balances?view=portfolios',method:'POST'})).status,405);
+});

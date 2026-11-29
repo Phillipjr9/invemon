@@ -1,3 +1,4 @@
+import {useUnsavedChanges} from '../hooks/useUnsavedChanges';
 import Icon from './Icon';
 import './security-panels.css';
 import PasswordInput from './PasswordInput';
@@ -8,10 +9,11 @@ import type { InvestmentAccount } from './Dialogs';
 
 type Status = { enabled: boolean; configured: boolean; recoveryCodesRemaining: number };
 type Result = { enabled?: boolean; secret?: string; uri?: string; recoveryCodes?: string[] };
-export default function AuthenticatorSecurity({ account, onAccount }: { account: InvestmentAccount; onAccount: (account: InvestmentAccount | null) => void }) {
+export default function AuthenticatorSecurity({ account, onAccount, onDirtyChange }: { account: InvestmentAccount; onAccount: (account: InvestmentAccount | null) => void; onDirtyChange?:(dirty:boolean)=>void }) {
  const [status, setStatus] = useState<Status | null>(null), [pending, setPending] = useState<Result | null>(null);
  const [codes, setCodes] = useState<string[]>([]), [qr, setQr] = useState(''), [password, setPassword] = useState(''), [code, setCode] = useState('');
  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
+ useUnsavedChanges(Boolean(password||code||pending||codes.length||busy),onDirtyChange);
  useEffect(() => {
   let active = true;
   api<Status>('mfa', 'POST', { action: 'status' }).then(result => { if (active) setStatus(result); }).catch(err => { if (active) setError(err.message); });
@@ -22,11 +24,6 @@ export default function AuthenticatorSecurity({ account, onAccount }: { account:
   if (pending?.uri) void QRCode.toDataURL(pending.uri, { width: 220, margin: 2, errorCorrectionLevel: 'M' }).then(value => { if (active) setQr(value); }).catch(() => { /* Manual setup key remains available. Never use an external QR service. */ });
   return () => { active = false; };
  }, [pending?.uri]);
- useEffect(() => {
-  if (!codes.length && !pending) return;
-  const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
-  window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn);
- }, [codes.length, pending]);
  async function submit(event: FormEvent<HTMLFormElement>) {
   event.preventDefault(); if (busy) return;
   const button = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;

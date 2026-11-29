@@ -12,3 +12,10 @@ test('ledger display rejects exponents, fractional atomic units and unsupported 
  for(const value of ['1e10','1.2','abc'])assert.throws(()=>formatLedgerUnits(value,2));
  for(const precision of [-1,31,1.2])assert.throws(()=>formatLedgerUnits('1',precision));
 });
+
+test('balance responses fail closed before overview BigInt arithmetic',async()=>{
+ const {isLedgerBalances}=await import('../src/utils/ledger-display');
+ assert.equal(isLedgerBalances([]),true);
+ assert.equal(isLedgerBalances([{asset:'USD:BANK',units:'900719925474099300',decimals:2,reservedUnits:'0',unreservedUnits:'900719925474099300'}]),true);
+ for(const invalid of [null,{},[{asset:'USD:BANK',units:'not money',decimals:2}],[{asset:'USD:BANK',units:'1',decimals:99}],[{asset:'USD:BANK',units:'1',decimals:2,reservedUnits:'bad'}]])assert.equal(isLedgerBalances(invalid),false);
+});

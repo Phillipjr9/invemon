@@ -5,7 +5,7 @@ const scrypt = promisify(derive);
 export { randomUUID };
 export const sha = value => createHash('sha256').update(value).digest('hex');
 export const db = () => {
- if (!process.env.DATABASE_URL) throw new HttpError(503, 'Account services are not configured. Guest demo remains available.');
+ if (!process.env.DATABASE_URL) throw new HttpError(503, 'Account services are not configured. Guest sample remains available.');
  return neon(process.env.DATABASE_URL);
 };
 export class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
@@ -51,7 +51,7 @@ export async function attachStaffAccess(user){
 export async function session(req, required=true) {
  const token=String(req.headers.cookie || '').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName()+'='))?.slice(cookieName().length+1);
  if (!token || !/^[a-f0-9]{64}$/.test(token)) { if(required)throw new HttpError(401,'Sign in to continue.'); return null; }
- const rows=await db()`SELECT u.*, s.token_hash, s.mfa_verified FROM app_users u JOIN app_sessions s ON s.user_id=u.id WHERE s.token_hash=${sha(token)} AND s.expires_at>now() AND (u.mfa_secret IS NULL OR s.mfa_verified)`;
+ const rows=await db()`SELECT u.*, s.token_hash, s.mfa_verified FROM app_users u JOIN app_sessions s ON s.user_id=u.id WHERE s.token_hash=${sha(token)} AND s.expires_at>now() AND u.access_status='active' AND (u.mfa_secret IS NULL OR s.mfa_verified)`;
  if(!rows[0] && required)throw new HttpError(401,'Your session expired. Sign in again.');
  return await attachStaffAccess(rows[0] || null);
 }

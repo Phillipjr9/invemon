@@ -1,7 +1,7 @@
 import { renderEmail } from './email-templates.mjs';
 import { randomBytes } from 'node:crypto';
 import { db, sha, HttpError, hashPassword, clearSession, rateLimit } from './core.mjs';
-import { emailConfigured } from './notifications.mjs';
+import { attemptUserNotifications, emailConfigured } from './notifications.mjs';
 
 export async function requestAccountLink(req, purpose, email, user) {
  if (!emailConfigured()) throw new HttpError(503,'Account email is not configured. Please contact support.');
@@ -48,11 +48,13 @@ export async function consumeAccountLink(purpose, token, password, res) {
  const result = purpose === 'reset'
   ? await sql`WITH consumed AS (DELETE FROM account_action_tokens WHERE token_hash=${digest} AND purpose='reset' AND expires_at>now() RETURNING user_id),
     changed AS (UPDATE app_users SET password_hash=${hash} WHERE id IN (SELECT user_id FROM consumed) RETURNING id),
-    revoked AS (DELETE FROM app_sessions WHERE user_id IN (SELECT id FROM changed))
+    revoked AS (DELETE FROM app_sessions WHERE user_id IN (SELECT id FROM changed)),
+    logged AS (INSERT INTO security_events(id,user_id,action) SELECT gen_random_uuid(),id,'password.reset' FROM changed),
+    notified AS (INSERT INTO email_outbox(id,user_id,event_key,type,payload) SELECT gen_random_uuid(),id,${`password-reset:${digest}`},'password_changed',jsonb_build_object('occurredAt',clock_timestamp()) FROM changed ON CONFLICT(event_key) DO NOTHING)
     SELECT id FROM changed`
   : await sql`WITH consumed AS (DELETE FROM account_action_tokens WHERE token_hash=${digest} AND purpose='verify' AND expires_at>now() RETURNING user_id)
     UPDATE app_users SET email_verified_at=now() WHERE id IN (SELECT user_id FROM consumed) RETURNING id`;
  if (!result.length) throw new HttpError(400,'This link is invalid or expired. Request a new one.');
- if (purpose === 'reset') clearSession(res);
+ if (purpose === 'reset') {clearSession(res);await attemptUserNotifications(result[0].id);}
  return {ok:true};
 }

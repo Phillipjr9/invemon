@@ -12,6 +12,9 @@ const {hashPassword}=await import('../server/core.mjs');const {default:handler}=
 const {decryptDestination,encryptDestination,validateDestination,atomicWithdrawalAmount}=await import('../server/withdrawals.mjs');
 const user=randomUUID(),other=randomUUID(),account=randomUUID(),custody=randomUUID(),password='Withdrawal test password!',token='a'.repeat(64),otherToken='b'.repeat(64);
 await pg.query("INSERT INTO app_users(id,email,password_hash,email_verified_at,mfa_secret) VALUES($1,'withdraw@example.com',$2,now(),'test-secret'),($3,'other@example.com',$2,now(),'test-secret')",[user,await hashPassword(password),other]);
+const {legalAcceptanceQueries}=await import('../server/legal.mjs');
+// Explicit consent fixtures in the isolated test database only.
+for(const uid of [user,other])for(const statement of legalAcceptanceQueries(sql,uid))await statement;
 for(const [id,t]of [[user,token],[other,otherToken]])await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(t).digest('hex'),id]);
 await pg.exec("INSERT INTO ledger_assets VALUES('USD:BANK',2),('BTC:BITCOIN',8)");await pg.query("INSERT INTO ledger_accounts VALUES($1,'USD:BANK','customer_liability',$2),($3,'USD:BANK','custody',NULL)",[account,user,custody]);
 await pg.query('SELECT ledger_post($1,$2,$3,$4::jsonb,NULL)',[randomUUID(),'initial-credit','test-only',JSON.stringify([{accountId:account,asset:'USD:BANK',units:'-10000'},{accountId:custody,asset:'USD:BANK',units:'10000'}])]);

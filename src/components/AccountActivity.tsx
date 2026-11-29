@@ -1,15 +1,16 @@
 import './transaction-motion.css';
-import {useCallback,useEffect,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {api} from '../services/api';
 import {formatLedgerUnits} from '../utils/ledger-display';
 import type {HeaderNotice} from './DashboardChrome';
 export type AccountEvent={id:string;created_at:string;kind:string;title:string;description:string;reference:string;destination:string;amounts:{asset:string;units:string;decimals:number}[];read:boolean};
 type Page={entries:AccountEvent[];nextCursor:string|null;unreadCount?:string};
 export function useAccountInbox(userId:string|undefined){
+ const epoch=useRef(0),identity=useRef(userId);identity.current=userId;
  const [entries,setEntries]=useState<AccountEvent[]>([]),[count,setCount]=useState(0),[error,setError]=useState('');
- const refresh=useCallback(async()=>{if(!userId)return;try{const r=await api<Page>('activity?view=inbox');setEntries(r.entries);setCount(Number(r.unreadCount||'0'));setError('');}catch{setError('Notifications unavailable.');}},[userId]);
- useEffect(()=>{setEntries([]);setCount(0);setError('');void refresh();const timer=setInterval(()=>{if(document.visibilityState==='visible')void refresh();},60000);return()=>clearInterval(timer);},[refresh]);
- const mark=async(id?:string)=>{try{await api('activity','POST',id?{action:'read',id}:{action:'read-all'});await refresh();return true;}catch{setError('Unable to save notification read state. Please retry.');return false;}};
+ const refresh=useCallback(async()=>{if(!userId||identity.current!==userId)return;const current=++epoch.current;try{const r=await api<Page>('activity?view=inbox');if(current!==epoch.current||identity.current!==userId)return;if(!Array.isArray(r.entries)||!Number.isSafeInteger(Number(r.unreadCount||'0'))||Number(r.unreadCount||'0')<0)throw new Error('Invalid inbox response');setEntries(r.entries);setCount(Number(r.unreadCount||'0'));setError('');}catch{if(current===epoch.current&&identity.current===userId)setError('Notifications unavailable.');}},[userId]);
+ useEffect(()=>{setEntries([]);setCount(0);setError('');void refresh();const timer=setInterval(()=>{if(document.visibilityState==='visible')void refresh();},60000);return()=>{epoch.current++;clearInterval(timer);};},[refresh]);
+ const mark=async(id?:string)=>{if(!userId||identity.current!==userId)return false;try{await api('activity','POST',id?{action:'read',id}:{action:'read-all'});if(identity.current!==userId)return false;await refresh();return true;}catch{if(identity.current===userId)setError('Unable to save notification read state. Please retry.');return false;}};
  const notices:HeaderNotice[]=entries.map(e=>({id:e.id,icon:e.kind==='accounting'?'list':'wallet',level:'info',title:e.title,body:e.description,section:'activity',action:'View activity'}));
  return {notices,readIds:entries.filter(e=>e.read).map(e=>e.id),count,error,refresh,mark};
 }

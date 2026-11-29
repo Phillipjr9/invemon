@@ -28,7 +28,7 @@ try{
  for(const theme of ['light','dark'])for(const width of [320,390,768,1440]){
   await page.setViewportSize({width,height:1000});await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${theme} ${width}px overflow`);
-  assert.ok((await chart.boundingBox()).height>=310,'mobile chart remains readable');
+  const plotHeight=(await chart.boundingBox()).height;assert.ok(width<=390?plotHeight>=210&&plotHeight<=240:plotHeight>=210,'phone chart stays moderate and readable');
  }
  await page.screenshot({path:'.playwright/crypto-workspace-desktop.png',fullPage:true});
  await page.setViewportSize({width:390,height:844});await page.screenshot({path:'.playwright/crypto-workspace-mobile.png',fullPage:true});

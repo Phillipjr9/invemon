@@ -942,7 +942,7 @@ export default function DashboardPage({
   }, [showToast, state.activity]);
 
   const resetDemo = useCallback(() => {
-    if (!window.confirm('Reset this device’s demo portfolio? Export a backup first if needed.')) return;
+    if (!window.confirm('Reset this device’s sample portfolio? Export a backup first if needed.')) return;
     try { localStorage.removeItem(storageKey); } catch { /* Nothing to clear. */ }
     setState(seedState(account));
     showToast('Sample portfolio restored');
@@ -1519,7 +1519,7 @@ export default function DashboardPage({
 
   const analyticsCard = (
     <section className="db-card db-portfolio-chart" aria-label="Portfolio analytics">
-      <div className="db-portfolio-heading"><span><i /> YOUR PORTFOLIO</span><span className="db-demo-label">ILLUSTRATIVE · USD</span></div>
+      <div className="db-portfolio-heading"><span><i /> YOUR PORTFOLIO</span><span className="db-sample-label">ILLUSTRATIVE · USD</span></div>
       <div className="db-portfolio-balance"><span>Total portfolio value</span><strong>{M(total)}</strong><div className={tone(gain)}><Icon name="trend" size={14} /> {changeText(gain, costBasis)} <span>({pct(gainPct)}) all-time return</span></div></div>
       <div className="db-card-head">
         <div className="db-seg" role="tablist" aria-label="Analytics mode">
@@ -2315,7 +2315,7 @@ export default function DashboardPage({
 
       <div className="db-shell">
         <aside className="db-side" aria-label="Dashboard workspace navigation" ref={navigationRef}>
-          <div className="db-side-heading">YOUR WORKSPACE</div><div className="db-side-account"><span>Personal investing</span><small><i /> Demo account · USD</small></div>
+          <div className="db-side-heading">YOUR WORKSPACE</div><div className="db-side-account"><span>Personal investing</span><small><i /> Sample account · USD</small></div>
           {SECTIONS.map(item => (
             <button
               type="button"
@@ -2372,7 +2372,7 @@ export default function DashboardPage({
           </div>
 
           <div className="db-content">
-            <div className="db-sample-notice"><span><i /> DEMO WORKSPACE</span><p>Sample balances and simulated transactions. No real money moves.</p><span>USD · {account.country || 'Region not set'}</span></div>
+            <div className="db-sample-notice"><span><i /> SAMPLE WORKSPACE</span><p>Sample balances and simulated transactions. No real money moves.</p><span>USD · {account.country || 'Region not set'}</span></div>
             {section === 'overview' ? portfolioOverview : summaryHero}
             {pages[section]}
           </div>

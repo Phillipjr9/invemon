@@ -16,15 +16,22 @@ try{
  assert.equal(await page.getByText('No activity yet',{exact:true}).count(),3);
  await page.getByText('No withdrawal requests to display',{exact:true}).waitFor();
  const nav=page.getByRole('navigation',{name:'Administration',exact:true});
+ for(const name of ['Start here','Customers & access','Money & trading','Website','System & oversight'])await nav.getByRole('group',{name,exact:true}).waitFor();
+ await page.getByLabel('Find administration tool',{exact:true}).fill('pricing');assert.equal(await nav.getByRole('button').count(),1);await nav.getByRole('button',{name:'Inventory & pricing',exact:true}).waitFor();await page.getByLabel('Find administration tool',{exact:true}).fill('unmatched tool');await nav.getByRole('status').waitFor();await page.getByLabel('Find administration tool',{exact:true}).fill('');
+
  for(const [name,heading] of [['Deposits','Deposit reconciliation monitor'],['Inventory & pricing','Crypto inventory & pricing'],['Bank instructions','US bank deposit instructions'],['Customers','Customer lookup'],['Withdrawals','Withdrawal reviews']]){
-  await nav.getByRole('button',{name,exact:true}).click();await page.getByRole('heading',{name:heading,exact:true}).waitFor({state:'visible'});
+  await nav.getByRole('button',{name,exact:true}).click();await page.getByRole('heading',{name:heading,exact:true}).waitFor({state:'visible'});if(name==='Deposits')await page.getByText('No production deposit requests recorded.',{exact:true}).waitFor();
  }
- await nav.getByRole('button',{name:'Overview',exact:true}).click();
+ await nav.getByRole('button',{name:'Email delivery',exact:true}).click();
+ await page.getByLabel('Confirm email batch password',{exact:true}).fill('draft-secret');
+ page.once('dialog',d=>d.dismiss());await nav.getByRole('button',{name:'Overview',exact:true}).click();await page.getByRole('heading',{name:'Email delivery',exact:true}).waitFor();
+ page.once('dialog',d=>d.accept());await nav.getByRole('button',{name:'Overview',exact:true}).click();
+
  for(const theme of ['light','dark']){
   await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
   for(const width of [360,768,1440]){
    await page.setViewportSize({width,height:1000});
-   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${theme} ${width}px overflow`);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${theme} ${width}px overflow`);if(width===360)assert.equal(await page.getByRole('link',{name:'← Back to my account',exact:true}).isVisible(),true);
    if(width===1440||width===360)await page.screenshot({path:`.playwright/admin-console-${theme}-${width}.png`,fullPage:true});
   }
  }

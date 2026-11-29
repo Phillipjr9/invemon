@@ -1,11 +1,13 @@
+import {useUnsavedChanges} from '../hooks/useUnsavedChanges';
 import { useState, type FormEvent } from 'react';
 import PasswordInput from './PasswordInput';
 import Icon from './Icon';
 import { accountAction } from '../services/api';
 
-export default function ChangePasswordForm({ onChanged, onBusyChange, disabled = false }: { onChanged: () => void; onBusyChange: (busy: boolean) => void; disabled?: boolean }) {
+export default function ChangePasswordForm({ onChanged, onBusyChange, onDirtyChange, disabled = false }: { onChanged: () => void; onBusyChange: (busy: boolean) => void; disabled?: boolean; onDirtyChange?:(dirty:boolean)=>void }) {
  const [current, setCurrent] = useState(''), [password, setPassword] = useState(''), [confirm, setConfirm] = useState('');
  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+ useUnsavedChanges(Boolean(current||password||confirm||busy),onDirtyChange);
  const validLength = password.length >= 12 && password.length <= 128;
  const matches = !!confirm && password === confirm;
  async function submit(event: FormEvent<HTMLFormElement>) {

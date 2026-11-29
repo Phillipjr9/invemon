@@ -1,3 +1,4 @@
+import {requireCurrentPolicy} from '../legal.mjs';
 import {attemptUserNotifications} from '../notifications.mjs';
 import {db,headers,guard,session,body,HttpError,fail,rateLimit,checkPassword,randomUUID} from '../core.mjs';
 import {decimalToUnits} from '../ledger.mjs';
@@ -14,6 +15,7 @@ export default async function handler(req,res){
   }
   const input=body(req);if(!['quote','accept'].includes(input.action))throw new HttpError(400,'Unsupported internal trade action.');
   if(!enabled)throw new HttpError(503,'Internal inventory trading is not enabled.');
+  await requireCurrentPolicy(sql,user.id);
   if(input.action==='quote'){
    if(typeof input.pairId!=='string'||!uuid.test(input.pairId))throw new HttpError(400,'Select a configured crypto pair.');
    const pairs=await sql`SELECT a.decimals FROM dealer_pairs p JOIN ledger_assets a ON a.code=p.source_asset WHERE p.id=${input.pairId}`;

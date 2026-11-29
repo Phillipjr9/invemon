@@ -8,7 +8,7 @@ const templates = [
  {id:'sign_in',label:'New sign-in',category:'ACCOUNT SECURITY',title:'Clarity comes first.',detail:'A dimensional shield and account badge mark a new sign-in, alongside clear security guidance.',motion:false},
  {id:'password_changed',label:'Password changed',category:'PEACE OF MIND',title:'An important update.',detail:'A closed dimensional padlock and confirmation badge illustrate the password update and session revocation.',motion:false},
  {id:'support_received',label:'Support received',category:'HERE TO HELP',title:'A message, acknowledged.',detail:'Dimensional conversation bubbles acknowledge your message with a support reference. No sensitive support content is repeated by email.',motion:false},
- {id:'workspace_saved',label:'Demo saved',category:'YOUR PROGRESS',title:'Ready when you return.',detail:'A dimensional desktop and save badge confirm a cloud save without implying a real financial transaction or showing portfolio balances.',motion:false},
+ {id:'workspace_saved',label:'Sample saved',category:'YOUR PROGRESS',title:'Ready when you return.',detail:'A dimensional desktop and save badge confirm a cloud save without implying a real financial transaction or showing portfolio balances.',motion:false},
  {id:'preview',label:'Test notification',category:'A LITTLE PREVIEW',title:'Small details. A longer view.',detail:'A dimensional gift box tied with a gold ribbon, sent only when an account holder requests a preview.',motion:false},
 ];
 export default function EmailStudio({onBack}:{onBack:()=>void}) {

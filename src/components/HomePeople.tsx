@@ -1,0 +1,37 @@
+import {useEffect,useState,useRef,type ReactNode} from 'react';
+import Icon from './Icon';
+import leaders from '../content/investment-leaders.json';
+import './home-people.css';
+export type TeamMember={id:string;name:string;role:string;bio:string;image:string;image_credit:string;links:Record<string,string>;sort_order:number;revision:number;published:boolean};
+export const socialLabels:Record<string,string>={website:'Website',linkedin:'LinkedIn',instagram:'Instagram',facebook:'Facebook',x:'X'};
+export function PersonPortrait({name,image}:{name:string;image:string}){
+ const [failed,setFailed]=useState(false);useEffect(()=>setFailed(false),[image]);
+ return <div className="people-portrait"><div className="people-portrait-orbit" aria-hidden="true"/><span className="people-monogram" aria-hidden="true">{name.split(' ').map(n=>n[0]).slice(0,2).join('')}</span>{!failed&&image&&<img src={image} alt={`Portrait of ${name}`} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>}<span className="people-portrait-caption" aria-hidden="true">PEOPLE. PERSPECTIVE.</span></div>;
+}
+export function PersonLinks({name,links}:{name:string;links:Record<string,string|undefined>}){return <div className="people-socials">{Object.entries(links).filter(([kind,url])=>socialLabels[kind]&&typeof url==='string'&&/^https:\/\//.test(url)).map(([kind,url])=><a key={kind} href={url} target="_blank" rel="noopener noreferrer" aria-label={`${name} · ${socialLabels[kind]} (opens in a new tab)`}>{socialLabels[kind]} <span aria-hidden="true">↗</span></a>)}</div>;}
+function PeopleRail({children,label,className}:{children:ReactNode;label:string;className:string}){
+ const rail=useRef<HTMLDivElement>(null);
+ const move=(direction:number)=>{const el=rail.current;if(el)el.scrollBy({left:direction*el.clientWidth*.85,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});};
+ return <><div className="people-rail-tools"><span>Swipe to explore</span><div><button type="button" onClick={()=>move(-1)} aria-label={`Scroll ${label} left`}>←</button><button type="button" onClick={()=>move(1)} aria-label={`Scroll ${label} right`}>→</button></div></div><div ref={rail} className={`people-grid ${className}`} tabIndex={0} role="region" aria-label={label}>{children}</div></>;
+}
+const buildingTeams=[
+ {name:'Investment Research',icon:'chart',focus:'CONTEXT & PERSPECTIVE',description:'A focus on market context, clear research and educational resources to support more considered decisions.'},
+ {name:'Customer Support',icon:'user',focus:'CLARITY & CONNECTION',description:'A focus on helpful guidance, clear communication and making account questions easier to navigate.'},
+ {name:'Platform Engineering',icon:'code',focus:'TOOLS & EXPERIENCE',description:'A focus on thoughtful product design, dependable account tools and an accessible experience across devices.'},
+ {name:'Operations',icon:'folders',focus:'PROCESS & CARE',description:'A focus on organized workflows, accurate records and careful coordination behind the platform.'},
+];
+export default function HomePeople(){
+ const [members,setMembers]=useState<TeamMember[]>([]),[error,setError]=useState(''),[attempt,setAttempt]=useState(0);
+ useEffect(()=>{
+  let active=true;const controller=new AbortController(),timer=window.setTimeout(()=>controller.abort(),8000);setError('');
+  fetch('/api/team',{credentials:'omit',signal:controller.signal}).then(async response=>{if(!response.ok)throw new Error();const result=await response.json();if(!Array.isArray(result.members))throw new Error();if(active)setMembers(result.members);}).catch(()=>{if(active)setError('Published team profiles could not be loaded.');}).finally(()=>window.clearTimeout(timer));
+  return()=>{active=false;controller.abort();window.clearTimeout(timer);};
+ },[attempt]);
+ return <>
+  <section className="iv-people iv-container" id="iv-team" aria-labelledby="our-team-title"><div className="people-section-heading"><div><span className="iv-eyebrow">{members.length?'THE PEOPLE BEHIND THE PLATFORM':'BUILDING WITH INTENTION'}</span><h2 id="our-team-title">{members.length?<>Our <em>Team.</em></>:<>Teams we’re <em>building.</em></>}</h2></div><p>{members.length?'The people building a more considered investment experience.':'The areas we’re bringing together for a more considered investment experience.'}</p></div>
+   {members.length?<PeopleRail className="team-grid" label="Invemon team profiles">{members.map(member=><article className="people-card" key={member.id}><PersonPortrait name={member.name} image={member.image}/><div className="people-card-copy"><span className="people-category">INVEMON TEAM</span><h3>{member.name}</h3><p className="people-role">{member.role}</p><p className="people-bio">{member.bio}</p><PersonLinks name={member.name} links={member.links}/></div></article>)}</PeopleRail>:<PeopleRail className="team-grid building-teams-grid" label="Teams we’re building">{buildingTeams.map(team=><article className="people-card building-team-card" key={team.name}><div className={`building-team-art building-team-${team.icon}`} aria-hidden="true"><div className="building-team-orbit"/><div className="building-team-symbol"><Icon name={team.icon} size={72}/></div><span>{team.focus}</span></div><div className="people-card-copy"><h3>{team.name}</h3><p className="people-bio">{team.description}</p></div></article>)}</PeopleRail>}
+   {error&&<div className="people-profile-status" role="status"><span>{error}</span><button className="iv-text-btn" onClick={()=>setAttempt(n=>n+1)}>Retry published profiles ↗</button></div>}
+  </section>
+  <section className="iv-spotlight" aria-labelledby="spotlight-title"><div className="iv-container"><div className="people-section-heading"><div><span className="iv-eyebrow">A WIDER WORLD OF IDEAS</span><h2 id="spotlight-title">Investment Leaders<br/><em>Spotlight.</em></h2></div><div><p>Independent profiles for educational purposes.</p><small>Public figures and their own organizations. Listed alphabetically, not ranked. Separate from the Invemon team.</small></div></div><PeopleRail className="spotlight-grid" label="Independent investor profiles">{leaders.map(person=><article className="people-card" key={person.id}><PersonPortrait name={person.name} image={person.image}/><div className="people-card-copy"><span className="people-category">INDEPENDENT INVESTOR PROFILE</span><h3>{person.name}</h3><p className="people-role">{person.role}<span>{person.organization}</span></p><p className="people-bio">{person.bio}</p><PersonLinks name={person.name} links={person.links}/></div></article>)}</PeopleRail><p className="people-editorial-note">Profiles are a starting point for research, not investment recommendations. Public links may open external services. Roles and sources reviewed November 27, 2026.</p><details className="people-attributions"><summary>Credits &amp; references</summary><ul>{leaders.map(person=><li key={person.id}><strong>{person.name}</strong> · <a href={person.source} target="_blank" rel="noopener noreferrer">Biography reference</a> · Photograph by {person.image_credit}, <a href={person.imageSource} target="_blank" rel="noopener noreferrer">original</a>, <a href={person.licenseUrl} target="_blank" rel="noopener noreferrer">{person.license}</a>. Displayed in a cropped frame.</li>)}{members.filter(m=>m.image_credit).map(member=><li key={member.id}>{member.name} · Photograph: {member.image_credit}</li>)}</ul></details></div></section>
+ </>;
+}

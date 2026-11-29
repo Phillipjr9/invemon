@@ -1,0 +1,11 @@
+import {useEffect,useState} from 'react';
+import {api} from '../services/api';
+import './market-news.css';
+type News={articles:{title:string;url:string;publisher:string;publishedAt:string}[];fetchedAt:string;notice:string};
+export default function MarketNews(){
+ const [data,setData]=useState<News|null>(null),[error,setError]=useState(false),[loading,setLoading]=useState(true),[attempt,setAttempt]=useState(0);
+ useEffect(()=>{let active=true;setLoading(true);setError(false);setData(null);api<News>('news').then(result=>{if(!Array.isArray(result.articles)||!Number.isFinite(Date.parse(result.fetchedAt)))throw new Error('Invalid headlines');if(active)setData(result);}).catch(()=>{if(active)setError(true);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[attempt]);
+ return <section className="iv-news iv-container" id="iv-news" aria-labelledby="market-news-title"><div className="people-section-heading"><div><span className="iv-eyebrow">THE MARKETS, IN CONTEXT</span><h2 id="market-news-title">Latest market <em>news.</em></h2></div><p>Recent headlines from CNBC. Read the original reporting for the full picture.</p></div>
+ {loading?<p role="status">Loading market headlines…</p>:error?<div className="news-unavailable" role="status"><p>Market headlines are temporarily unavailable.</p><button className="iv-text-btn" onClick={()=>setAttempt(n=>n+1)}>Retry market news ↗</button><a href="https://www.cnbc.com/markets/" target="_blank" rel="noopener noreferrer">Visit CNBC markets ↗</a></div>:data&&<><ul className="news-grid">{data.articles.map(article=><li key={article.url}><article><div className="news-meta"><span>{article.publisher}</span><time dateTime={article.publishedAt}>{new Date(article.publishedAt).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})}</time></div><h3><a href={article.url} target="_blank" rel="noopener noreferrer">{article.title} <span aria-hidden="true">↗</span></a></h3><span className="news-read">Read at {article.publisher}</span></article></li>)}</ul><p className="news-note">Checked <time dateTime={data.fetchedAt}>{new Date(data.fetchedAt).toLocaleString()}</time>. {data.notice}</p></>}
+ </section>;
+}

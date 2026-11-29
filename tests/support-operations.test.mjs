@@ -3,12 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 const pg = new PGlite();
-await pg.exec(fs.readFileSync(new URL('../db/001_accounts.sql',import.meta.url),'utf8'));
-await pg.exec(fs.readFileSync(new URL('../db/002_email_notifications.sql',import.meta.url),'utf8'));
-await pg.exec(fs.readFileSync(new URL('../db/003_account_tokens.sql',import.meta.url),'utf8'));
-await pg.exec(fs.readFileSync(new URL('../db/004_support_threads.sql',import.meta.url),'utf8'));
-await pg.exec(fs.readFileSync(new URL('../db/005_authenticator_mfa.sql',import.meta.url),'utf8'));
-await pg.exec(fs.readFileSync(new URL('../db/019_legal_acceptance.sql',import.meta.url),'utf8'));
+for(const file of fs.readdirSync(new URL('../db/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())await pg.exec(fs.readFileSync(new URL('../db/'+file,import.meta.url),'utf8'));
 function query(text, values=[]) {
  return { text, values, then(resolve,reject) { return pg.query(text,values).then(result=>result.rows).then(resolve,reject); } };
 }
@@ -69,7 +64,7 @@ test('ticket writes are atomic, revision checked and status constrained',async()
  const publicReply=await call(support,{cookie:agent.cookie,data:{action:'reply',id,revision,message:'Please try again. <script>not executable</script>',currentPassword:password}});assert.equal(publicReply.status,200);assert.equal(publicReply.value.ticket.status,'waiting');revision=publicReply.value.ticket.revision;
  let result=await call(support,{cookie:agent.cookie,data:{action:'status',id,revision,status:'closed',currentPassword:password}});assert.equal(result.status,200);revision=result.value.ticket.revision;
  result=await call(support,{cookie:owner.cookie,data:{action:'reply',id,revision,message:'Still having trouble.'}});assert.equal(result.status,200);assert.equal(result.value.ticket.status,'open');revision=result.value.ticket.revision;
- assert.equal((await call(support,{method:'GET',cookie:owner.cookie,query:{id}})).value.messages.length,2);
+ const messages=(await call(support,{method:'GET',cookie:owner.cookie,query:{id}})).value.messages;assert.equal(messages.length,3);assert.ok(messages.some(m=>m.actor_role==='staff'&&m.message==='Support status updated to closed.'));
  const events=(await pg.query("SELECT * FROM security_events WHERE action LIKE 'support.%'")).rows;assert.equal(events.length,4);
  delete process.env.SUPPORT_AGENT_IDS;
  assert.equal((await call(support,{method:'GET',cookie:agent.cookie,query:{id}})).status,404);
@@ -100,11 +95,41 @@ test('cleanup defaults to dry-run, requires explicit enablement, only removes ex
  const cleaned=await call(maintenance,{authorization,data:{execute:true}});assert.equal(cleaned.status,200);assert.equal(cleaned.value.dryRun,false);assert.equal(cleaned.value.counts.rate_limits,1000);
  assert.equal((await pg.query("SELECT * FROM app_rate_limits WHERE key LIKE 'expired-%'")).rows.length,5);
  assert.equal((await call(auth,{method:'GET',cookie:owner.cookie})).value.account.email,'owner@example.com');
- assert.equal((await pg.query('SELECT * FROM support_messages')).rows.length,3);assert.equal((await pg.query('SELECT * FROM app_users')).rows.length,3);
+ assert.equal((await pg.query('SELECT * FROM support_messages')).rows.length,4);assert.equal((await pg.query('SELECT * FROM app_users')).rows.length,3);
  const defaultPost=await call(maintenance,{authorization,data:{}});assert.equal(defaultPost.value.dryRun,true);
 });
 test('deleting owner removes ticket threads, including internal notes',async()=>{
  assert.equal((await call(auth,{cookie:owner.cookie,data:{action:'delete',currentPassword:password}})).status,200);
  assert.equal((await pg.query('SELECT * FROM support_requests')).rows.length,0);
  assert.equal((await pg.query('SELECT * FROM support_messages')).rows.length,0);
+});
+
+test('readiness detects financial/staff tables, columns, routines and disabled protection triggers',async()=>{
+ const authorization=`Bearer ${process.env.OPS_SECRET}`;
+ const read=()=>call(health,{method:'GET',authorization});
+ for(const table of ['ledger_journals','staff_access','account_policy_acceptances']){
+  await pg.exec(`ALTER TABLE ${table} RENAME TO ${table}_hidden`);
+  try{const r=await read();assert.equal(r.status,503);assert.ok(r.value.schema.missingTables.includes(table));}finally{await pg.exec(`ALTER TABLE ${table}_hidden RENAME TO ${table}`);}
+ }
+ await pg.exec('ALTER TABLE funding_requests RENAME COLUMN credited_journal_id TO hidden_journal');
+ try{const r=await read();assert.equal(r.status,503);assert.ok(r.value.schema.missingColumns.includes('funding_requests.credited_journal_id'));}finally{await pg.exec('ALTER TABLE funding_requests RENAME COLUMN hidden_journal TO credited_journal_id');}
+ await pg.exec('ALTER FUNCTION reconcile_production_deposit(uuid,text,text,text,numeric,text) RENAME TO hidden_reconcile');
+ try{const r=await read();assert.equal(r.status,503);assert.ok(r.value.schema.missingFunctions.some(n=>n.startsWith('reconcile_production_deposit(')));}finally{await pg.exec('ALTER FUNCTION hidden_reconcile(uuid,text,text,text,numeric,text) RENAME TO reconcile_production_deposit');}
+ await pg.exec('ALTER TABLE funding_requests DISABLE TRIGGER funding_email');
+ try{const r=await read();assert.equal(r.status,503);assert.ok(r.value.schema.missingTriggers.includes('funding_requests.funding_email'));}finally{await pg.exec('ALTER TABLE funding_requests ENABLE TRIGGER funding_email');}
+ assert.equal((await read()).status,200);
+});
+test('customer-authorized limited Admin support is restricted to assigned customers',async()=>{
+ const adminId=agent.value.account.serverUserId,customerId=other.value.account.serverUserId;
+ await pg.query("INSERT INTO staff_access(user_id,active,permissions,revision,updated_by) VALUES($1,true,'[\"customers\"]',1,$1)",[adminId]);
+ await pg.query('INSERT INTO customer_admin_assignments(user_id,owner_id) VALUES($1,$2)',[customerId,adminId]);
+ const created=await call(auth,{cookie:other.cookie,data:{action:'support',subject:'Assigned support request',message:'Please review my account records.'}});assert.equal(created.status,201);
+ const ticketId=created.value.id;
+ assert.equal((await call(support,{method:'GET',cookie:agent.cookie,query:{id:ticketId}})).status,200);
+ const listed=await call(support,{method:'GET',cookie:agent.cookie});assert.equal(listed.value.staff,true);assert.ok(listed.value.tickets.some(t=>t.id===ticketId));
+ const reply=await call(support,{cookie:agent.cookie,data:{action:'reply',id:ticketId,revision:1,visibility:'internal',message:'Assigned account review note',currentPassword:password}});assert.equal(reply.status,200);
+ await pg.query('UPDATE customer_admin_assignments SET owner_id=NULL,revision=revision+1 WHERE user_id=$1',[customerId]);
+ assert.equal((await call(support,{method:'GET',cookie:agent.cookie,query:{id:ticketId}})).status,404);
+ assert.deepEqual((await call(support,{method:'GET',cookie:agent.cookie})).value.tickets,[]);
+ assert.equal((await call(support,{cookie:agent.cookie,data:{action:'status',id:ticketId,revision:2,status:'closed',currentPassword:password}})).status,404);
 });

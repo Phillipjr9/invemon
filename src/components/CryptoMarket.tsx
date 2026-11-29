@@ -56,7 +56,7 @@ function HistoryChart({ data, period }: { data: CryptoHistoryPoint[]; period: Cr
     observer.observe(element);return()=>observer.disconnect();
   },[]);
   const width = Math.max(240,plotWidth);
-  const height = width < 600 ? 320 : 400;
+  const height = width < 600 ? 220 : 400;
   const padding = 24;
   const right = 96;
   const prices = data.map(point => point.price);
