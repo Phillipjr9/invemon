@@ -1,0 +1,11 @@
+# Homepage market news
+
+The homepage includes a public read-only `/api/news` section and a Market news navigation link. The server reads the fixed CNBC Finance RSS feed at `https://www.cnbc.com/id/10000664/device/rss/rss.html`. Only up to six recent headlines, publisher attribution, canonical publisher links and publication dates are returned. No article body, publisher photograph, fabricated headline or synthetic recency is supplied. Stories open on CNBC; some publisher pages may require a subscription.
+
+Successful snapshots are cached for five minutes per function instance, with concurrent requests sharing one upstream request. Each fetch has a seven-second timeout, rejects redirects, and reads at most 256 KiB. XML parsing rejects entity declarations and DTDs. Article links must use HTTPS on exactly www.cnbc.com without credentials/ports; tracking query strings/fragments are stripped. Stories older than seven days, unparseable dates and future timestamps beyond one minute are rejected; URLs are deduplicated and stories sorted newest first. The snapshot shows its checked-at time and warns that headlines may be delayed. No account identifiers or balances are sent to the publisher feed.
+
+Provider failure returns 503 and an honest unavailable state with retry and a direct CNBC Markets link. Old cached stories are not silently relabeled as current. Browser requests use the same-origin endpoint, not direct browser RSS fetches. This adds no database schema or account permissions.
+
+The feed was retrieved through the page-fetch tool during implementation; sandbox Node integration/browser tests use mocked publisher HTTP because the sandbox outbound host allowlist excludes CNBC. Verify `/api/news` on production after deployment to establish actual Vercel-to-provider availability. Availability and the publisher's syndication terms can change; this is a headline/link index, not a redistribution of full articles.
+
+Validation: tests/market-news.test.mjs covers parsing, dates, URL restrictions, deduplication, bounded output, entity/size failures, provider failure, shared cache and public read-only routing. scripts/verify-market-news.mjs covers retry, safe plain-text rendering, source links and responsive light/dark layouts. The team browser suite covers horizontal scrolling and compact licensed-photo references.

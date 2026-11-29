@@ -24,6 +24,16 @@ try{
  failSave=false;await page.getByLabel('Team management current password',{exact:true}).fill('current test password');await page.getByRole('button',{name:'Retry team save',exact:true}).click();await page.getByRole('status').filter({hasText:'Team profile saved'}).waitFor();assert.equal(calls[0].requestId,calls[1].requestId);assert.equal(calls[0].id,calls[1].id);
  await page.goto(base);await page.locator('#iv-team').getByRole('heading',{name:'Actual Team Person',exact:true}).waitFor();assert.equal(await spotlight.locator('article').count(),5);
  for(const theme of ['light','dark'])for(const width of [320,768,1440]){await page.setViewportSize({width,height:900});await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.locator('#iv-team').scrollIntoViewIfNeeded();if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))console.log('OVERFLOW',width,await page.evaluate(()=>[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>innerWidth+1).map(el=>[el.tagName,el.className,el.getBoundingClientRect().right,el.tagName==='BUTTON'?el.textContent:'']).slice(0,20)));assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
+
+ members=[...members,...[1,2].map(i=>({...members[0],id:'test-rail-'+i,name:'Authorized Team '+i}))];await page.setViewportSize({width:390,height:844});await page.reload();
+ const teamRail=page.getByRole('region',{name:'Invemon team profiles',exact:true});await teamRail.getByRole('heading',{name:'Authorized Team 2',exact:true}).waitFor({state:'attached'});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ for(const [rail,label] of [[teamRail,'Invemon team profiles'],[page.getByRole('region',{name:'Independent investor profiles',exact:true}),'Independent investor profiles']]){
+ assert.ok(await rail.evaluate(e=>e.scrollWidth>e.clientWidth));assert.ok(await rail.evaluate(e=>e.getBoundingClientRect().height<700));
+ await page.getByRole('button',{name:`Scroll ${label} right`,exact:true}).click();await page.waitForFunction(label=>document.querySelector(`[aria-label="${label}"]`).scrollLeft>0,label);
+ await page.getByRole('button',{name:`Scroll ${label} left`,exact:true}).click();
+ }
+ assert.equal(await page.locator('.people-card .people-credit').count(),0);await page.getByText('Credits & references',{exact:true}).click();await page.getByRole('link',{name:'CC BY 3.0',exact:true}).waitFor();
  // No team-management navigation is mounted for a limited Admin.
  role='admin';await page.goto(`${base}/#admin`);await page.getByRole('heading',{name:'Your operations, at a glance.'}).waitFor();assert.equal(await page.getByRole('navigation',{name:'Administration',exact:true}).getByRole('button',{name:'Homepage team',exact:true}).count(),0);
  assert.deepEqual(errors,[]);console.log('PASS: distinct real-team/independent spotlight, Super Admin publication UI, stable conflict retry/password clearing, public updates and 320–1440px light/dark layouts (HTTP mocked).');

@@ -48,3 +48,9 @@ The dedicated publication history is available in the team editor. `security_eve
 Apply migration 029 using the existing authorized production build flag and verify the updated schema contract. Reset the migration flag afterward. There is no need to change external auth or database providers. No customer transactions or emails are needed for verification.
 
 Tests: `npm run test:team`, full `npm test`, TypeScript and build; browser suite `verify-team.mjs` (mocked HTTP) covers public separation, five spotlight cards, staff publication, conflict-stable retries, password clearing, restricted navigation and 320–1440px light/dark layout. Live Google/social account ownership is not tested by these mocks.
+
+## Mobile rails and compact credits
+
+On screens up to 800px both directories become a single horizontally scrollable row with scroll snapping, visible arrow controls, keyboard-focusable scroll regions and reduced-motion support. Card portraits shrink to 185px; neither section stacks every profile vertically. Desktop keeps the existing grid. Required photo attribution and biography references move out of individual cards into a single collapsed **Credits & references** section below the spotlight. Credits are retained for licensed photographs; removing a credit from a card does not remove the attribution obligation.
+
+Actual Invemon staff still require confirmed identities, roles and publishing rights through Super Admin. Do not populate Our Team using unrelated public figures, fictional people or inferred employment from a repository/account name.
