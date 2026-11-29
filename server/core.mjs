@@ -5,7 +5,7 @@ const scrypt = promisify(derive);
 export { randomUUID };
 export const sha = value => createHash('sha256').update(value).digest('hex');
 export const db = () => {
- if (!process.env.DATABASE_URL) throw new HttpError(503, 'Account services are not configured. Guest demo remains available.');
+ if (!process.env.DATABASE_URL) throw new HttpError(503, 'Account services are not configured. Guest sample remains available.');
  return neon(process.env.DATABASE_URL);
 };
 export class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }

@@ -606,7 +606,7 @@ export default function LoginPage({ account, onAccount, onBack, onComplete, onGo
               </div>
 
               <p className="login-security-note">
-                <Icon name="lock" size={14} /> Product preview. Use demo details, not a password you use elsewhere.
+                <Icon name="lock" size={14} /> Product preview. Use sample details, not a password you use elsewhere.
               </p>
             </section>
           )}
@@ -614,7 +614,7 @@ export default function LoginPage({ account, onAccount, onBack, onComplete, onGo
 
         <footer className="login-legal">
           <span>© 2026 Invemon</span>
-          <span>Demo environment · No real-money investing</span>
+          <span>Sample environment · No real-money investing</span>
         </footer>
       </main>
 

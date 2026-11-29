@@ -1,3 +1,5 @@
+import GoogleSignIn from '../components/GoogleSignIn';
+import {useRef} from 'react';
 import PasswordInput from '../components/PasswordInput';
 import policies from '../../shared/legal-policies.json';
 import './legal-page.css';
@@ -12,6 +14,14 @@ import './login-editorial.css';
 
 type Props = { register: boolean; onBack: () => void; onSwitch: () => void; onComplete: (account: InvestmentAccount) => void };
 export default function ServerAuthPage({ register, onBack, onSwitch, onComplete }: Props) {
+ const formRef=useRef<HTMLFormElement>(null);
+ const googleSignupData=()=>{
+  if(!formRef.current)throw new Error('Reload signup to continue.');
+  const data=Object.fromEntries(new FormData(formRef.current));
+  for(const key of ['termsAccepted','privacyAcknowledged','riskAcknowledged','adultConfirmed'])if(data[key]!=='on')throw new Error('Review and accept all account-policy acknowledgements above before Google signup.');
+  delete data.password;delete data.email;
+  return {...data,policyVersion:policies.version,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true};
+ };
  const [busy, setBusy] = useState(false), [error, setError] = useState('');
  const [recover, setRecover] = useState(false), [notice, setNotice] = useState('');
  const [mfaRequired, setMfaRequired] = useState(false);
@@ -30,7 +40,7 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
   <p className="login-lede">Secure account access. Funding and internal crypto trading depend on enabled services, eligibility and available inventory. Registration does not open a brokerage account.</p>
   {error && <p className="login-alert is-error" role="alert">{error}</p>}
   {notice && <p role="status" className="login-alert">{notice}</p>}
-  <form className="login-form" onSubmit={submit}>
+  <form ref={formRef} className="login-form" onSubmit={submit}>
    {register && <div className="login-field"><label htmlFor="server-name">Full name</label><input id="server-name" name="name" required minLength={2} maxLength={100} autoComplete="name" /></div>}
    <div className="login-field"><label htmlFor="server-email">Email address</label><input id="server-email" name="email" type="email" required maxLength={254} autoComplete="email" /></div>
    {!recover && <div className="login-field"><label htmlFor="server-password">Password</label><PasswordInput id="server-password" name="password" required minLength={register ? 12 : 1} maxLength={128} autoComplete={register ? 'new-password' : 'current-password'} />{register && <small>12–128 characters. Use a unique password.</small>}</div>}
@@ -41,8 +51,9 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
     <fieldset className="signup-legal" disabled={busy}><legend>Account policies · version {policies.version}</legend><p>Read the linked policies before choosing. Links open in a new tab so your signup stays here.</p><label><input type="checkbox" name="termsAccepted" required/><span>I agree to the <a href="#terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and <a href="#funding-conditions" target="_blank" rel="noopener noreferrer">Funding &amp; Withdrawal Conditions</a>.</span></label><label><input type="checkbox" name="privacyAcknowledged" required/><span>I acknowledge the <a href="#privacy" target="_blank" rel="noopener noreferrer">Privacy Notice</a>. This is not marketing consent.</span></label><label><input type="checkbox" name="riskAcknowledged" required/><span>I have read the <a href="#risk" target="_blank" rel="noopener noreferrer">Risk Disclosure</a> and understand I can lose the full amount committed.</span></label><label><input type="checkbox" name="adultConfirmed" required/><span>I confirm I am at least 18 and have legal capacity to enter this agreement.</span></label><p>Internal crypto trades are not blockchain transfers. Withdrawals are manual; approval is not payment. No returns, insurance or reserve backing are guaranteed by signup.</p></fieldset></>}
    <button className="login-primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : recover ? 'Send reset link' : register ? 'Create account' : 'Log in'}</button>
   </form>
+  {!recover&&<GoogleSignIn key={register?'signup':'login'} register={register} busy={busy} setBusy={setBusy} signupData={googleSignupData} onComplete={onComplete}/>}
   {!register && <button className="login-back" type="button" disabled={busy} onClick={() => { setRecover(!recover); setMfaRequired(false); setError(''); setNotice(''); }}>{recover ? 'Return to password sign-in' : 'Forgot your password?'}</button>}
-  <p className="login-preview-note">Recovery and verification links require configured email delivery. Authenticator MFA is available in account security when configured. Social sign-in is not enabled.</p>
+  <p className="login-preview-note">Recovery and verification links require configured email delivery. Authenticator MFA is available in account security when configured. Google sign-in is available when configured.</p>
   <button className="login-back" type="button" disabled={busy} onClick={onSwitch}>{register ? 'Already registered? Sign in' : 'New to Invemon? Create an account'}</button>
   <button className="login-back" type="button" onClick={onBack}>Back to website</button>
  </section></div></main></div>;

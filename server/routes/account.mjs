@@ -1,3 +1,4 @@
+import {googleConfigured,googleChallenge,googleAuthenticate} from '../google-auth.mjs';
 import {adminRole,adminPermissions} from '../admin-roles.mjs';
 import {requireLegalAcceptance,legalAcceptanceQueries,policyStatus,acceptCurrentPolicy} from '../legal.mjs';
 import { consumeSecondFactor, mfaConfigured } from '../mfa.mjs';
@@ -9,9 +10,11 @@ export default async function handler(req,res) {
  headers(res);
  try {
   guard(req,['GET','POST']);
-  if(req.method==='GET') { const user=await session(req,false);return res.status(200).json({account:user?account(user):null,capabilities:{liveMoney:false,emailDelivery:emailConfigured(),mfa:mfaConfigured()}}); }
+  if(req.method==='GET') { const user=await session(req,false);return res.status(200).json({account:user?account(user):null,capabilities:{liveMoney:false,emailDelivery:emailConfigured(),mfa:mfaConfigured(),googleAuth:googleConfigured()}}); }
   const input=body(req);const action=input.action;
   await rateLimit(req,action==='login'||action==='register'?'auth':'account',action==='login'||action==='register'?15:60);
+  if(action==='google-challenge')return res.status(200).json(await googleChallenge(req,res));
+  if(action==='google-auth')return res.status(200).json(await googleAuthenticate(req,res,input));
   if(action==='request-reset') { await requestAccountLink(req,'reset',input.email); return res.status(200).json({ok:true,message:'If an eligible account exists and delivery succeeds, a reset link will arrive shortly.'}); }
   if(action==='reset-password' || action==='verify-email') { const result=await consumeAccountLink(action==='reset-password'?'reset':'verify',input.token,input.password,res);return res.status(200).json(result); }
   if(action==='register') {
