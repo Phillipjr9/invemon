@@ -119,3 +119,17 @@ test('readiness detects financial/staff tables, columns, routines and disabled p
  try{const r=await read();assert.equal(r.status,503);assert.ok(r.value.schema.missingTriggers.includes('funding_requests.funding_email'));}finally{await pg.exec('ALTER TABLE funding_requests ENABLE TRIGGER funding_email');}
  assert.equal((await read()).status,200);
 });
+test('customer-authorized limited Admin support is restricted to assigned customers',async()=>{
+ const adminId=agent.value.account.serverUserId,customerId=other.value.account.serverUserId;
+ await pg.query("INSERT INTO staff_access(user_id,active,permissions,revision,updated_by) VALUES($1,true,'[\"customers\"]',1,$1)",[adminId]);
+ await pg.query('INSERT INTO customer_admin_assignments(user_id,owner_id) VALUES($1,$2)',[customerId,adminId]);
+ const created=await call(auth,{cookie:other.cookie,data:{action:'support',subject:'Assigned support request',message:'Please review my account records.'}});assert.equal(created.status,201);
+ const ticketId=created.value.id;
+ assert.equal((await call(support,{method:'GET',cookie:agent.cookie,query:{id:ticketId}})).status,200);
+ const listed=await call(support,{method:'GET',cookie:agent.cookie});assert.equal(listed.value.staff,true);assert.ok(listed.value.tickets.some(t=>t.id===ticketId));
+ const reply=await call(support,{cookie:agent.cookie,data:{action:'reply',id:ticketId,revision:1,visibility:'internal',message:'Assigned account review note',currentPassword:password}});assert.equal(reply.status,200);
+ await pg.query('UPDATE customer_admin_assignments SET owner_id=NULL,revision=revision+1 WHERE user_id=$1',[customerId]);
+ assert.equal((await call(support,{method:'GET',cookie:agent.cookie,query:{id:ticketId}})).status,404);
+ assert.deepEqual((await call(support,{method:'GET',cookie:agent.cookie})).value.tickets,[]);
+ assert.equal((await call(support,{cookie:agent.cookie,data:{action:'status',id:ticketId,revision:2,status:'closed',currentPassword:password}})).status,404);
+});

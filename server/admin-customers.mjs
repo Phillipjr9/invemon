@@ -1,6 +1,6 @@
 import {requireCustomerScope} from './admin-customer-management.mjs';
 import {attemptUserNotifications} from './notifications.mjs';
-import {requireAdmin} from './admin-roles.mjs';
+const requireStaffTarget=id=>['SUPER_ADMIN_IDS','FUNDING_ADMIN_IDS'].some(key=>(process.env[key]||'').split(',').map(v=>v.trim()).includes(id));
 import {checkPassword,HttpError,randomUUID} from './core.mjs';
 import {decimalToUnits} from './ledger.mjs';
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -19,7 +19,9 @@ export async function customerWorkspace(sql,user,id){
  return {customer:customers[0],balances,assets,payments,withdrawals,trades,adjustments,limit:100,adjustmentsEnabled:process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED==='true',readOnlyCustomerView:true};
 }
 export async function adjustCustomerBalance(sql,user,input){
- requireAdmin(user,{superOnly:true});
+ await requireCustomerScope(sql,user,input.customerId);
+ const target=(await sql`SELECT id FROM app_users WHERE id=${input.customerId} AND NOT EXISTS(SELECT 1 FROM staff_access WHERE user_id=${input.customerId} AND active)`)[0];
+ if(!target||requireStaffTarget(input.customerId))throw new HttpError(403,'Customer adjustments cannot target staff accounts.');
  if(process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED!=='true')throw new HttpError(503,'Real balance adjustments are disabled. Apply migration 021 and complete operational review before enabling.');
  if(!uuid(input.id)||!uuid(input.customerId)||typeof input.asset!=='string'||input.asset.length>80||typeof input.expectedUnits!=='string'||! /^(0|[1-9][0-9]{0,77})$/.test(input.expectedUnits)||!['credit','debit'].includes(input.direction)||typeof input.reason!=='string'||input.reason.trim().length<10||input.reason.length>2000||typeof input.evidenceRef!=='string'||input.evidenceRef.trim().length<3||input.evidenceRef.length>200||input.acknowledged!==true)throw new HttpError(400,'Provide a stable request ID, customer, asset, amount, current balance, reason, unique evidence reference and acknowledgement.');
  if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password for this adjustment.');

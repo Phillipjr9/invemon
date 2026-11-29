@@ -22,7 +22,7 @@ export async function manageCustomer(sql,user,input){
  const role=await requireCustomerScope(sql,user,input.customerId);
  const operations=['profile.update','access.set','sessions.revoke','owner.set','portfolio.create','portfolio.update'];
  if(!operations.includes(input.operation)||!customerId(input.requestId)||typeof input.reason!=='string'||input.reason.trim().length<10||input.reason.length>2000||!Number.isInteger(input.revision)||input.revision<0)throw new HttpError(400,'Provide a stable request, supported operation, revision and reason of 10–2,000 characters.');
- if(role!=='super_admin'&&['owner.set','access.set'].includes(input.operation))throw new HttpError(403,'Ownership and account suspension require Super Admin.');
+ if(role!=='super_admin'&&input.operation==='owner.set')throw new HttpError(403,'Ownership changes require Super Admin.');
  const target=(await sql`SELECT u.id,u.profile,s.active FROM app_users u LEFT JOIN staff_access s ON s.user_id=u.id WHERE u.id=${input.customerId}`)[0];
  if(!target)throw new HttpError(404,'Customer not found.');
  if(target.active||adminRole({id:target.id,staff_access:target.active===false?{active:false}:null})||target.id===user.id)throw new HttpError(403,'Use staff management for staff accounts. Self-access changes are not allowed.');

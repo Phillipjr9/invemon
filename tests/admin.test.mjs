@@ -131,7 +131,7 @@ test('ordinary admin can read but cannot change inventory or self-escalate',asyn
  const saved=process.env.SUPER_ADMIN_IDS;delete process.env.SUPER_ADMIN_IDS;
  try{
   const queue=await call();assert.equal(queue.status,200);assert.equal(queue.body.role,'admin');
-  assert.equal((await call({method:'POST',data:{action:'inventory',operation:'inventory.register',role:'super_admin'}})).status,403);
+  assert.equal((await call({method:'POST',data:{action:'inventory',operation:'inventory.register',role:'super_admin'}})).status,400);
  }finally{process.env.SUPER_ADMIN_IDS=saved;}
 });
 test('deposit monitor is restricted, production-only, read-only and flags missing credits',async()=>{
@@ -162,7 +162,7 @@ let adjustmentId=randomUUID();
 const adjustment=(extra={})=>call({method:'POST',data:{action:'balance-adjustment',id:adjustmentId,customerId:customer,asset:'USD:BANK',direction:'credit',amount:'5.00',expectedUnits:'10000',reason:'Reviewed accounting correction test',evidenceRef:'correction-test-001',acknowledged:true,currentPassword:password,...extra}});
 test('real adjustments are fail closed, Super Admin only and password protected',async()=>{
  assert.equal((await adjustment()).status,503);process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED='true';
- process.env.SUPER_ADMIN_IDS='';assert.equal((await adjustment()).status,403);process.env.SUPER_ADMIN_IDS=admin;
+ process.env.SUPER_ADMIN_IDS='';assert.equal((await adjustment()).status,404);process.env.SUPER_ADMIN_IDS=admin;
  assert.equal((await adjustment({currentPassword:'incorrect'})).status,401);
  assert.equal((await adjustment({acknowledged:false})).status,400);
  assert.equal((await adjustment({amount:'1.001'})).status,400);
@@ -333,7 +333,7 @@ test('limited Admin can invite their customers but cannot grant staff access or 
  const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>({id:'test-limited-invitation'})});process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='test@example.invalid';
  try{
   assert.equal((await create({...payload,currentPassword:'wrong'})).status,401);
-  for(const extra of [{role:'admin',permissions:['customers']},{role:'super_admin'},{permissions:['customers']},{operation:'staff.set',userId:customer},{operation:'setup.send',userId:customer}])assert.equal((await create({...payload,...extra})).status,403);
+  for(const extra of [{role:'admin',permissions:['customers']},{role:'super_admin'},{permissions:['customers']},{operation:'staff.set',userId:customer}])assert.equal((await create({...payload,...extra})).status,403);
   assert.equal((await create()).status,200);assert.equal((await create()).status,200,'stable retry succeeds without duplicate customer');
   assert.equal((await create(payload,otherToken)).status,409,'another Admin cannot adopt this operation ID');
   const own=await call({auth:limitedToken,query:{view:'staff'}});assert.equal(own.status,200);assert.equal(own.body.customerInvitesOnly,true);assert.deepEqual(own.body.users.map(u=>u.id),[requestId]);assert.deepEqual(own.body.permissions,[]);assert.ok(own.body.events.every(e=>e.actor_id===limited));
@@ -364,7 +364,7 @@ test('investment customer management enforces ownership, safe portfolios, confli
  assert.equal((await call({auth:managerToken,query:{view:'account',id:customer}})).status,404);
  assert.equal((await call({auth:managerToken,query:{view:'customer-workspace',id:customer}})).status,404);
  assert.equal((await operation('owner.set',{ownerId:admin,revision:1},managerToken)).status,403);
- assert.equal((await operation('access.set',{status:'suspended',expectedStatus:'active'},managerToken)).status,403);
+ assert.equal((await operation('access.set',{status:'suspended',expectedStatus:'active'},managerToken)).status,200);assert.equal((await operation('access.set',{status:'active',expectedStatus:'suspended'},managerToken)).status,200);
  assert.equal((await operation('portfolio.create',{label:'Not a bank account',strategy:'checking'},managerToken)).status,400);
  const requestId=randomUUID(),portfolio={requestId,label:'Long-term crypto plan',strategy:'crypto'};
  assert.equal((await operation('portfolio.create',portfolio,managerToken)).status,200);
@@ -408,4 +408,29 @@ test('management outbox failure rolls back portfolio, audit event and access cha
   await assert.rejects(pg.query('SELECT manage_investment_customer($1,$2,$3,$4,$5,0,true)',[randomUUID(),admin,target,'access.set',JSON.stringify({status:'suspended',expectedStatus:'active',reason:'Rollback access test'})]),/notice unavailable/);
   assert.equal((await pg.query('SELECT access_status FROM app_users WHERE id=$1',[target])).rows[0].access_status,'active');
  }finally{await pg.exec('DROP TRIGGER fail_customer_notice ON email_outbox; DROP FUNCTION fail_customer_notice();');}
+});
+test('expanded limited Admin actions stay assigned-customer scoped and excluded powers remain denied',async()=>{
+ const limited=randomUUID(),owned=randomUUID(),unowned=randomUUID(),auth='6'.repeat(64);
+ for(const [id,email]of [[limited,'expanded-admin@example.invalid'],[owned,'expanded-owned@example.invalid'],[unowned,'expanded-unowned@example.invalid']])await pg.query("INSERT INTO app_users(id,email,password_hash,email_verified_at,mfa_secret) VALUES($1,$2,$3,now(),'test-only')",[id,email,await hashPassword(password)]);
+ await pg.query("INSERT INTO staff_access(user_id,active,permissions,revision,updated_by) VALUES($1,true,'[\"customers\",\"orders\",\"deposits\",\"withdrawals\",\"analytics\"]',1,$2)",[limited,admin]);
+ await pg.query('INSERT INTO customer_admin_assignments(user_id,owner_id) VALUES($1,$2)',[owned,limited]);
+ await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(auth).digest('hex'),limited]);
+ process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED='true';
+ const credit={action:'balance-adjustment',id:randomUUID(),customerId:owned,asset:'USD:BANK',amount:'5.00',direction:'credit',expectedUnits:'0',evidenceRef:'expanded-limited-credit',reason:'Independently reviewed assigned customer correction',acknowledged:true,currentPassword:password};
+ try{
+  assert.equal((await call({auth,method:'POST',data:credit})).status,200);
+  assert.equal((await call({auth,method:'POST',data:{...credit,id:randomUUID(),customerId:unowned,evidenceRef:'must-not-credit'}})).status,404);
+  const op={action:'customer-management',operation:'access.set',customerId:owned,requestId:randomUUID(),revision:0,status:'suspended',expectedStatus:'active',reason:'Customer access review requested',currentPassword:password};
+  assert.equal((await call({auth,method:'POST',data:op})).status,200);
+  assert.equal((await call({auth,method:'POST',data:{...op,requestId:randomUUID(),status:'active',expectedStatus:'suspended'}})).status,200);
+  assert.equal((await call({auth,method:'POST',data:{...op,requestId:randomUUID(),operation:'owner.set',ownerId:admin}})).status,403);
+  for(const view of ['directory','operations','deliveries','audit'])assert.equal((await call({auth,query:{view}})).status,403);
+  assert.equal((await call({auth,query:{view:'inventory'}})).status,200);
+  const inv=(await pg.query('SELECT account_id FROM dealer_inventory_accounts LIMIT 1')).rows[0];assert.ok(inv);
+  assert.equal((await call({auth,method:'POST',data:{action:'inventory',operation:'inventory.evidence',id:inv.account_id,note:'Limited Admin reviewed inventory evidence',config:{reference:'limited-admin-evidence'},currentPassword:password}})).status,200);
+  assert.equal((await call({auth,method:'POST',data:{action:'inventory',operation:'inventory.evidence',id:randomUUID(),note:'Reviewed inventory evidence',config:{reference:'review-only'},currentPassword:'wrong'}})).status,401);
+  assert.equal((await call({auth,method:'POST',data:{action:'staff-management',operation:'staff.set',userId:unowned,requestId:randomUUID(),role:'admin',permissions:['customers'],revision:0,active:true,reason:'Forbidden privilege grant attempt',currentPassword:password}})).status,403);
+  const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>({id:'test-setup-mail'})});process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='test@example.invalid';
+  try{const setup={action:'staff-management',operation:'setup.send',userId:owned,requestId:randomUUID(),reason:'Resend customer account setup links',currentPassword:password};assert.equal((await call({auth,method:'POST',data:setup})).status,200);assert.equal((await call({auth,method:'POST',data:{...setup,userId:unowned,requestId:randomUUID()}})).status,404);}finally{globalThis.fetch=originalFetch;delete process.env.RESEND_API_KEY;delete process.env.EMAIL_FROM;}
+ }finally{delete process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED;}
 });

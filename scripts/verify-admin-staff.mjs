@@ -41,7 +41,7 @@ try{
  await nav.getByRole('button',{name:'My customer invitations',exact:true}).click();
  await workspace.getByRole('heading',{name:'My customer invitations',exact:true}).waitFor();
  assert.equal(await form.getByLabel('Account role',{exact:true}).count(),0);
- assert.deepEqual(await form.getByLabel('Account operation',{exact:true}).locator('option').evaluateAll(options=>options.map(o=>o.value)),['user.create']);
+ assert.deepEqual(await form.getByLabel('Account operation',{exact:true}).locator('option').evaluateAll(options=>options.map(o=>o.value)),['user.create','setup.send']);
  await form.getByLabel('New account name',{exact:true}).fill('Limited Customer');await form.getByLabel('New account email',{exact:true}).fill('limited-customer@example.invalid');await form.getByLabel('Account management reason',{exact:true}).fill('Create an invited customer account');await form.getByLabel('Confirm management password',{exact:true}).fill('test password');
  conflict=true;await form.getByRole('button',{name:'Save account operation',exact:true}).click();await workspace.getByRole('alert').waitFor();
  const limitedRequest=writes.at(-1).requestId;assert.equal(await form.getByLabel('Confirm management password',{exact:true}).inputValue(),'');

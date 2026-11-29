@@ -142,9 +142,9 @@ test('US bank instructions persist as an owner-restricted unpublished revision',
  const loaded=await call(funding,{cookie:owner.cookie,data:{action:'bank-status'}});assert.equal(loaded.value.bank.instructions.accountNumber,'0012345678');assert.equal(loaded.value.bank.instructions.schemaVersion,2);
  assert.equal((await call(funding,{cookie:other.cookie,data:{action:'bank-status'}})).status,403);
 });
-test('ordinary admin cannot modify bank instructions even with a valid session and password',async()=>{
+test('deposit Admin can reach bank draft validation but cannot bypass validation',async()=>{
  delete process.env.SUPER_ADMIN_IDS;
  await pg.query('DELETE FROM app_rate_limits');
- try{assert.equal((await call(funding,{cookie:owner.cookie,data:{action:'bank-update',revision:'0',instructions:{},currentPassword:password,role:'super_admin'}})).status,403);}
+ try{assert.equal((await call(funding,{cookie:owner.cookie,data:{action:'bank-update',revision:'0',instructions:{},currentPassword:password,role:'super_admin'}})).status,400);const loaded=await call(funding,{cookie:owner.cookie,data:{action:'bank-status'}});assert.equal(loaded.status,200);const saved=await call(funding,{cookie:owner.cookie,data:{action:'bank-update',revision:String(loaded.value.bank.revision),instructions:loaded.value.bank.instructions,currentPassword:password}});assert.equal(saved.status,200);assert.equal(saved.value.published,false);}
  finally{process.env.SUPER_ADMIN_IDS=uid;}
 });
