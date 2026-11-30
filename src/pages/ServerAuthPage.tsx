@@ -29,26 +29,46 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
  const [busy, setBusy] = useState(false), [error, setError] = useState('');
  const [recover, setRecover] = useState(false), [notice, setNotice] = useState('');
  const [mfaRequired, setMfaRequired] = useState(false);
+ // The server rechecks the password with the second factor; retain it only in memory.
+ const pendingLogin=useRef<{email:string;password:string}|null>(null);
  const submit = async (event: FormEvent<HTMLFormElement>) => {
   event.preventDefault(); if (busy) return;
   const data = Object.fromEntries(new FormData(event.currentTarget)); setBusy(true); setError('');
-  try { if (recover) { await accountAction('request-reset', {email:data.email}); setNotice('If an eligible account exists and delivery succeeds, a reset link will arrive shortly. Check spam too.'); return; } const result = await accountAction(register ? 'register' : 'login', register ? {...data,policyVersion:policies.version,termsAccepted:data.termsAccepted==='on',privacyAcknowledged:data.privacyAcknowledged==='on',riskAcknowledged:data.riskAcknowledged==='on',adultConfirmed:data.adultConfirmed==='on'} : data); if (result.mfaRequired) { setMfaRequired(true); setNotice('Enter your authenticator code or one unused recovery code to finish signing in.'); return; } if (!result.account) throw new Error('No account returned. Try again.'); onComplete(result.account); }
+  try { if (recover) { await accountAction('request-reset', {email:data.email}); setNotice('If an eligible account exists and delivery succeeds, a reset link will arrive shortly. Check spam too.'); return; } const result = await accountAction(register ? 'register' : 'login', register ? {...data,policyVersion:policies.version,termsAccepted:data.termsAccepted==='on',privacyAcknowledged:data.privacyAcknowledged==='on',riskAcknowledged:data.riskAcknowledged==='on',adultConfirmed:data.adultConfirmed==='on'} : data); if (result.mfaRequired && !register && !recover) { pendingLogin.current={email:String(data.email),password:String(data.password)}; setMfaRequired(true); setNotice(''); return; } if (!result.account) throw new Error('No account returned. Try again.'); onComplete(result.account); }
   catch (err) { setError(err instanceof Error ? err.message : 'Unable to sign in.'); } finally { setBusy(false); }
  };
+ const submitMfa = async (event: FormEvent<HTMLFormElement>) => {
+  event.preventDefault(); if(busy || !pendingLogin.current)return;
+  const code=String(new FormData(event.currentTarget).get('code')||'');
+  setBusy(true);setError('');
+  try {
+   const result=await accountAction('login',{...pendingLogin.current,code});
+   if(!result.account)throw new Error('Unable to verify the code. Try again.');
+   pendingLogin.current=null;onComplete(result.account);
+  } catch(err) {setError(err instanceof Error?err.message:'Unable to verify the code.');}
+  finally {setBusy(false);}
+ };
+ const cancelMfa=()=>{pendingLogin.current=null;setMfaRequired(false);setError('');setNotice('');};
  return <div className="login-shell server-auth"><aside className="login-panel editorial-panel">
   <img className="login-editorial-photo" src="/assets/new-york-flatiron.jpg" alt="New York’s Flatiron Building, looking upward" />
   <header className="login-panel-top"><button type="button" onClick={onBack} aria-label="Back to website"><Wordmark light /></button></header>
   <div className="login-editorial-copy"><span className="login-editorial-kicker">A LONGER-TERM PERSPECTIVE</span><h2>Great things<br />are built<br /><em>over time.</em></h2><p>Your own space to explore a more considered approach.</p></div>
  </aside><main className="login-main"><div className="login-form-wrap"><section className="login-section">
-  <span className="login-welcome">{register ? 'YOUR NEXT CHAPTER' : 'WELCOME BACK'}</span><h1>{recover ? 'Recover your account' : register ? 'Create your account' : 'Sign in to Invemon'}</h1>
-  <p className="login-lede">Secure account access. Funding and internal crypto trading depend on enabled services, eligibility and available inventory. Registration does not open a brokerage account.</p>
+  <span className="login-welcome">{register ? 'YOUR NEXT CHAPTER' : 'WELCOME BACK'}</span><h1>{mfaRequired ? 'Verify your identity' : recover ? 'Recover your account' : register ? 'Create your account' : 'Sign in to Invemon'}</h1>
+  <p className="login-lede">{mfaRequired ? 'Enter your authenticator code or one unused recovery code to finish signing in.' : 'Secure account access. Funding and internal crypto trading depend on enabled services, eligibility and available inventory. Registration does not open a brokerage account.'}</p>
   {error && <p className="login-alert is-error" role="alert">{error}</p>}
   {notice && <p role="status" className="login-alert">{notice}</p>}
+  {mfaRequired ? <>
+   <form className="login-form" onSubmit={submitMfa}>
+    <div className="login-field"><label htmlFor="server-mfa">Authenticator or recovery code</label><input id="server-mfa" name="code" autoComplete="one-time-code" maxLength={40} required spellCheck={false} autoCapitalize="none" autoFocus /></div>
+    <button className="login-primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : 'Verify and sign in'}</button>
+   </form>
+   <button className="login-back" type="button" disabled={busy} onClick={cancelMfa}>Back to sign in</button>
+  </> : <>
   <form ref={formRef} className="login-form" onSubmit={submit}>
    {register && <div className="login-field"><label htmlFor="server-name">Full name</label><input id="server-name" name="name" required minLength={2} maxLength={100} autoComplete="name" /></div>}
    <div className="login-field"><label htmlFor="server-email">Email address</label><input id="server-email" name="email" type="email" required maxLength={254} autoComplete="email" /></div>
    {!recover && <div className="login-field"><label htmlFor="server-password">Password</label><PasswordInput id="server-password" name="password" required minLength={register ? 12 : 1} maxLength={128} autoComplete={register ? 'new-password' : 'current-password'} />{register && <small>12–128 characters. Use a unique password.</small>}</div>}
-   {mfaRequired && !recover && !register && <div className="login-field"><label htmlFor="server-mfa">Authenticator or recovery code</label><input id="server-mfa" name="code" autoComplete="one-time-code" maxLength={40} required spellCheck={false} autoCapitalize="none" /></div>}
    {register && <><div className="login-field"><label htmlFor="server-country">Country of residence</label><select id="server-country" name="country" value={country} onChange={e=>setCountry(e.target.value)}>{COUNTRIES.map(country => <option key={country}>{country}</option>)}</select></div>
     <SignupAddressFields onCountryChange={setCountry}/>
     <div className="login-field"><label htmlFor="server-referral">Referral code (optional)</label><input id="server-referral" name="referralCode" maxLength={36} autoComplete="off" spellCheck={false}/><small>Rewards, if enabled, are promotional only and subject to administrator approval.</small></div>
@@ -61,6 +81,7 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
   {!register && <button className="login-back" type="button" disabled={busy} onClick={() => { setRecover(!recover); setMfaRequired(false); setError(''); setNotice(''); }}>{recover ? 'Return to password sign-in' : 'Forgot your password?'}</button>}
   <p className="login-preview-note">Recovery and verification links require configured email delivery. Authenticator MFA is available in account security when configured. Google sign-in is available when configured.</p>
   <button className="login-back" type="button" disabled={busy} onClick={onSwitch}>{register ? 'Already registered? Sign in' : 'New to Invemon? Create an account'}</button>
-  <button className="login-back" type="button" onClick={onBack}>Back to website</button>
+  </>}
+  <button className="login-back" type="button" disabled={busy} onClick={onBack}>Back to website</button>
  </section></div></main></div>;
 }
