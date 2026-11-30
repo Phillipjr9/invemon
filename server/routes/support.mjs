@@ -1,3 +1,4 @@
+import {attemptUserNotifications} from '../notifications.mjs';
 import {adminRole,adminPermissions} from '../admin-roles.mjs';
 import { db, headers, guard, session, body, HttpError, fail, rateLimit, randomUUID, checkPassword } from '../core.mjs';
 
@@ -42,14 +43,21 @@ export default async function handler(req,res) {
   const note=input.action==='reply', noteId=randomUUID(),eventId=randomUUID();
   const changed=await sql`WITH changed AS (
    UPDATE support_requests SET status=${next},revision=revision+1,updated_at=now()
-   WHERE id=${id} AND revision=${input.revision} AND (user_id=${user.id} OR (${staff} AND (NOT ${scoped} OR admin_owns_customer(${user.id}::uuid,user_id)))) RETURNING id,revision,status
+   WHERE id=${id} AND revision=${input.revision} AND (user_id=${user.id} OR (${staff} AND (NOT ${scoped} OR admin_owns_customer(${user.id}::uuid,user_id)))) RETURNING id,user_id,revision,status
   ), posted AS (
    INSERT INTO support_messages(id,request_id,actor_id,actor_role,visibility,message)
    SELECT ${noteId},id,${user.id},${staff?'staff':'customer'},${input.action==='status'?'public':visibility},${input.action==='status'?'Support status updated to '+next+'.':message} FROM changed WHERE ${note||staff} RETURNING id
+  ), queued AS (
+   INSERT INTO email_outbox(id,user_id,event_key,type,payload)
+   SELECT ${randomUUID()},changed.user_id,'support-reply:'||posted.id::text,'secure_message',jsonb_build_object('context','support','reference',changed.id::text,'occurredAt',now())
+   FROM changed JOIN posted ON true WHERE ${staff&&input.action==='reply'&&visibility==='public'}
+   ON CONFLICT(event_key) DO NOTHING RETURNING id
   ), logged AS (
    INSERT INTO security_events(id,user_id,action) SELECT ${eventId},${user.id},${note?'support.reply':'support.status'} FROM changed
   ) SELECT * FROM changed`;
   if(!changed.length)throw new HttpError(409,'This request changed on another device. Reload before replying.');
-  return res.status(200).json({ticket:changed[0]});
+  if(staff&&input.action==='reply'&&visibility==='public')await attemptUserNotifications(changed[0].user_id);
+  const {user_id:ownerId,...ticket}=changed[0];void ownerId;
+  return res.status(200).json({ticket});
  }catch(error){return fail(res,error);}
 }

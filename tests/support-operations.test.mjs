@@ -62,10 +62,15 @@ test('ticket writes are atomic, revision checked and status constrained',async()
  const stale=await call(support,{cookie:agent.cookie,data:{action:'reply',id,revision:1,message:'Stale note',currentPassword:password}});assert.equal(stale.status,409);
  assert.equal((await pg.query('SELECT * FROM support_messages')).rows.length,1);
  assert.equal((await call(support,{cookie:agent.cookie,data:{action:'status',id,revision,status:'invented',currentPassword:password}})).status,400);
+ assert.equal((await pg.query("SELECT count(*)::int n FROM email_outbox WHERE event_key LIKE 'support-reply:%'")).rows[0].n,0);
  const publicReply=await call(support,{cookie:agent.cookie,data:{action:'reply',id,revision,message:'Please try again. <script>not executable</script>',currentPassword:password}});assert.equal(publicReply.status,200);assert.equal(publicReply.value.ticket.status,'waiting');revision=publicReply.value.ticket.revision;
+ const notices=(await pg.query("SELECT user_id,type,payload FROM email_outbox WHERE event_key LIKE 'support-reply:%'")).rows;assert.equal(notices.length,1);assert.equal(notices[0].user_id,owner.value.account.serverUserId);assert.equal(notices[0].type,'secure_message');assert.equal(notices[0].payload.context,'support');assert.ok(!JSON.stringify(notices).includes('Please try again'));
+ const {renderEmail}=await import('../server/email-templates.mjs');const rendered=renderEmail(notices[0].type,notices[0].payload,'https://invemon.example');assert.match(rendered.text,/support request has a reply/i);assert.match(rendered.text,/#support/);assert.ok(!rendered.text.includes('Please try again'));
  let result=await call(support,{cookie:agent.cookie,data:{action:'status',id,revision,status:'closed',currentPassword:password}});assert.equal(result.status,200);revision=result.value.ticket.revision;
  result=await call(support,{cookie:owner.cookie,data:{action:'reply',id,revision,message:'Still having trouble.'}});assert.equal(result.status,200);assert.equal(result.value.ticket.status,'open');revision=result.value.ticket.revision;
  const messages=(await call(support,{method:'GET',cookie:owner.cookie,query:{id}})).value.messages;assert.equal(messages.length,3);assert.ok(messages.some(m=>m.actor_role==='staff'&&m.message==='Support status updated to closed.'));
+ assert.equal((await pg.query("SELECT count(*)::int n FROM email_outbox WHERE event_key LIKE 'support-reply:%'")).rows[0].n,1);
+ const activity=(await pg.query("SELECT * FROM customer_activity_events WHERE user_id=$1 AND kind='support_update'",[owner.value.account.serverUserId])).rows;assert.equal(activity.length,2);assert.ok(!JSON.stringify(activity).includes('Please try again'));assert.ok(!JSON.stringify(activity).includes('Internal diagnostic'));
  const events=(await pg.query("SELECT * FROM security_events WHERE action LIKE 'support.%'")).rows;assert.equal(events.length,4);
  delete process.env.SUPPORT_AGENT_IDS;
  assert.equal((await call(support,{method:'GET',cookie:agent.cookie,query:{id}})).status,404);
@@ -98,6 +103,16 @@ test('cleanup defaults to dry-run, requires explicit enablement, only removes ex
  assert.equal((await call(auth,{method:'GET',cookie:owner.cookie})).value.account.email,'owner@example.com');
  assert.equal((await pg.query('SELECT * FROM support_messages')).rows.length,4);assert.equal((await pg.query('SELECT * FROM app_users')).rows.length,3);
  const defaultPost=await call(maintenance,{authorization,data:{}});assert.equal(defaultPost.value.dryRun,true);
+});
+test('support reply notification enqueue failure rolls back the reply and ticket revision',async()=>{
+ process.env.SUPPORT_AGENT_IDS=agent.value.account.serverUserId;
+ const before=(await pg.query('SELECT revision FROM support_requests WHERE id=$1',[id])).rows[0].revision;
+ const messages=(await pg.query('SELECT count(*)::int n FROM support_messages WHERE request_id=$1',[id])).rows[0].n;
+ await pg.exec("CREATE OR REPLACE FUNCTION reject_support_notice() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.event_key LIKE 'support-reply:%' THEN RAISE EXCEPTION 'test enqueue failure'; END IF; RETURN NEW; END; $$; CREATE TRIGGER reject_support_notice BEFORE INSERT ON email_outbox FOR EACH ROW EXECUTE FUNCTION reject_support_notice();");
+ try{const result=await call(support,{cookie:agent.cookie,data:{action:'reply',id,revision:before,message:'A reply that must roll back',currentPassword:password}});assert.equal(result.status,500);
+ assert.equal((await pg.query('SELECT revision FROM support_requests WHERE id=$1',[id])).rows[0].revision,before);
+ assert.equal((await pg.query('SELECT count(*)::int n FROM support_messages WHERE request_id=$1',[id])).rows[0].n,messages);
+ }finally{await pg.exec('DROP TRIGGER reject_support_notice ON email_outbox; DROP FUNCTION reject_support_notice();');delete process.env.SUPPORT_AGENT_IDS;}
 });
 test('deleting owner removes ticket threads, including internal notes',async()=>{
  assert.equal((await call(auth,{cookie:owner.cookie,data:{action:'delete',currentPassword:password}})).status,200);
