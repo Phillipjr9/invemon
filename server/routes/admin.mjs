@@ -23,7 +23,7 @@ export default async function handler(req,res){
    if(['operations','deliveries','audit','directory'].includes(view))return res.status(200).json(await adminOperationsView(sql,user,view,req.query));
    if(view==='staff')return res.status(200).json(await staffView(sql,user,req.query?.search||''));
    if(view==='signups')return res.status(200).json(await adminSignupNotificationsView(sql,user,req.query));
-   if(view==='promotions')return res.status(200).json(await promotionAdminView(sql,user));
+   if(view==='promotions')return res.status(200).json(await promotionAdminView(sql,user,req.query));
    const permission={analytics:'analytics',deposits:'deposits',orders:'orders',customers:'customers',account:'customers','customer-workspace':'customers',history:'withdrawals'}[view];if(permission)requireAdmin(user,{permission});
    if(view==='inventory')requireAdmin(user,{permission:'orders'});
    if(view==='customer-workspace')return res.status(200).json(await customerWorkspace(sql,user,req.query?.id));
@@ -41,6 +41,9 @@ export default async function handler(req,res){
     return res.status(200).json({rows,days:30,timezone:'UTC',asOf:new Date().toISOString()});
    }
    if(view==='deposits'){
+    const search=req.query?.search??'',before=req.query?.before??null;
+    if(typeof search!=='string'||search.length>100||before!==null&&(typeof before!=='string'||!uuid.test(before)))throw new HttpError(400,'Invalid deposit search or cursor.');
+    const term=search.trim();
     const deposits=await sql`SELECT f.id,f.user_id,f.amount_usd::text,f.status,f.provider_id,f.provider_payment_id,f.provider_status,f.reconciliation_status,f.credited_journal_id,f.created_at,f.updated_at,
      (SELECT count(*)::int FROM funding_events e WHERE e.request_id=f.id) AS callback_count,
      CASE WHEN f.credited_journal_id IS NOT NULL AND f.provider_status='refunded' THEN 'refund_after_credit'
@@ -48,18 +51,29 @@ export default async function handler(req,res){
       WHEN f.provider_status='finished' THEN 'settled_without_credit'
       WHEN f.updated_at<now()-interval '24 hours' THEN 'stale_uncredited'
       ELSE 'pending' END AS attention
-     FROM funding_requests f WHERE f.environment='production' AND (${role==='super_admin'} OR admin_owns_customer(${user.id}::uuid,f.user_id)) ORDER BY f.created_at DESC,f.id DESC LIMIT 100`;
-    return res.status(200).json({deposits,limit:100,readOnly:true});
+     FROM funding_requests f JOIN app_users u ON u.id=f.user_id WHERE f.environment='production' AND (${role==='super_admin'} OR admin_owns_customer(${user.id}::uuid,f.user_id))
+     AND (${term}='' OR strpos(lower(u.email),lower(${term}))>0 OR strpos(lower(f.id::text),lower(${term}))>0 OR strpos(lower(f.user_id::text),lower(${term}))>0 OR strpos(lower(coalesce(f.provider_id,'')),lower(${term}))>0 OR strpos(lower(coalesce(f.provider_payment_id,'')),lower(${term}))>0)
+     AND (${before}::uuid IS NULL OR (f.created_at,f.id)<(SELECT c.created_at,c.id FROM funding_requests c WHERE c.id=${before}::uuid AND c.environment='production' AND (${role==='super_admin'} OR admin_owns_customer(${user.id}::uuid,c.user_id))))
+     ORDER BY f.created_at DESC,f.id DESC LIMIT 101`;
+    const page=deposits.slice(0,100);
+    return res.status(200).json({deposits:page,nextCursor:deposits.length>100?page[page.length-1].id:null,limit:100,readOnly:true});
    }
    if(view==='inventory')return res.status(200).json(await inventoryView(sql));
    if(view==='orders'){
+    const search=req.query?.search??'',before=req.query?.before??null;
+    if(typeof search!=='string'||search.length>100||before!==null&&(typeof before!=='string'||!uuid.test(before)))throw new HttpError(400,'Invalid order search or cursor.');
+    const term=search.trim();
     const orders=await sql`SELECT o.id,o.created_at,u.email,q.operation,q.provider,q.source_asset,q.source_units::text,q.fee_units::text,a.decimals,q.target_symbol,
      d.claimed_at,
      CASE WHEN EXISTS(SELECT 1 FROM execution_order_events e WHERE e.order_id=o.id AND e.state='cancelled') THEN 'cancelled' WHEN EXISTS(SELECT 1 FROM execution_settlements s WHERE s.order_id=o.id AND s.outcome='filled') THEN 'settled_filled' WHEN EXISTS(SELECT 1 FROM execution_settlements s WHERE s.order_id=o.id AND s.outcome='cancelled_partial') THEN 'settled_partial' WHEN EXISTS(SELECT 1 FROM execution_fills f WHERE f.order_id=o.id) THEN 'fills_pending_settlement' WHEN EXISTS(SELECT 1 FROM execution_dispatch_events e WHERE e.order_id=o.id AND e.state='submitted') THEN 'submitted' WHEN EXISTS(SELECT 1 FROM execution_dispatch_events e WHERE e.order_id=o.id AND e.state='uncertain') THEN 'uncertain' WHEN d.order_id IS NOT NULL THEN 'dispatch_pending' WHEN q.expires_at<=now() THEN 'quote_expired' ELSE 'queued' END AS state,
      r.state AS funds_state
      FROM execution_orders o JOIN app_users u ON u.id=o.user_id JOIN execution_quotes q ON q.id=o.quote_id JOIN ledger_assets a ON a.code=q.source_asset JOIN fund_reservation_states r ON r.id=o.id LEFT JOIN execution_dispatches d ON d.order_id=o.id
-     WHERE (${role==='super_admin'} OR admin_owns_customer(${user.id}::uuid,o.user_id)) ORDER BY o.created_at DESC,o.id DESC LIMIT 100`;
-    return res.status(200).json({orders,limit:100,manualFillEnabled:false});
+     WHERE (${role==='super_admin'} OR admin_owns_customer(${user.id}::uuid,o.user_id))
+     AND (${term}='' OR strpos(lower(u.email),lower(${term}))>0 OR strpos(lower(o.id::text),lower(${term}))>0 OR strpos(lower(q.target_symbol),lower(${term}))>0 OR strpos(lower(q.provider),lower(${term}))>0)
+     AND (${before}::uuid IS NULL OR (o.created_at,o.id)<(SELECT c.created_at,c.id FROM execution_orders c WHERE c.id=${before}::uuid AND (${role==='super_admin'} OR admin_owns_customer(${user.id}::uuid,c.user_id))))
+     ORDER BY o.created_at DESC,o.id DESC LIMIT 101`;
+    const page=orders.slice(0,100);
+    return res.status(200).json({orders:page,nextCursor:orders.length>100?page[page.length-1].id:null,limit:100,manualFillEnabled:false});
    }
    if(view==='customers'){
     const search=String(req.query?.search||'').trim();if(search.length<3||search.length>100)throw new HttpError(400,'Search using 3–100 characters of an email or account ID.');
@@ -82,12 +96,20 @@ export default async function handler(req,res){
     return res.status(200).json({events,limit:50});
    }
    if(view!=='queue')throw new HttpError(400,'Invalid admin view.');
+   const search=req.query?.search??'',status=req.query?.status??'all',before=req.query?.before??null;
+   if(typeof search!=='string'||search.length>100||typeof status!=='string'||!['all','pending','approved','rejected'].includes(status)||before!==null&&(typeof before!=='string'||!uuid.test(before)))throw new HttpError(400,'Invalid withdrawal filters or cursor.');
+   const term=search.trim();
    const requests=await sql`SELECT r.id,r.user_id,u.email,r.asset,r.units::text,a.decimals,r.state,r.created_at,d.label AS destination_label,d.masked AS destination_masked,d.kind AS destination_kind,coalesce(e.revision,0) AS revision,coalesce(e.decision,'pending') AS decision, p.actor_id AS payout_actor_id, (sent.withdrawal_id IS NOT NULL) AS payout_recorded, (completed.withdrawal_id IS NOT NULL) AS payout_completed, failure.reason AS failure_reason, (refund.withdrawal_id IS NOT NULL) AS refund_recorded
     FROM fund_reservation_states r LEFT JOIN withdrawal_requests w ON w.id=r.id LEFT JOIN withdrawal_destinations d ON d.id=w.destination_id JOIN app_users u ON u.id=r.user_id JOIN ledger_assets a ON a.code=r.asset
     LEFT JOIN LATERAL(SELECT revision,decision FROM admin_review_events WHERE reservation_id=r.id ORDER BY revision DESC LIMIT 1)e ON true
     LEFT JOIN withdrawal_payout_preparations p ON p.withdrawal_id=r.id LEFT JOIN withdrawal_payout_records sent ON sent.withdrawal_id=r.id LEFT JOIN withdrawal_payout_completions completed ON completed.withdrawal_id=r.id LEFT JOIN withdrawal_payout_failures failure ON failure.withdrawal_id=r.id LEFT JOIN withdrawal_payout_refunds refund ON refund.withdrawal_id=r.id
-    WHERE r.purpose='withdrawal' AND (${role==='super_admin'} OR admin_owns_customer(${user.id}::uuid,r.user_id)) ORDER BY r.created_at DESC,r.id DESC LIMIT 100`;
-   return res.status(200).json({requests:adminPermissions(user).includes('withdrawals')?requests:[],limit:100,payoutsEnabled:process.env.MANUAL_WITHDRAWAL_PAYOUTS_ENABLED==='true',outcomesEnabled:process.env.MANUAL_WITHDRAWAL_OUTCOMES_ENABLED==='true',actorId:user.id,role,permissions:adminPermissions(user)});
+    WHERE r.purpose='withdrawal' AND (${role==='super_admin'} OR admin_owns_customer(${user.id}::uuid,r.user_id))
+    AND (${term}='' OR strpos(lower(u.email),lower(${term}))>0 OR strpos(lower(r.id::text),lower(${term}))>0 OR strpos(lower(r.asset),lower(${term}))>0)
+    AND (${status}='all' OR (${status}='pending' AND r.state='held' AND coalesce(e.decision,'pending') IN ('pending','reviewing')) OR (${status}='approved' AND e.decision='approved') OR (${status}='rejected' AND e.decision='rejected'))
+    AND (${before}::uuid IS NULL OR (r.created_at,r.id)<(SELECT c.created_at,c.id FROM fund_reservations c WHERE c.id=${before}::uuid AND c.purpose='withdrawal' AND (${role==='super_admin'} OR admin_owns_customer(${user.id}::uuid,c.user_id))))
+    ORDER BY r.created_at DESC,r.id DESC LIMIT 101`;
+   const authorized=adminPermissions(user).includes('withdrawals'),page=authorized?requests.slice(0,100):[];
+   return res.status(200).json({requests:page,nextCursor:authorized&&requests.length>100?page[page.length-1].id:null,limit:100,payoutsEnabled:process.env.MANUAL_WITHDRAWAL_PAYOUTS_ENABLED==='true',outcomesEnabled:process.env.MANUAL_WITHDRAWAL_OUTCOMES_ENABLED==='true',actorId:user.id,role,permissions:adminPermissions(user)});
   }
   const input=body(req);if(input.action==='manual-withdrawal-payout')return res.status(200).json(await manualPayout(sql,user,input));if(input.action==='promotion')return res.status(200).json(await managePromotion(sql,user,input));if(input.action==='signup-notifications')return res.status(200).json(await manageAdminSignupNotifications(sql,user,input));if(input.action==='communication')return res.status(200).json(await writeCommunication(sql,user,input,true));if(input.action==='customer-management')return res.status(200).json(await manageCustomer(sql,user,input));if(input.action==='dispatch-due-emails')return res.status(200).json(await dispatchAdminEmailBatch(sql,user,input));if(input.action==='staff-management')return res.status(200).json(await manageStaff(sql,user,input,req));if(input.action==='balance-adjustment')return res.status(200).json(await adjustCustomerBalance(sql,user,input));if(input.action==='inventory'){requireAdmin(user,{permission:'orders'});return res.status(200).json(await inventoryChange(sql,user,input));}
   if(input.action==='review')requireAdmin(user,{superOnly:true});

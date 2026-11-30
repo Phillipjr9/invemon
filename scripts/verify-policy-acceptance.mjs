@@ -11,6 +11,7 @@ try{
   return r.fulfill({json:{version:policyBundle.version,current,history:current?[{policy_version:policyBundle.version,accepted_at:'2026-11-27T12:00:00Z',source:'account'}]:[]}});
  });
  await page.goto(`${process.env.SERVER_TEST_BASE_URL||'http://localhost:5187'}/#policies`);
+ await page.getByRole('region',{name:'Optional tag preferences'}).getByRole('button',{name:'Reject optional tags'}).click();
  const form=page.getByRole('form',{name:'Accept current account policies'});await form.waitFor();
  for(const checkbox of await form.getByRole('checkbox').all())assert.equal(await checkbox.isChecked(),false);
  assert.equal(await form.getByRole('link',{name:'Terms of Service',exact:true}).getAttribute('target'),'_blank');

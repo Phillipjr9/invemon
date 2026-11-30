@@ -22,15 +22,23 @@ export async function adminOperationsView(sql,user,view,query={}){
    (SELECT count(*)::int FROM customer_notices WHERE active) AS active_notices,
    (SELECT count(*)::int FROM email_outbox WHERE status='pending') AS pending_email,
    (SELECT count(*)::int FROM email_outbox WHERE status='failed') AS failed_email,
-   (SELECT count(*)::int FROM funding_requests WHERE environment='production' AND provider_status='finished' AND credited_journal_id IS NULL) AS unsettled_credits`;
+   (SELECT count(*)::int FROM email_outbox WHERE status='expired') AS expired_email,
+   (SELECT count(*)::int FROM funding_requests WHERE environment='production' AND provider_status='finished' AND credited_journal_id IS NULL) AS unsettled_credits,
+   (SELECT count(*)::int FROM funding_requests WHERE environment='production' AND provider_status='refunded' AND credited_journal_id IS NOT NULL) AS refunded_credits,
+   (SELECT count(*)::int FROM promotion_rewards r WHERE NOT EXISTS(SELECT 1 FROM promotion_decisions d WHERE d.reward_id=r.id)) AS pending_rewards,
+   (SELECT count(*)::int FROM fund_reservation_states r LEFT JOIN LATERAL(SELECT decision FROM admin_review_events e WHERE e.reservation_id=r.id ORDER BY revision DESC LIMIT 1)d ON true WHERE r.purpose='withdrawal' AND r.state='held' AND coalesce(d.decision,'pending') IN ('pending','reviewing')) AS pending_withdrawals,
+   (SELECT count(*)::int FROM withdrawal_payout_preparations p WHERE NOT EXISTS(SELECT 1 FROM withdrawal_payout_records s WHERE s.withdrawal_id=p.withdrawal_id) AND NOT EXISTS(SELECT 1 FROM withdrawal_payout_failures f WHERE f.withdrawal_id=p.withdrawal_id)) AS prepared_unsent,
+   (SELECT count(*)::int FROM withdrawal_payout_failures f WHERE NOT f.unsent AND NOT EXISTS(SELECT 1 FROM withdrawal_payout_refunds r WHERE r.withdrawal_id=f.withdrawal_id)) AS returns_pending`;
   const enabled=name=>process.env[name]==='true';
   return {asOf:new Date().toISOString(),counts:counts[0],schema,configuration:{email:emailConfigured(),emailWorker:!!process.env.CRON_SECRET&&process.env.CRON_SECRET.length>=32,balanceAdjustments:enabled('ADMIN_BALANCE_ADJUSTMENTS_ENABLED'),internalTrading:enabled('INTERNAL_TRADING_ENABLED'),liveDeposits:liveDepositsEnabled(),withdrawalSubmission:enabled('WITHDRAWALS_ENABLED')&&destinationEncryptionConfigured(),manualPayoutRecording:enabled('MANUAL_WITHDRAWAL_PAYOUTS_ENABLED')&&destinationEncryptionConfigured(),manualPayoutOutcomes:enabled('MANUAL_WITHDRAWAL_OUTCOMES_ENABLED'),executionAdapters:Object.keys(executionAdapters).length>0,maintenanceWrites:enabled('MAINTENANCE_WRITES_ENABLED')},supportAccess:(process.env.SUPPORT_AGENT_IDS||'').split(',').map(v=>v.trim()).includes(user.id)};
  }
  if(view==='deliveries'){
-  const status=query.status||'';if(!['','pending','processing','accepted','failed','expired','skipped'].includes(status))throw new HttpError(400,'Invalid delivery status.');
+  const status=query.status||'',before=query.before??null;
+  if(typeof status!=='string'||!['','pending','processing','accepted','failed','expired','skipped'].includes(status)||before!==null&&!uuid(before))throw new HttpError(400,'Invalid delivery status or cursor.');
   // Never expose payloads: account-link messages can contain security links.
-  const messages=await sql`SELECT e.id,e.user_id,u.email,e.type,e.status,e.attempts,e.last_error,e.created_at,e.accepted_at,e.next_attempt_at FROM email_outbox e JOIN app_users u ON u.id=e.user_id WHERE (${status}='' OR e.status=${status}) ORDER BY e.created_at DESC,e.id DESC LIMIT 100`;
-  return {messages,limit:100,configured:emailConfigured()};
+  const messages=await sql`SELECT e.id,e.user_id,u.email,e.type,e.status,e.attempts,e.last_error,e.created_at,e.accepted_at,e.next_attempt_at FROM email_outbox e JOIN app_users u ON u.id=e.user_id WHERE (${status}='' OR e.status=${status}) AND (${before}::uuid IS NULL OR (e.created_at,e.id)<(SELECT c.created_at,c.id FROM email_outbox c WHERE c.id=${before}::uuid)) ORDER BY e.created_at DESC,e.id DESC LIMIT 101`;
+  const page=messages.slice(0,100);
+  return {messages:page,nextCursor:messages.length>100?page[page.length-1].id:null,limit:100,configured:emailConfigured()};
  }
  if(view==='audit'){
   const sources=['security','staff','customer','balance','withdrawal','inventory','communication'];

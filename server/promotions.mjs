@@ -33,15 +33,23 @@ export async function createPromotionCode(sql,user){
  const [row]=await sql`INSERT INTO promotion_codes(user_id) VALUES(${user.id}) ON CONFLICT(user_id) DO UPDATE SET user_id=EXCLUDED.user_id RETURNING code`;
  return {code:row.code};
 }
-export async function promotionAdminView(sql,user){
+export async function promotionAdminView(sql,user,query={}){
  requireAdmin(user,{superOnly:true});
+ const status=query.status??'pending',search=query.search??'',before=query.before??null;
+ if(typeof status!=='string'||!['pending','approved','rejected','all'].includes(status)||typeof search!=='string'||search.length>100||before!==null&&(typeof before!=='string'||!uuid.test(before)))throw new HttpError(400,'Invalid reward filter or cursor.');
+ const term=search.trim();
  const [settings]=await sql`SELECT signup_enabled,referral_enabled,signup_amount_cents::text AS signup_amount_cents,referral_amount_cents::text AS referral_amount_cents,revision,updated_at FROM promotion_settings WHERE singleton=true`;
  const rewards=await sql`SELECT r.id,r.kind,r.amount_cents::text AS amount_cents,r.created_at,r.subject_id,r.user_id,u.email,r.funding_id,
   f.provider_status,f.credited_journal_id,(u.email_verified_at IS NOT NULL) AS email_verified,u.access_status,
   coalesce(d.decision,'pending') AS status,d.actor_id,d.created_at AS decided_at
   FROM promotion_rewards r JOIN app_users u ON u.id=r.user_id LEFT JOIN funding_requests f ON f.id=r.funding_id
-  LEFT JOIN promotion_decisions d ON d.reward_id=r.id ORDER BY (d.reward_id IS NOT NULL),r.created_at DESC,r.id DESC LIMIT 100`;
- return {settings,rewards,limit:100,notice:'Credits are promotional only, not cash, tradable assets or withdrawal balances. Verify identity and fraud risk before approving. Provider refunds require manual review.'};
+  LEFT JOIN promotion_decisions d ON d.reward_id=r.id
+  WHERE (${status}='all' OR coalesce(d.decision,'pending')=${status})
+  AND (${term}='' OR strpos(lower(u.email),lower(${term}))>0 OR strpos(lower(r.id::text),lower(${term}))>0 OR strpos(lower(r.user_id::text),lower(${term}))>0 OR strpos(lower(r.subject_id::text),lower(${term}))>0)
+  AND (${before}::uuid IS NULL OR (r.created_at,r.id)<(SELECT c.created_at,c.id FROM promotion_rewards c WHERE c.id=${before}::uuid))
+  ORDER BY r.created_at DESC,r.id DESC LIMIT 101`;
+ const page=rewards.slice(0,100);
+ return {settings,rewards:page,nextCursor:rewards.length>100?page[page.length-1].id:null,limit:100,notice:'Credits are promotional only, not cash, tradable assets or withdrawal balances. Verify identity and fraud risk before approving. Provider refunds require manual review.'};
 }
 export async function managePromotion(sql,user,input){
  requireAdmin(user,{superOnly:true});

@@ -4,7 +4,7 @@ const base=process.env.SERVER_TEST_BASE_URL||'http://localhost:5187';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
 try{
  const context=await browser.newContext(), requests=[];
- await context.route('**/googletagmanager.com/**',route=>{requests.push(route.request().url());return route.fulfill({status:200,contentType:'text/javascript',body:'window.__mockGtmLoaded = true;'});});
+ await context.route('**/www.googletagmanager.com/**',route=>{requests.push(route.request().url());return route.fulfill({status:200,contentType:'text/javascript',body:'window.__mockGtmLoaded = true;'});});
  await context.route('**/api/**',route=>route.fulfill({json:{account:null}}));
  const page=await context.newPage();
  await page.goto(`${base}/#login`);
@@ -26,7 +26,7 @@ try{
  const authContext=await browser.newContext();let secretRequests=0;
  await authContext.addInitScript(()=>localStorage.setItem('invemon-optional-tags-v1','allowed'));
  await authContext.route('**/api/**',route=>route.fulfill({json:{account:null}}));
- await authContext.route('**/googletagmanager.com/**',async route=>{secretRequests++;assert.equal(new URL(route.request().url()).searchParams.get('id'),'GTM-MM8MZZ75');assert.equal(new URL(route.request().frame().url()).hash,'#reset');return route.fulfill({status:200,contentType:'text/javascript',body:''});});
+ await authContext.route('**/www.googletagmanager.com/**',async route=>{secretRequests++;assert.equal(new URL(route.request().url()).searchParams.get('id'),'GTM-MM8MZZ75');assert.equal(new URL(route.request().frame().url()).hash,'#reset');return route.fulfill({status:200,contentType:'text/javascript',body:''});});
  const authPage=await authContext.newPage();await authPage.goto(`${base}/#reset?token=example-secret`);
  await authPage.waitForFunction(()=>location.hash==='#reset');await authPage.waitForFunction(()=>!!document.getElementById('invemon-gtm-container'));
  assert.equal(secretRequests,1);await authContext.close();

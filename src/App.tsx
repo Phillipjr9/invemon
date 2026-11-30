@@ -55,7 +55,8 @@ export default function App() {
     {view === 'admin' && !sessionReady && <main className="login-main" role="status">Checking your account session…</main>}
     {view === 'admin' && sessionReady && !account && <main className="login-main"><h1>Admin sign-in required</h1><a className="db-btn" href="#admin-login">Sign in to administration</a></main>}
     {view === 'admin' && sessionReady && account && <AdminPage />}
-    {view === 'withdrawals' && <WithdrawalsPage />}
+    {view === 'withdrawals' && !sessionReady && <main className="login-main" role="status">Checking your account session…</main>}
+    {view === 'withdrawals' && sessionReady && <WithdrawalsPage key={account?.serverUserId||'signed-out'} userId={account?.serverUserId} />}
     {view === 'funding' && !sessionReady && <main className="login-main" role="status">Checking your account session…</main>}
     {view === 'funding' && sessionReady && <FundingPage account={SERVER_ACCOUNTS ? account : null} onBack={dashboard} onLogin={login} />}
     {view === 'support' && <SupportPage signedIn={SERVER_ACCOUNTS && Boolean(account?.serverUserId)} onBack={dashboard} onLogin={login} />}

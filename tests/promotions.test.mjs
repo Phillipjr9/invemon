@@ -152,3 +152,17 @@ test('outbox failure rolls back signup, deposit credit and decisions',async()=>{
   assert.equal((await pg.query('SELECT count(*)::int n FROM promotion_decisions WHERE reward_id=$1',[reward.id])).rows[0].n,0);
  } finally {await pg.exec('ALTER TABLE email_outbox DROP CONSTRAINT test_block_promotion_rejected');}
 });
+
+test('Super Admin can search and page pending and decided rewards without skipping tied timestamps',async()=>{
+ await pg.query("INSERT INTO app_users(id,email,password_hash,email_verified_at) SELECT gen_random_uuid(),'queue-reward-'||n||'@example.invalid',$1,now() FROM generate_series(1,105)n",[hash]);
+ await pg.query("INSERT INTO promotion_rewards(kind,subject_id,user_id,amount_cents) SELECT 'signup',id,id,100000 FROM app_users WHERE email LIKE 'queue-reward-%@example.invalid'");
+ const query={view:'promotions',status:'pending',search:'queue-reward-'};
+ const first=await call(adminRoute,{query});assert.equal(first.status,200);assert.equal(first.body.rewards.length,100);assert.ok(first.body.nextCursor);
+ const cursor=first.body.nextCursor;assert.equal((await decide(cursor,'rejected')).status,200);
+ const second=await call(adminRoute,{query:{...query,before:cursor}});assert.equal(second.status,200);assert.equal(second.body.rewards.length,5);assert.equal(second.body.nextCursor,null);
+ assert.equal(new Set([...first.body.rewards,...second.body.rewards].map(r=>r.id)).size,105);
+ const rejected=await call(adminRoute,{query:{...query,status:'rejected'}});assert.deepEqual(rejected.body.rewards.map(r=>r.id),[cursor]);
+ assert.equal((await call(adminRoute,{query:{...query,before:'bad'}})).status,400);
+ assert.equal((await call(adminRoute,{query:{...query,status:'paid'}})).status,400);
+ assert.equal((await call(adminRoute,{query,token:staffToken})).status,403);
+});

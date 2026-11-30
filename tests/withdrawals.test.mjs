@@ -19,7 +19,7 @@ for(const [id,t]of [[user,token],[other,otherToken]])await pg.query("INSERT INTO
 await pg.exec("INSERT INTO ledger_assets VALUES('USD:BANK',2),('BTC:BITCOIN',8)");await pg.query("INSERT INTO ledger_accounts VALUES($1,'USD:BANK','customer_liability',$2),($3,'USD:BANK','custody',NULL)",[account,user,custody]);
 await pg.query('SELECT ledger_post($1,$2,$3,$4::jsonb,NULL)',[randomUUID(),'initial-credit','test-only',JSON.stringify([{accountId:account,asset:'USD:BANK',units:'-10000'},{accountId:custody,asset:'USD:BANK',units:'10000'}])]);
 let calls=0,destination,requestId,manualWireId;
-async function call(data,auth=token,origin='https://invemon.example'){let status=200,body;await handler({method:data?'POST':'GET',body:data,headers:{cookie:auth?`__Host-invemon-session=${auth}`:'',origin,'content-type':'application/json','x-forwarded-for':`192.0.2.${++calls}`}},{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;}});return{status,body};}
+async function call(data,auth=token,origin='https://invemon.example',url){let status=200,body;await handler({method:data?'POST':'GET',url,body:data,headers:{cookie:auth?`__Host-invemon-session=${auth}`:'',origin,'content-type':'application/json','x-forwarded-for':`192.0.2.${++calls}`}},{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;}});return{status,body};}
 const bank={action:'save-destination',kind:'ach',asset:'USD:BANK',label:'Test bank only',holder:'Test Customer',bankName:'Test bank',routing:'021000021',account:'123456789',accountType:'checking',currentPassword:password};
 const request=(key,extra={})=>call({action:'request',id:destination,amount:'25.00',requestKey:key,currentPassword:password,...extra});
 test('owner session, verified email, MFA, origin and current password protect changes',async()=>{
@@ -268,4 +268,19 @@ test('refund requires reported failure and return evidence cannot be reused for 
  assert.equal((await outcome('record-refund',id,{evidenceReference:'return-wire-001'})).status,409);
  assert.equal((await pg.query('SELECT total_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0].total_units,before);
  assert.equal((await pg.query('SELECT count(*)::int n FROM withdrawal_payout_refunds WHERE withdrawal_id=$1',[id])).rows[0].n,0);
+});
+
+test('withdrawal history cursors are validated and scoped to their owner',async()=>{
+ assert.equal((await call(undefined,token,undefined,'/api/withdrawals?before=bad')).status,400);
+ const page=(await call()).body;assert.ok(page.requests.length);
+ assert.deepEqual((await call(undefined,otherToken,undefined,'/api/withdrawals?before='+page.requests[0].id)).body.requests,[]);
+ const older=(await call(undefined,token,undefined,'/api/withdrawals?before='+page.requests[0].id)).body.requests;
+ assert.ok(older.every(r=>r.id!==page.requests[0].id));
+});
+test('withdrawal history paginates more than 100 same-timestamp records without duplicates',async()=>{
+ const ids=[];
+ await pg.transaction(async tx=>{for(let i=0;i<105;i++){const id=randomUUID();ids.push(id);await tx.query('SELECT request_customer_withdrawal($1,$2,$3,$4,$5,$6)',[id,user,account,destination,'1',randomUUID()]);await tx.query('SELECT cancel_customer_withdrawal($1,$2)',[id,user]);}});
+ const first=(await call()).body;assert.equal(first.requests.length,100);assert.ok(first.nextCursor);
+ const second=(await call(undefined,token,undefined,'/api/withdrawals?before='+first.nextCursor)).body;
+ const all=[...first.requests,...second.requests];assert.equal(new Set(all.map(r=>r.id)).size,all.length);assert.ok(ids.every(id=>all.some(r=>r.id===id)));
 });
