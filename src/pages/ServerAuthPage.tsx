@@ -79,7 +79,6 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
   </form>
   {!recover&&<GoogleSignIn key={register?'signup':'login'} register={register} busy={busy} setBusy={setBusy} signupData={googleSignupData} onComplete={onComplete}/>}
   {!register && <button className="login-back" type="button" disabled={busy} onClick={() => { setRecover(!recover); setMfaRequired(false); setError(''); setNotice(''); }}>{recover ? 'Return to password sign-in' : 'Forgot your password?'}</button>}
-  <p className="login-preview-note">Recovery and verification links require configured email delivery. Authenticator MFA is available in account security when configured. Google sign-in is available when configured.</p>
   <button className="login-back" type="button" disabled={busy} onClick={onSwitch}>{register ? 'Already registered? Sign in' : 'New to Invemon? Create an account'}</button>
   </>}
   <button className="login-back" type="button" disabled={busy} onClick={onBack}>Back to website</button>
