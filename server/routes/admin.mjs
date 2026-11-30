@@ -1,4 +1,6 @@
+import {manualPayout} from '../admin-withdrawal-payouts.mjs';
 import {communicationView,writeCommunication} from '../communications.mjs';
+import {promotionAdminView,managePromotion} from '../promotions.mjs';
 import {customerManagementView,manageCustomer,requireCustomerScope} from '../admin-customer-management.mjs';
 import {adminOperationsView,dispatchAdminEmailBatch} from '../admin-operations.mjs';
 import {staffView,manageStaff} from '../admin-staff.mjs';
@@ -21,6 +23,7 @@ export default async function handler(req,res){
    if(['operations','deliveries','audit','directory'].includes(view))return res.status(200).json(await adminOperationsView(sql,user,view,req.query));
    if(view==='staff')return res.status(200).json(await staffView(sql,user,req.query?.search||''));
    if(view==='signups')return res.status(200).json(await adminSignupNotificationsView(sql,user,req.query));
+   if(view==='promotions')return res.status(200).json(await promotionAdminView(sql,user));
    const permission={analytics:'analytics',deposits:'deposits',orders:'orders',customers:'customers',account:'customers','customer-workspace':'customers',history:'withdrawals'}[view];if(permission)requireAdmin(user,{permission});
    if(view==='inventory')requireAdmin(user,{permission:'orders'});
    if(view==='customer-workspace')return res.status(200).json(await customerWorkspace(sql,user,req.query?.id));
@@ -79,17 +82,17 @@ export default async function handler(req,res){
     return res.status(200).json({events,limit:50});
    }
    if(view!=='queue')throw new HttpError(400,'Invalid admin view.');
-   const requests=await sql`SELECT r.id,r.user_id,u.email,r.asset,r.units::text,a.decimals,r.state,r.created_at,d.label AS destination_label,d.masked AS destination_masked,d.kind AS destination_kind,coalesce(e.revision,0) AS revision,coalesce(e.decision,'pending') AS decision
+   const requests=await sql`SELECT r.id,r.user_id,u.email,r.asset,r.units::text,a.decimals,r.state,r.created_at,d.label AS destination_label,d.masked AS destination_masked,d.kind AS destination_kind,coalesce(e.revision,0) AS revision,coalesce(e.decision,'pending') AS decision, p.actor_id AS payout_actor_id, (sent.withdrawal_id IS NOT NULL) AS payout_recorded, (completed.withdrawal_id IS NOT NULL) AS payout_completed, failure.reason AS failure_reason, (refund.withdrawal_id IS NOT NULL) AS refund_recorded
     FROM fund_reservation_states r LEFT JOIN withdrawal_requests w ON w.id=r.id LEFT JOIN withdrawal_destinations d ON d.id=w.destination_id JOIN app_users u ON u.id=r.user_id JOIN ledger_assets a ON a.code=r.asset
     LEFT JOIN LATERAL(SELECT revision,decision FROM admin_review_events WHERE reservation_id=r.id ORDER BY revision DESC LIMIT 1)e ON true
+    LEFT JOIN withdrawal_payout_preparations p ON p.withdrawal_id=r.id LEFT JOIN withdrawal_payout_records sent ON sent.withdrawal_id=r.id LEFT JOIN withdrawal_payout_completions completed ON completed.withdrawal_id=r.id LEFT JOIN withdrawal_payout_failures failure ON failure.withdrawal_id=r.id LEFT JOIN withdrawal_payout_refunds refund ON refund.withdrawal_id=r.id
     WHERE r.purpose='withdrawal' AND (${role==='super_admin'} OR admin_owns_customer(${user.id}::uuid,r.user_id)) ORDER BY r.created_at DESC,r.id DESC LIMIT 100`;
-   return res.status(200).json({requests:adminPermissions(user).includes('withdrawals')?requests:[],limit:100,payoutsEnabled:false,role,permissions:adminPermissions(user)});
+   return res.status(200).json({requests:adminPermissions(user).includes('withdrawals')?requests:[],limit:100,payoutsEnabled:process.env.MANUAL_WITHDRAWAL_PAYOUTS_ENABLED==='true',outcomesEnabled:process.env.MANUAL_WITHDRAWAL_OUTCOMES_ENABLED==='true',actorId:user.id,role,permissions:adminPermissions(user)});
   }
-  const input=body(req);if(input.action==='signup-notifications')return res.status(200).json(await manageAdminSignupNotifications(sql,user,input));if(input.action==='communication')return res.status(200).json(await writeCommunication(sql,user,input,true));if(input.action==='customer-management')return res.status(200).json(await manageCustomer(sql,user,input));if(input.action==='dispatch-due-emails')return res.status(200).json(await dispatchAdminEmailBatch(sql,user,input));if(input.action==='staff-management')return res.status(200).json(await manageStaff(sql,user,input,req));if(input.action==='balance-adjustment')return res.status(200).json(await adjustCustomerBalance(sql,user,input));if(input.action==='inventory'){requireAdmin(user,{permission:'orders'});return res.status(200).json(await inventoryChange(sql,user,input));}
-  if(input.action==='review')requireAdmin(user,{permission:'withdrawals'});
+  const input=body(req);if(input.action==='manual-withdrawal-payout')return res.status(200).json(await manualPayout(sql,user,input));if(input.action==='promotion')return res.status(200).json(await managePromotion(sql,user,input));if(input.action==='signup-notifications')return res.status(200).json(await manageAdminSignupNotifications(sql,user,input));if(input.action==='communication')return res.status(200).json(await writeCommunication(sql,user,input,true));if(input.action==='customer-management')return res.status(200).json(await manageCustomer(sql,user,input));if(input.action==='dispatch-due-emails')return res.status(200).json(await dispatchAdminEmailBatch(sql,user,input));if(input.action==='staff-management')return res.status(200).json(await manageStaff(sql,user,input,req));if(input.action==='balance-adjustment')return res.status(200).json(await adjustCustomerBalance(sql,user,input));if(input.action==='inventory'){requireAdmin(user,{permission:'orders'});return res.status(200).json(await inventoryChange(sql,user,input));}
+  if(input.action==='review')requireAdmin(user,{superOnly:true});
   if(input.action!=='review')throw new HttpError(400,'Unsupported admin action.');
   if(typeof input.id!=='string'||!uuid.test(input.id)||!Number.isInteger(input.revision)||input.revision<0||!['reviewing','approved','rejected'].includes(input.decision)||typeof input.note!=='string'||input.note.trim().length<1||input.note.length>2000)throw new HttpError(400,'Provide a request, revision, decision and a note of 1–2,000 characters.');
-  if(role!=='super_admin'&&!(await sql`SELECT id FROM fund_reservations WHERE id=${input.id}::uuid AND admin_owns_customer(${user.id}::uuid,user_id)`).length)throw new HttpError(404,'Withdrawal not found.');
   if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password for this admin action.');
   try{
    const result=await sql`SELECT admin_review_withdrawal(${randomUUID()}::uuid,${input.id}::uuid,${user.id}::uuid,${input.revision},${input.decision},${input.note.trim()}) AS revision`;

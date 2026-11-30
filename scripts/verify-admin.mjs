@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:1050}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
- let allowed=false,revision=0,decision='pending',conflict=false,posts=0;
+ let allowed=false,revision=0,decision='pending',conflict=false,posts=0,role='super_admin';
  const id='11111111-1111-4111-8111-111111111111',customer='22222222-2222-4222-8222-222222222222';
  await page.route('**/api/inventory-trading',r=>r.fulfill({json:{enabled:false,pairs:[],trades:[]}}));
  await page.route('**/api/orders',r=>r.fulfill({json:{orders:[],accounts:[],executionEnabled:false,quoteEnabled:false}}));
@@ -27,7 +27,7 @@ try{
   if(view==='customer-management')return r.fulfill({json:{customer:{id:customer,email:'customer@example.invalid',profile:{name:'Customer'},access_status:'active',owner_id:null,owner_revision:0},portfolios:[],owners:[],events:[],sessionCount:0,superAdmin:true}});
   if(view==='customer-workspace')return r.fulfill({json:{customer:{id:customer,email:'customer@example.com'},balances:[{asset:'USD:BANK',total_units:'10000',reserved_units:'2500',available_units:'7500',decimals:2}],assets:[{code:'USD:BANK',decimals:2}],payments:[],withdrawals:[],trades:[],adjustments:[],adjustmentsEnabled:false,limit:100}});
   if(view==='account')return r.fulfill({json:{customer:{id:customer,email:'customer@example.com',email_verified_at:'2026-11-27'},balances:[{asset:'USD:BANK',total_units:'10000',reserved_units:'2500',available_units:'7500',decimals:2}]}});
-  return r.fulfill({json:{requests:[{id,user_id:customer,email:'customer@example.com',asset:'USD:BANK',units:'2500',decimals:2,state:decision==='rejected'?'released':'held',revision,decision,created_at:'2026-11-27T10:00:00Z'}],payoutsEnabled:false,role:'admin',permissions:['customers','deposits','withdrawals','orders','analytics']}});
+  return r.fulfill({json:{requests:[{id,user_id:customer,email:'customer@example.com',asset:'USD:BANK',units:'2500',decimals:2,state:decision==='rejected'?'released':'held',revision,decision,created_at:'2026-11-27T10:00:00Z'}],payoutsEnabled:false,role,permissions:['customers','deposits','withdrawals','orders','analytics']}});
  });
  await page.goto(`${process.env.SERVER_TEST_BASE_URL||'http://localhost:5187'}/#admin`);await page.getByRole('alert').waitFor();assert.equal(await page.getByRole('heading',{name:'Customer lookup'}).count(),0);
  allowed=true;await page.getByRole('button',{name:'Refresh workspace'}).click();await page.getByText('Loaded withdrawals',{exact:true}).waitFor();
@@ -43,6 +43,7 @@ try{
  await page.getByLabel('Find customer').fill('customer@');await page.getByRole('button',{name:'Search customers'}).click();await page.getByRole('button',{name:'customer@example.com',exact:true}).click();await page.getByText('USD:BANK · Total 100 · Reserved 25 · Unreserved 75',{exact:true}).waitFor();
  for(const theme of ['light','dark'])for(const width of [1440,390,320]){await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.setViewportSize({width,height:1050});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
  await page.getByLabel('Choose administration workspace',{exact:true}).selectOption('withdrawals');await page.getByLabel('Internal review note').fill('');await page.setViewportSize({width:1440,height:1050});await page.screenshot({path:'.playwright/admin-workspace.png',fullPage:true});
+ role='admin';await page.getByRole('button',{name:'Refresh workspace'}).click();await page.getByRole('button',{name:'View 11111111'}).click();await page.getByText('Withdrawal decisions are restricted to Super Admin. You can view assigned requests and their review history.',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Record decision',exact:true}).count(),0);assert.equal(posts,2);
  allowed=false;await page.getByRole('button',{name:'Refresh workspace'}).click();await page.getByRole('alert').waitFor();assert.equal(await page.getByText('customer@example.com',{exact:true}).count(),0);
- assert.deepEqual(errors,[]);console.log('PASS: restricted admin UI, approval without payment, conflict retains note/clears password, lookup and light/dark 320–1440px. HTTP mocked.');
+ assert.deepEqual(errors,[]);console.log('PASS: Super Admin approval, limited-admin read-only, approval without payment, conflict retains note/clears password, lookup and light/dark 320–1440px. HTTP mocked.');
 }finally{await browser.close();}

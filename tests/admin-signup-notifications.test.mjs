@@ -93,14 +93,14 @@ test('cursor pagination preserves newest-first order and rejects invalid cursors
  const page=await signups({before:oldest});assert.equal(page.status,200);assert.equal(page.body.notifications.some(entry=>entry.user_id===customerA),false);
 });
 
-test('optional Administrator email alert is explicit, verified/MFA-only, deduplicated and complete',async()=>{
- process.env.ADMIN_SIGNUP_ALERT_IDS=[admin,limited,unverified,'not-a-uuid'].join(',');
+test('optional email alert requires opt-in and Super Admin, excludes ordinary and scoped staff, and is deduplicated',async()=>{
+ process.env.ADMIN_SIGNUP_ALERT_IDS=[admin,limited,unverified,customerA,'not-a-uuid'].join(',');
  const assignedProfile={...profile,name:'Assigned Customer'};
  const count=await queueAdminSignupAlerts(sql,{userId:customerB,email:'assigned.customer@example.com',profile:assignedProfile,emailVerified:true,method:'Email and password'});
- assert.equal(count,2);
+ assert.equal(count,1);
  assert.equal(await queueAdminSignupAlerts(sql,{userId:customerB,email:'assigned.customer@example.com',profile:assignedProfile,emailVerified:true,method:'Email and password'}),0);
  const rows=(await pg.query("SELECT user_id,type,payload FROM email_outbox WHERE type='admin_signup_alert' ORDER BY user_id")).rows;
- assert.equal(rows.length,2);assert.deepEqual(new Set(rows.map(row=>row.user_id)),new Set([admin,limited]));
+ assert.equal(rows.length,1);assert.deepEqual(new Set(rows.map(row=>row.user_id)),new Set([admin]));
  const target=rows.find(row=>row.user_id===admin);
  assert.ok(target.payload.details.some(([label,value])=>label==='Residential address'&&value.includes('123 Test Street')));
  assert.ok(target.payload.details.some(([label,value])=>label==='Planned monthly amount'&&value==='$450'));
@@ -108,6 +108,20 @@ test('optional Administrator email alert is explicit, verified/MFA-only, dedupli
  assert.match(mail.subject,/Assigned Customer/);assert.match(mail.text,/123 Test Street/);assert.match(mail.text,/Internal Administrator notification/);
  assert.equal(mail.html.includes('<script>'),false);
  delete process.env.ADMIN_SIGNUP_ALERT_IDS;
+});
+
+test('email eligibility uses the same exact Super Admin ID comparison as authorization',async()=>{
+ process.env.SUPER_ADMIN_IDS=admin.toUpperCase();process.env.ADMIN_SIGNUP_ALERT_IDS=admin;
+ assert.equal(await queueAdminSignupAlerts(sql,{userId:customerA,email:'first.customer@example.com',profile}),0);
+ process.env.SUPER_ADMIN_IDS=admin;delete process.env.ADMIN_SIGNUP_ALERT_IDS;
+});
+
+test('a configured Super Admin is still excluded without verified email and MFA',async()=>{
+ process.env.SUPER_ADMIN_IDS=[admin,unverified].join(',');
+ process.env.ADMIN_SIGNUP_ALERT_IDS=unverified;
+ assert.equal(await queueAdminSignupAlerts(sql,{userId:customerA,email:'first.customer@example.com',profile}),0);
+ assert.equal((await pg.query("SELECT count(*) FROM email_outbox WHERE type='admin_signup_alert' AND user_id=$1",[unverified])).rows[0].count,0);
+ process.env.SUPER_ADMIN_IDS=admin;delete process.env.ADMIN_SIGNUP_ALERT_IDS;
 });
 
 test('real sign-up creates the inbox record and queues alerts without blocking creation',async()=>{
@@ -122,7 +136,7 @@ test('real sign-up creates the inbox record and queues alerts without blocking c
  assert.equal(notification.payload.profile.address.line1,'9 Signup Lane');assert.equal(notification.payload.name,'New Registration');
  assert.equal(notification.payload.emailVerified,false);
  const alerts=(await pg.query("SELECT user_id,payload FROM email_outbox WHERE type='admin_signup_alert' AND payload->>'reference'=$1",[id])).rows;
- assert.equal(alerts.length,2,'only verified, MFA-enabled configured Administrators receive alerts');
+ assert.equal(alerts.length,1,'only opted-in, verified, MFA-enabled Super Admins receive global signup details');
  assert.ok(alerts.every(row=>row.user_id!==id));
  assert.ok(alerts[0].payload.details.some(([label,value])=>label==='Sign-up method'&&value==='Email and password'));
  assert.equal((await pg.query('SELECT count(*) FROM admin_notifications WHERE user_id=$1',[id])).rows[0].count,1);
@@ -147,11 +161,19 @@ test('queued sign-up alerts deliver to the stored Administrator address through 
  const alert=alerts.find(body=>body.text.includes('new.registration@example.com'));
  assert.ok(alert);assert.match(alert.text,/Internal Administrator notification/);
  assert.match(alert.text,/Email address: new.registration@example.com/);
- // Revoking the recipient configuration prevents any still-queued alert from sending.
- const pending=randomUUID();await pg.query("INSERT INTO email_outbox(id,user_id,event_key,type,payload) VALUES($1,$2,$3,'admin_signup_alert','{}'::jsonb)",[pending,limited,'revoked-alert']);
- delete process.env.ADMIN_SIGNUP_ALERT_IDS;
- await dispatchNotifications({userId:limited,limit:3});
+ // Revoking Super Admin status prevents an opted-in recipient's pending alert.
+ const pending=randomUUID();await pg.query("INSERT INTO email_outbox(id,user_id,event_key,type,payload) VALUES($1,$2,$3,'admin_signup_alert','{}'::jsonb)",[pending,admin,'revoked-alert']);
+ process.env.SUPER_ADMIN_IDS='';
+ const before=sent.length;
+ await dispatchNotifications({userId:admin,limit:3});
  assert.equal((await pg.query('SELECT status FROM email_outbox WHERE id=$1',[pending])).rows[0].status,'skipped');
+ assert.equal(sent.length,before);
+ process.env.SUPER_ADMIN_IDS=admin;
+ // Removing the explicit opt-in also revokes pending delivery.
+ const pendingOptIn=randomUUID();await pg.query("INSERT INTO email_outbox(id,user_id,event_key,type,payload) VALUES($1,$2,$3,'admin_signup_alert','{}'::jsonb)",[pendingOptIn,admin,'revoked-opt-in']);
+ delete process.env.ADMIN_SIGNUP_ALERT_IDS;
+ await dispatchNotifications({userId:admin,limit:3});
+ assert.equal((await pg.query('SELECT status FROM email_outbox WHERE id=$1',[pendingOptIn])).rows[0].status,'skipped');
  delete process.env.RESEND_API_KEY;delete process.env.EMAIL_FROM;
  globalThis.fetch=originalFetch;
 });

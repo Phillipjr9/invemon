@@ -31,7 +31,7 @@ Read state is stored per Administrator in `admin_notification_reads`. Marking a 
 
 Set `ADMIN_SIGNUP_ALERT_IDS` to a comma-separated list of `app_users` UUIDs (never email addresses) to queue an internal email for each new self-service sign-up. The existing `email_outbox` worker delivers it using the new `admin_signup_alert` template, which repeats the complete sign-up detail block.
 
-Recipients must be an existing active account with a verified email address and enabled MFA. At delivery time the worker re-checks that the recipient is still configured, active, verified and MFA-enabled; otherwise the queued alert is marked `skipped`. Alerts are deduplicated per new account and recipient. The feature does not check SMTP/Resend configuration at sign-up, so alerts remain queued until email delivery is configured and the existing worker runs.
+Because these emails contain global customer details, recipients must be in both `ADMIN_SIGNUP_ALERT_IDS` and `SUPER_ADMIN_IDS`, and must be an existing active account with a verified email address and enabled MFA. Scoped staff and ordinary users cannot receive these emails, even if accidentally listed. At delivery time the worker re-checks the explicit opt-in, Super Admin membership, active status, verification and MFA; otherwise the queued alert is marked `skipped`. Alerts are deduplicated per new account and recipient. The feature does not check SMTP/Resend configuration at sign-up, so alerts remain queued until email delivery is configured and the existing worker runs.
 
 This email is explicitly internal: it says not to forward it and includes only the recorded sign-up data. Leave `ADMIN_SIGNUP_ALERT_IDS` empty to rely on the in-app inbox only.
 

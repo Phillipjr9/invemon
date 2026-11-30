@@ -73,10 +73,15 @@ export async function manageAdminSignupNotifications(sql, user, input) {
   return { ok: true, unreadCount: await unreadCount(sql, user, superAdmin) };
 }
 
-// Explicit opt-in list. ADMIN_SIGNUP_ALERT_IDS contains app_users UUIDs, not
-// email addresses, so alerts always go to a stored, verified Administrator.
+// Full signup profiles are global customer data. Restrict email recipients to
+// explicitly opted-in bootstrap Super Admins, even if a normal account or a
+// scoped staff member is accidentally placed on the alert allowlist. Recheck
+// this at delivery too so removing the Super Admin role revokes pending alerts.
 export function adminSignupAlertRecipientIds() {
-  return String(process.env.ADMIN_SIGNUP_ALERT_IDS || '').split(',').map(value => value.trim().toLowerCase()).filter(value => uuid.test(value));
+  const parse = name => String(process.env[name] || '').split(',').map(value => value.trim()).filter(value => uuid.test(value));
+  // Match adminRole's exact, case-sensitive UUID comparison against database IDs.
+  const superAdmins = new Set(parse('SUPER_ADMIN_IDS'));
+  return parse('ADMIN_SIGNUP_ALERT_IDS').map(id => id.toLowerCase()).filter(id => superAdmins.has(id));
 }
 
 const clean = (value, max) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);

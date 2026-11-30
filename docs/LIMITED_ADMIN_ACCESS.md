@@ -6,7 +6,7 @@ Limited Admin remains a permission-scoped, assigned-customer operational role. S
 | --- | --- |
 | Customers | Invite customers; resend setup links to assigned non-staff customers; inspect assigned customer records; audited balance credits/debits; update display names; revoke customer sessions; suspend/reactivate/archive customers; create/update investment plan metadata; assigned secure correspondence and notices; assigned support-ticket replies, internal notes and status changes. |
 | Deposits | Assigned deposit monitoring and unpublished shared bank-instruction draft management. |
-| Withdrawals | Assigned withdrawal review/history; rejection releases reservations; approval is not payout. |
+| Withdrawals | View assigned withdrawal requests and history. Only Super Admin may record review, approval or rejection; approval is not payout. |
 | Orders | Assigned order recovery records and shared business inventory/pricing administration. |
 | Analytics | Assigned-customer reporting. |
 
@@ -14,7 +14,7 @@ Shared inventory/pricing and bank drafts are business-wide configurations, not p
 
 ## Explicit exclusions
 
-Only Super Admin can reassign ownership, create/grant/revoke Admin access, manage homepage team publication, browse the global account directory, inspect system operations/consolidated audit/email-delivery operations, or dispatch the administrative email queue. The limited Admin setup-link operation cannot target staff or an unassigned customer. Customer-management controls cannot operate on active staff or bootstrap/legacy Admin accounts. Balance adjustments cannot target staff accounts.
+Only Super Admin can make withdrawal review decisions, reassign ownership, create/grant/revoke Admin access, manage homepage team publication, browse the global account directory, inspect system operations/consolidated audit/email-delivery operations, or dispatch the administrative email queue. The limited Admin setup-link operation cannot target staff or an unassigned customer. Customer-management controls cannot operate on active staff or bootstrap/legacy Admin accounts. Balance adjustments cannot target staff accounts.
 
 ## Safety boundaries
 

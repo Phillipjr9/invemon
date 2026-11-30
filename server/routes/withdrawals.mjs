@@ -9,9 +9,10 @@ export default async function handler(req,res){
   guard(req,['GET','POST']);const user=await session(req),sql=db();await rateLimit(req,`withdrawals-${user.id}`,req.method==='GET'?120:20);
   if(req.method==='GET'){
    const destinations=await sql`SELECT id,kind,asset,label,masked,created_at FROM withdrawal_destinations WHERE user_id=${user.id} ORDER BY created_at DESC,id DESC LIMIT 100`;
-   const requests=await sql`SELECT w.id,w.asset,r.units::text,a.decimals,r.state,r.reason,w.created_at,d.label,d.masked,coalesce(e.decision,'pending') AS decision
+   const requests=await sql`SELECT w.id,w.asset,r.units::text,a.decimals,r.state,r.reason,w.created_at,d.label,d.masked,coalesce(e.decision,'pending') AS decision, (p.withdrawal_id IS NOT NULL) AS payout_prepared, (sent.withdrawal_id IS NOT NULL) AS payout_recorded, (completed.withdrawal_id IS NOT NULL) AS payout_completed, failure.reason AS failure_reason, failure.created_at AS failure_at, (refund.withdrawal_id IS NOT NULL) AS refund_recorded, refund.created_at AS refund_at
     FROM withdrawal_requests w JOIN fund_reservation_states r ON r.id=w.id JOIN withdrawal_destinations d ON d.id=w.destination_id JOIN ledger_assets a ON a.code=w.asset
     LEFT JOIN LATERAL(SELECT decision FROM admin_review_events WHERE reservation_id=w.id ORDER BY revision DESC LIMIT 1)e ON true
+    LEFT JOIN withdrawal_payout_preparations p ON p.withdrawal_id=w.id LEFT JOIN withdrawal_payout_records sent ON sent.withdrawal_id=w.id LEFT JOIN withdrawal_payout_completions completed ON completed.withdrawal_id=w.id LEFT JOIN withdrawal_payout_failures failure ON failure.withdrawal_id=w.id LEFT JOIN withdrawal_payout_refunds refund ON refund.withdrawal_id=w.id
     WHERE w.user_id=${user.id} ORDER BY w.created_at DESC,w.id DESC LIMIT 100`;
    const accounts=await sql`SELECT b.id,b.asset,b.total_units,b.reserved_units,b.available_units,a.decimals FROM ledger_spendable_balances b JOIN ledger_assets a ON a.code=b.asset WHERE b.user_id=${user.id} ORDER BY b.asset`;
    return res.status(200).json({destinations,requests,accounts,submissionEnabled:process.env.WITHDRAWALS_ENABLED==='true'&&destinationEncryptionConfigured(),destinationStorageEnabled:destinationEncryptionConfigured(),limit:100});

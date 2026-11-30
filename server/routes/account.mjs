@@ -1,4 +1,5 @@
 import {googleConfigured,googleChallenge,googleAuthenticate} from '../google-auth.mjs';
+import {promotionRegistration,promotionOverview,createPromotionCode} from '../promotions.mjs';
 import {adminRole,adminPermissions} from '../admin-roles.mjs';
 import {requireLegalAcceptance,legalAcceptanceQueries,policyStatus,acceptCurrentPolicy} from '../legal.mjs';
 import { consumeSecondFactor, mfaConfigured } from '../mfa.mjs';
@@ -11,7 +12,7 @@ export default async function handler(req,res) {
  headers(res);
  try {
   guard(req,['GET','POST']);
-  if(req.method==='GET') { const user=await session(req,false);return res.status(200).json({account:user?account(user):null,capabilities:{liveMoney:false,emailDelivery:emailConfigured(),mfa:mfaConfigured(),googleAuth:googleConfigured()}}); }
+  if(req.method==='GET') { if(req.query?.view==='promotions'){const user=await session(req);await rateLimit(req,`promotions-${user.id}`,60);return res.status(200).json(await promotionOverview(db(),user));} const user=await session(req,false);return res.status(200).json({account:user?account(user):null,capabilities:{emailDelivery:emailConfigured(),mfa:mfaConfigured(),googleAuth:googleConfigured()}}); }
   const input=body(req);const action=input.action;
   await rateLimit(req,action==='login'||action==='register'?'auth':'account',action==='login'||action==='register'?15:60);
   if(action==='google-challenge')return res.status(200).json(await googleChallenge(req,res));
@@ -22,7 +23,7 @@ export default async function handler(req,res) {
    requireLegalAcceptance(input);
    const email=String(input.email || '').trim().toLowerCase();if(email.length>254||!/^\S+@\S+\.\S+$/.test(email))throw new HttpError(400,'Enter a valid email address.');
    const data=profile(input), passwordHash=await hashPassword(input.password), id=randomUUID();
-   try { const sql=db(); await sql.transaction([sql`INSERT INTO app_users(id,email,password_hash,profile) VALUES (${id},${email},${passwordHash},${JSON.stringify(data)}::jsonb)`,...legalAcceptanceQueries(sql,id),notificationInsert(sql,id,'welcome',{name:data.name},`welcome:${id}`)]);} catch(error){if(error.code==='23505')throw new HttpError(409,'Unable to create this account. Try signing in instead.');throw error;}
+   try { const sql=db(); await sql.transaction([sql`INSERT INTO app_users(id,email,password_hash,profile) VALUES (${id},${email},${passwordHash},${JSON.stringify(data)}::jsonb)`,...legalAcceptanceQueries(sql,id),promotionRegistration(sql,id,input),notificationInsert(sql,id,'welcome',{name:data.name},`welcome:${id}`)]);} catch(error){if(error.code==='23505')throw new HttpError(409,'Unable to create this account. Try signing in instead.');if(error.code==='22023')throw new HttpError(400,'Referral code is invalid or the referral program is unavailable.');throw error;}
    await issueSession(res,id);await audit(id,'account.created');await attemptUserNotifications(id);
    // Queue internal Administrator alerts after the account is committed. Alert
    // failure must never turn a successful sign-up into an error.
@@ -54,6 +55,7 @@ export default async function handler(req,res) {
   }
   if(action==='logout') { const current=await session(req,false); if(current) await db()`DELETE FROM app_sessions WHERE token_hash=${current.token_hash}`; clearSession(res); return res.status(200).json({ok:true}); }
   const user=await session(req);
+  if(action==='promotion-code')return res.status(200).json(await createPromotionCode(db(),user));
   if(action==='policy-status')return res.status(200).json(await policyStatus(db(),user.id));
   if(action==='accept-policies')return res.status(200).json(await acceptCurrentPolicy(db(),user.id,input));
   if(action==='request-verification') { await requestAccountLink(req,'verify',user.email,user);return res.status(200).json({ok:true}); }

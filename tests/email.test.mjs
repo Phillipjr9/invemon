@@ -32,12 +32,12 @@ test('every branded HTML/plain-text template has supported art and safe links',(
   assert.ok(email.subject);assert.ok(email.text.includes('Never share'));assert.ok(email.html.length<45000);
   assert.equal(email.html.includes('<script>'),false);assert.equal(email.html.includes('<img src=x>'),false);
   assert.match(email.html,/role="presentation"/);assert.match(email.html,/invemon-icon.png/);
-  const art=type==='trade_settled'?'workspace_saved':(type.startsWith('withdrawal_')||type.startsWith('payment_')||type.startsWith('admin_')||type==='secure_message'||type==='account_notice'||type==='deposit_credited')?'support_received':type;
+  const art=type==='trade_settled'?'workspace_saved':(type.startsWith('withdrawal_')||type.startsWith('payment_')||type.startsWith('admin_')||type.startsWith('promotion_reward_')||type==='secure_message'||type==='account_notice'||type==='deposit_credited')?'support_received':type;
   assert.ok(email.html.includes(`/assets/email/${art}.png`));images.add(type);
   assert.ok(fs.existsSync(new URL(`../public/assets/email/${art}.png`,import.meta.url)));
   assert.ok(email.html.includes(['verify','reset'].includes(type)?`/#${type}?token=${'a'.repeat(64)}`:type==='admin_signup_alert'?'/#admin':'/#dashboard'));
  }
- assert.equal(images.size,25);
+ assert.equal(images.size,32);
  assert.throws(()=>renderEmail('unknown'));
  assert.throws(()=>renderEmail('welcome',{},'javascript:alert(1)'));
 });
@@ -116,4 +116,42 @@ test('migration 018 reapplication preserves queued funding email types',async()=
  for(const type of ['deposit_credited','payment_failed','payment_expired'])await enqueue(type,other);
  await pg.exec(fs.readFileSync(new URL('../db/018_transaction_emails.sql',import.meta.url),'utf8'));
  await pg.exec(fs.readFileSync(new URL('../db/023_funding_emails.sql',import.meta.url),'utf8'));
+});
+
+test('promotion templates show exact snapshot amounts, instructions, status and restrictions safely',()=>{
+ for(const kind of ['signup','referrer','invitee'])for(const status of ['pending','approved','rejected']){
+  const mail=renderEmail(`promotion_reward_${status}`,{name:'<script>alert(1)</script>',reference:'<img src=x>',amountCents:'250025',rewardKind:kind},'https://invemon.example');
+  for(const output of [mail.text,mail.html]){
+   assert.ok(output.includes('$2,500.25'));assert.match(output,/Dashboard/);assert.match(output,/display-only/);assert.match(output,/withdrawn/);
+   assert.doesNotMatch(output,/admin/i);
+   if(status==='pending'){assert.match(output,/pending review/);assert.match(output,/not yet been approved/);if(kind!=='signup')assert.match(output,/first qualifying deposit/);}
+   if(status==='approved')assert.match(output,/approved/);
+   if(status==='rejected')assert.match(output,/not approved/);
+  }
+  assert.doesNotMatch(mail.subject,/admin/i);assert.ok(!mail.html.includes('<script>'));assert.ok(!mail.html.includes('<img src=x>'));
+ }
+ assert.ok(renderEmail('promotion_reward_pending',{amountCents:'<img>',rewardKind:'<script>'}).text.includes('An amount'));
+});
+
+test('promotion delivery skips stale pending notices and sends final decision to owner',async()=>{
+ await clear();
+ const reward=randomUUID(),administrator=randomUUID();
+ await pg.query("INSERT INTO app_users(id,email,password_hash,profile) VALUES($1,'admin-promotion@example.invalid','unused','{}')",[administrator]);
+ await pg.query("INSERT INTO promotion_rewards(id,kind,subject_id,user_id,amount_cents) VALUES($1,'signup',$2,$2,12345)",[reward,other]);
+ await pg.query("INSERT INTO promotion_decisions(reward_id,decision,actor_id,note) VALUES($1,'rejected',$2,'private review note')",[reward,administrator]);
+ const sent=await notifications.dispatchNotifications({userId:other});assert.equal(sent.accepted,1);assert.equal(sent.skipped,1);assert.equal(calls.length,1);
+ const content=JSON.parse(calls[0].options.body);assert.deepEqual(content.to,['other@example.com']);assert.match(content.text,/\$123\.45/);assert.match(content.text,/not approved/);assert.ok(!content.text.includes('private review note'));
+ const rows=(await pg.query("SELECT type,status FROM email_outbox WHERE payload->>'reference'=$1 ORDER BY type",[reward])).rows;
+ assert.deepEqual(rows.map(r=>[r.type,r.status]),[['promotion_reward_pending','skipped'],['promotion_reward_rejected','accepted']]);
+});
+
+test('pending reward delivery retries with the same idempotency key and recorded amount',async()=>{
+ await clear();const person=randomUUID(),reward=randomUUID();
+ await pg.query("INSERT INTO app_users(id,email,password_hash,profile) VALUES($1,'pending-reward@example.invalid','unused','{}')",[person]);
+ await pg.query("INSERT INTO promotion_rewards(id,kind,subject_id,user_id,amount_cents) VALUES($1,'signup',$2,$2,5000)",[reward,person]);
+ providerStatus=503;assert.equal((await notifications.dispatchNotifications({userId:person})).failed,1);
+ await pg.query("UPDATE email_outbox SET next_attempt_at=now() WHERE user_id=$1",[person]);providerStatus=200;
+ assert.equal((await notifications.dispatchNotifications({userId:person})).accepted,1);assert.equal(calls.length,2);
+ assert.equal(calls[0].options.headers['Idempotency-Key'],calls[1].options.headers['Idempotency-Key']);
+ const content=JSON.parse(calls[1].options.body);assert.deepEqual(content.to,['pending-reward@example.invalid']);assert.match(content.text,/\$50\.00/);assert.match(content.text,/not yet been approved/);
 });

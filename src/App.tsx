@@ -1,3 +1,4 @@
+import PrivacyChoices from './components/PrivacyChoices';
 import PolicyAcceptance from './components/PolicyAcceptance';
 import LegalPage from './pages/LegalPage';
 import WithdrawalsPage from './pages/WithdrawalsPage';
@@ -66,5 +67,6 @@ export default function App() {
     {view === 'dashboard' && !sessionReady && <main className="login-main" role="status">Checking your account session…</main>}
     {view === 'dashboard' && sessionReady && <AccountDashboard account={account} onAccount={setAccount} onBack={home} onLogin={login} onSignOut={() => { void (async () => { try { if (SERVER_ACCOUNTS && account?.serverUserId) await accountAction('logout'); localStorage.removeItem('invemon-account'); setAccount(null); home(); } catch (err) { setSessionError(err instanceof Error ? err.message : 'Sign out failed.'); } })(); }} />}
 
+    <PrivacyChoices />
   </>;
 }

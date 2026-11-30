@@ -390,7 +390,7 @@ test('investment customer management enforces ownership, safe portfolios, confli
  assert.equal((await call({auth:managerToken,query:{view:'history',id:reservation}})).status,404);
  assert.equal((await call({auth:managerToken,query:{view:'history',id:'invalid'}})).status,400);
  assert.deepEqual((await call({auth:managerToken,query:{view:'deposits'}})).body.deposits,[]);
- assert.equal((await call({auth:managerToken,method:'POST',data:{action:'review',id:reservation,revision:0,decision:'reviewing',note:'Must not access another owner',currentPassword:password}})).status,404);
+ assert.equal((await call({auth:managerToken,method:'POST',data:{action:'review',id:reservation,revision:0,decision:'reviewing',note:'Must not access another owner',currentPassword:password}})).status,403);
  assert.equal((await call({auth:managerToken,query:{view:'customers',search:'managed-investor@'}})).body.customers.length,0);
  assert.equal((await operation('portfolio.create',{label:'Must not work',strategy:'crypto'},managerToken)).status,404);
  assert.equal((await operation('access.set',{customerId:admin,status:'suspended',expectedStatus:'active'})).status,403);
@@ -449,4 +449,37 @@ test('direct Admin-created accounts use a password and send no mail unless expli
  assert.equal((await staffOperation('user.create',{...payload,sendEmail:true})).status,503,'email opt-in must fail closed without provider configuration');
  const withMail=randomUUID(),originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>({id:'test-optional-mail'})});process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='test@example.invalid';
  try{const r=await staffOperation('user.create',{...payload,requestId:withMail,email:'opt-in-direct@example.invalid',sendEmail:true});assert.equal(r.status,200);assert.equal(r.body.emailStatus,'requested');const tokens=(await pg.query('SELECT purpose FROM account_action_tokens WHERE user_id=$1',[withMail])).rows;assert.deepEqual(tokens.map(t=>t.purpose),['verify']);assert.equal((await pg.query("SELECT count(*) FROM email_outbox WHERE user_id=$1 AND type='admin_account_created'",[withMail])).rows[0].count,1);}finally{globalThis.fetch=originalFetch;delete process.env.RESEND_API_KEY;delete process.env.EMAIL_FROM;}
+});
+
+test('only one Super Admin may decide withdrawals; scoped staff and legacy admins are read-only',async()=>{
+ const staff=randomUUID(),legacy=randomUUID(),owned=randomUUID(),heldAccount=randomUUID(),requestId=randomUUID();
+ const staffToken=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','');
+ const legacyToken=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','');
+ const hash=await hashPassword(password);
+ for(const [id,email] of [[staff,'withdrawal-reader@example.invalid'],[legacy,'legacy-withdrawal-reader@example.invalid'],[owned,'withdrawal-reader-customer@example.invalid']])
+  await pg.query("INSERT INTO app_users(id,email,password_hash,email_verified_at,mfa_secret) VALUES($1,$2,$3,now(),'test-mfa')",[id,email,hash]);
+ for(const [id,sessionToken] of [[staff,staffToken],[legacy,legacyToken]])
+  await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(sessionToken).digest('hex'),id]);
+ await pg.query("INSERT INTO staff_access(user_id,active,permissions,revision,updated_by) VALUES($1,true,'[\"withdrawals\"]',1,$2)",[staff,admin]);
+ await pg.query('INSERT INTO customer_admin_assignments(user_id,owner_id) VALUES($1,$2)',[owned,staff]);
+ await pg.query("INSERT INTO ledger_accounts VALUES($1,'USD:BANK','customer_liability',$2)",[heldAccount,owned]);
+ await pg.query('SELECT ledger_post($1,$2,$3,$4::jsonb,NULL)',[randomUUID(),'super-only-review-credit','super-only-review-evidence',JSON.stringify([{accountId:heldAccount,asset:'USD:BANK',units:'-1000'},{accountId:custody,asset:'USD:BANK',units:'1000'}])]);
+ await pg.query('SELECT reserve_customer_funds($1,$2,$3,$4,$5,$6,$7)',[requestId,owned,heldAccount,'USD:BANK','500','withdrawal','super-only-review']);
+ const saved=process.env.FUNDING_ADMIN_IDS;process.env.FUNDING_ADMIN_IDS=[admin,legacy].join(',');
+ try{
+  const scoped=await call({auth:staffToken});assert.equal(scoped.status,200);assert.ok(scoped.body.requests.some(r=>r.id===requestId));
+  assert.equal((await call({auth:staffToken,query:{view:'history',id:requestId}})).status,200);
+  for(const auth of [staffToken,legacyToken])for(const decision of ['reviewing','approved','rejected']){
+   const response=await call({auth,method:'POST',data:{action:'review',id:requestId,revision:0,decision,note:'Reviewed request',currentPassword:password,role:'super_admin'}});
+   assert.equal(response.status,403,`${decision} cannot be recorded by limited or legacy admin`);
+  }
+  assert.equal((await pg.query('SELECT count(*)::int n FROM admin_review_events WHERE reservation_id=$1',[requestId])).rows[0].n,0);
+  assert.equal((await pg.query('SELECT state FROM fund_reservation_states WHERE id=$1',[requestId])).rows[0].state,'held');
+  const approved=await call({method:'POST',data:{action:'review',id:requestId,revision:0,decision:'approved',note:'Single authorized approval',currentPassword:password}});assert.equal(approved.status,200);
+  assert.equal((await pg.query('SELECT actor_id FROM admin_review_events WHERE reservation_id=$1',[requestId])).rows[0].actor_id,admin);
+  const previousSuper=process.env.SUPER_ADMIN_IDS;process.env.SUPER_ADMIN_IDS='';
+  try{assert.equal((await call({method:'POST',data:{action:'review',id:requestId,revision:1,decision:'rejected',note:'Revoked privilege',currentPassword:password}})).status,403);}
+  finally{process.env.SUPER_ADMIN_IDS=previousSuper;}
+  assert.equal((await pg.query('SELECT state FROM fund_reservation_states WHERE id=$1',[requestId])).rows[0].state,'held','removing Super Admin access is enforced on the next request');
+ }finally{if(saved===undefined)delete process.env.FUNDING_ADMIN_IDS;else process.env.FUNDING_ADMIN_IDS=saved;}
 });
