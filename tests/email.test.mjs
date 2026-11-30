@@ -35,9 +35,9 @@ test('every branded HTML/plain-text template has supported art and safe links',(
   const art=type==='trade_settled'?'workspace_saved':(type.startsWith('withdrawal_')||type.startsWith('payment_')||type.startsWith('admin_')||type==='secure_message'||type==='account_notice'||type==='deposit_credited')?'support_received':type;
   assert.ok(email.html.includes(`/assets/email/${art}.png`));images.add(type);
   assert.ok(fs.existsSync(new URL(`../public/assets/email/${art}.png`,import.meta.url)));
-  assert.ok(email.html.includes(['verify','reset'].includes(type)?`/#${type}?token=${'a'.repeat(64)}`:'/#dashboard'));
+  assert.ok(email.html.includes(['verify','reset'].includes(type)?`/#${type}?token=${'a'.repeat(64)}`:type==='admin_signup_alert'?'/#admin':'/#dashboard'));
  }
- assert.equal(images.size,24);
+ assert.equal(images.size,25);
  assert.throws(()=>renderEmail('unknown'));
  assert.throws(()=>renderEmail('welcome',{},'javascript:alert(1)'));
 });

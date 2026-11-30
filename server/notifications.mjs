@@ -42,8 +42,16 @@ export async function dispatchNotifications({userId=null,limit=3}={}) {
  WHERE id IN (SELECT id FROM email_outbox WHERE (status='pending' OR (status='processing' AND lease_until<now())) AND attempts<5 AND next_attempt_at<=now() AND (${userId}::uuid IS NULL OR user_id=${userId}::uuid) ORDER BY created_at LIMIT ${Math.min(3,Math.max(1,limit))} FOR UPDATE SKIP LOCKED) RETURNING *`;
  const results=await Promise.all(rows.map(async row=>{
   try {
-   const users=await sql`SELECT email FROM app_users WHERE id=${row.user_id}`;
+   const users=await sql`SELECT email,email_verified_at,mfa_secret,access_status FROM app_users WHERE id=${row.user_id}`;
    if(!users[0])return 'skipped';
+   // Administrator alerts remain valid only for an active, verified, MFA-enabled
+   // recipient that is still explicitly configured at delivery time.
+   if(row.type==='admin_signup_alert') {
+    const configured=(process.env.ADMIN_SIGNUP_ALERT_IDS||'').split(',').map(value=>value.trim().toLowerCase()).includes(row.user_id);
+    if(!configured||!users[0].email_verified_at||!users[0].mfa_secret||users[0].access_status!=='active') {
+     await sql`UPDATE email_outbox SET status='skipped',lease_until=NULL,last_error=NULL WHERE id=${row.id}`;return 'skipped';
+    }
+   }
    // Re-check consent at delivery, including messages queued before an opt-out.
    if(OPTIONAL_EMAILS.includes(row.type) && !(await getPreferences(row.user_id))[row.type]) {
     await sql`UPDATE email_outbox SET status='skipped',lease_until=NULL,last_error=NULL WHERE id=${row.id}`;return 'skipped';
