@@ -1,6 +1,7 @@
 type Place={addressComponents?:import('../utils/address').AddressComponent[];fetchFields:(options:{fields:string[]})=>Promise<unknown>};
 export type PlaceSelectEvent=Event&{placePrediction?:{toPlace:()=>Place}};
-export type PlacesLibrary={PlaceAutocompleteElement:new(options?:Record<string,unknown>)=>HTMLElement};
+export type PlaceAutocomplete=HTMLElement&{value:string};
+export type PlacesLibrary={PlaceAutocompleteElement:new(options?:Record<string,unknown>)=>PlaceAutocomplete};
 type MapsWindow=Window&{google?:{maps?:{importLibrary:(library:string)=>Promise<PlacesLibrary>}};invemonPlacesReady?:()=>void};
 let loading:Promise<PlacesLibrary>|null=null;
 export function loadGooglePlaces(key:string):Promise<PlacesLibrary>{

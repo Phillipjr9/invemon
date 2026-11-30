@@ -4,7 +4,7 @@
 
 Password and Google signup now offer the same optional residential address fields: street, apartment/suite, city/town, region, postal code and the selected country of residence. If any address text is supplied, street, city/town and country are required server-side. Region and postal code stay optional for international addresses. Signup without an address remains compatible with existing clients and accounts; this change does not introduce a new mandatory identity-collection policy.
 
-Manual entry is always available. Google address search appears only when a Maps browser key is configured and loads only after the user chooses it. The screen explains that searching sends information to Google and links to its privacy policy and Maps terms. Provider attribution remains inside Google's own PlaceAutocompleteElement; it is not replaced with an unbranded predictions list.
+Manual entry is always available. When a Maps browser key is configured, Google autocomplete loads into the street-address field; opening the signup form connects to Google and typing sends the search to Google. The screen discloses this and links to its privacy policy and Maps terms. Customers may switch to manual entry. If they start using the manual field before the widget loads, it is not replaced. Provider attribution remains inside Google's own PlaceAutocompleteElement; it is not replaced with an unbranded predictions list.
 
 Selecting an address fills editable text and updates the country selector when supported. Users must review the result. Missing Google configuration, denied requests, load failures and missing address components do not prevent manual signup. No place ID, coordinates, raw provider record or inferred verification status is stored.
 
@@ -24,5 +24,5 @@ The Vercel environment-list response available during this task was truncated, s
 - API tests cover storage, field allowlisting, invalid/partial input and preservation across a profile save.
 - Google authentication tests cover an address on verified Google signup.
 - Address-component parser unit test covers US and postal-town forms.
-- With a fake build key, browser coverage mocks Google Places and GIS to check opt-in loading, editable address selection, signup payload, Maps/sign-in namespace coexistence, blocked-script fallback, and light/dark layouts at 320, 390 and 1440px.
+- With a fake build key, browser coverage mocks Google Places and GIS to check the inline widget, editable address selection and unselected text, signup payload, Maps/sign-in namespace coexistence, blocked-script fallback, and light/dark layouts at 320, 390 and 1440px.
 - Run the extra browser test with `VITE_GOOGLE_MAPS_API_KEY=test-browser-key` and the normal browser-test command. This fake value is for mocks only and must never be put in Vercel.
