@@ -1,3 +1,4 @@
+import policyBundle from '../shared/legal-policies.json' with {type:'json'};
 import {test,mock,after} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -17,7 +18,7 @@ const clientId='test-client.apps.googleusercontent.com';process.env.GOOGLE_CLIEN
 const {default:handler}=await import('../server/routes/account.mjs');
 const {sha}=await import('../server/core.mjs');
 const {encryptSecret,authenticator}=await import('../server/mfa.mjs');
-const policies={policyVersion:'2026-11-27.2',termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,name:'Google Customer'};
+const policies={policyVersion:policyBundle.version,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,name:'Google Customer'};
 let counter=0;
 async function call(data,options={}){let status=200,value;const headers={};await handler({method:options.method||'POST',body:data,headers:{origin:options.origin||process.env.APP_ORIGIN,'content-type':'application/json',cookie:options.cookie,'x-forwarded-for':`google-${++counter}`}},{setHeader(k,v){headers[k.toLowerCase()]=v;},status(s){status=s;return this;},json(v){value=v;return this;}});return {status,value,headers,cookie:headers['set-cookie']?.split(';')[0]};}
 async function challenge(){const result=await call({action:'google-challenge'});assert.equal(result.status,200);return result;}
@@ -42,10 +43,12 @@ test('signed Google identity still requires matching browser nonce, audience, ve
  assert.equal((await call({action:'google-auth',credential:await token(c.value.nonce),mode:'signup',...policies})).status,401);
 });
 test('signup requires consent; creates a verified linked account with no usable chosen password and rejects replay',async()=>{
+ await pg.query('UPDATE promotion_settings SET signup_enabled=true WHERE singleton=true');
  const c=await challenge(),credential=await token(c.value.nonce);
  assert.equal((await login(c,credential,{mode:'signup'})).status,409);
  const result=await login(c,credential,{mode:'signup',...policies,country:'United States',addressLine1:'123 Google Test Street',addressCity:'Newark',addressPostalCode:'07102'});assert.equal(result.status,200);assert.equal(result.value.account.address.line1,'123 Google Test Street');assert.equal(result.value.account.address.country,'United States');assert.equal(result.value.account.emailVerified,true);assert.equal(result.value.account.adminRole,null);assert.ok(result.cookie);
  userId=result.value.account.serverUserId;
+ assert.equal((await pg.query("SELECT count(*)::int AS n FROM promotion_rewards WHERE kind='signup' AND user_id=$1 AND amount_cents=100000",[userId])).rows[0].n,1);
  assert.equal((await pg.query('SELECT * FROM account_legal_acceptances WHERE user_id=$1',[userId])).rows.length,1);
  assert.equal((await pg.query('SELECT * FROM google_identities WHERE user_id=$1',[userId])).rows[0].subject,'google-subject-1');
  assert.equal((await login(c,credential,{mode:'signup',...policies})).status,401);

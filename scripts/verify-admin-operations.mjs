@@ -23,6 +23,7 @@ try{
  const nav=page.getByRole('navigation',{name:'Administration',exact:true});
  await selectAdminTool(page,'System operations');
  const system=page.getByRole('region',{name:'System operations',exact:true});await system.getByText('42',{exact:true}).waitFor();await system.getByText(/does not have support-desk permission/).waitFor();
+ await system.getByText(/authorized Super Admins can record manual payout outcomes/).waitFor();await system.getByText(/not independent payment or return verification/).waitFor();
  await selectAdminTool(page,'Email delivery');
  const email=page.getByRole('region',{name:'Email delivery monitor',exact:true});await email.getByText('customer@example.invalid · Pending',{exact:true}).waitFor();
  await email.getByLabel('Delivery status',{exact:true}).selectOption('failed');await email.getByText('customer@example.invalid · Failed',{exact:true}).waitFor();

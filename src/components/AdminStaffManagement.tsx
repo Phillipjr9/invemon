@@ -4,7 +4,7 @@ import {api} from '../services/api';
 type User={id:string;email:string;name:string|null;email_verified_at:string|null;mfa_enabled:boolean;active:boolean|null;permissions:string[]|null;revision:number;bootstrap:boolean;legacyAdmin:boolean};
 type Event={id:string;actor_id:string;user_id:string;action:string;payload:{reason:string};created_at:string};
 type Data={users:User[];events:Event[];permissions:string[];emailConfigured:boolean;limit:number};
-const labels:Record<string,string>={customers:'Customer records and customer invitations',deposits:'All production deposit records',withdrawals:'Withdrawal queue and review decisions',orders:'Order recovery records',analytics:'Aggregate activity analytics'};
+const labels:Record<string,string>={customers:'Customer records and customer invitations',deposits:'All production deposit records',withdrawals:'View assigned withdrawal queue and review history (decisions require Super Admin)',orders:'Order recovery records',analytics:'Aggregate activity analytics'};
 export default function AdminStaffManagement({active,superAdmin=true,onDirtyChange}:{active:boolean;superAdmin?:boolean;onDirtyChange?:(dirty:boolean)=>void}){
  const [data,setData]=useState<Data|null>(null),[search,setSearch]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const [operation,setOperation]=useState('user.create'),[role,setRole]=useState('customer'),[userId,setUserId]=useState(''),[enabled,setEnabled]=useState(true),[revision,setRevision]=useState(0),[permissions,setPermissions]=useState<string[]>([]);

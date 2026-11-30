@@ -11,6 +11,7 @@ try{
   return r.fulfill({json:view==='analytics'?{rows:[],days:30,timezone:'UTC',asOf:new Date().toISOString()}:view==='inventory'?{assets:[],inventories:[],pairs:[],events:[],tradingEnabled:false}:view==='orders'?{orders:[]}:view==='deposits'?{deposits:[]}:{requests,role:'super_admin'}});
  });
  await page.goto(`${process.env.SERVER_TEST_BASE_URL||'http://localhost:3000'}/#admin`);
+ await page.getByRole('region',{name:'Optional tag preferences'}).getByRole('button',{name:'Reject optional tags'}).click();
  await page.getByRole('heading',{name:'Your operations, at a glance.'}).waitFor();
  await page.getByText('Loaded withdrawals',{exact:true}).waitFor();
  await page.getByText('No activity yet',{exact:true}).first().waitFor();
@@ -27,7 +28,7 @@ try{
  await page.getByLabel('Find administration tool',{exact:true}).fill('pricing');assert.equal(await nav.locator('.admin-group-items button').count(),1);await nav.getByRole('button',{name:'Inventory & pricing',exact:true}).waitFor();await page.getByLabel('Find administration tool',{exact:true}).fill('unmatched tool');await nav.getByRole('status').waitFor();await page.getByLabel('Find administration tool',{exact:true}).fill('');
 
  for(const [name,heading] of [['Deposits','Deposit reconciliation monitor'],['Inventory & pricing','Crypto inventory & pricing'],['Bank instructions','US bank deposit instructions'],['Customers','Customer lookup'],['Withdrawals','Withdrawal reviews']]){
-  await selectAdminTool(page,name);await page.getByRole('heading',{name:heading,exact:true}).waitFor({state:'visible'});await footer.getByRole('link',{name:'Help & support',exact:true}).waitFor();if(name==='Deposits')await page.getByText('No production deposit requests recorded.',{exact:true}).waitFor();
+  await selectAdminTool(page,name);await page.getByRole('heading',{name:heading,exact:true}).waitFor({state:'visible'});await footer.getByRole('link',{name:'Help & support',exact:true}).waitFor();if(name==='Deposits')await page.getByText('No production deposit requests match this search.',{exact:true}).waitFor();
  }
  await selectAdminTool(page,'Email delivery');
  await page.getByLabel('Confirm email batch password',{exact:true}).fill('draft-secret');
@@ -47,7 +48,7 @@ try{
  const recent=page.getByRole('region',{name:'Recent withdrawal requests',exact:true});
  await recent.getByRole('rowheader',{name:/queue@example.invalid/}).waitFor();
  await recent.getByRole('cell',{name:'25 USD:BANK',exact:true}).waitFor();
- await recent.getByRole('button',{name:'View all loaded requests'}).click();
+ await recent.getByRole('button',{name:'Open withdrawal queue'}).click();
  await page.getByRole('heading',{name:'Withdrawal reviews',exact:true}).waitFor();
  assert.deepEqual(errors,[]);console.log('Admin layout: section navigation, honest empty overview, 360–1440px light/dark and runtime errors PASS');
 }finally{await browser.close();}

@@ -1,3 +1,4 @@
+import policyBundle from '../shared/legal-policies.json' with {type:'json'};
 // Read-only by default. Never prints credentials, cookies, email bodies or tokens.
 import { randomBytes } from 'node:crypto';
 const raw=process.env.SMOKE_ORIGIN;
@@ -25,7 +26,7 @@ async function request(path,{method='GET',data,anonymous=false,ops=false}={}){
 }
 function expect(condition,message){if(!condition)throw new Error(message);}
 async function check(name,work){try{await work();console.log(`PASS ${name}`);return true;}catch(error){failures++;console.error(`FAIL ${name}: ${error.message}`);return false;}}
-const accountReady=await check('account API JSON contract',async()=>{const r=await request('account',{anonymous:true});expect(r.status===200&&r.value.account===null&&r.value.capabilities?.liveMoney===false,'Expected signed-out server-account response with liveMoney=false.');});
+const accountReady=await check('account API JSON contract',async()=>{const r=await request('account',{anonymous:true});expect(r.status===200&&r.value.account===null&&typeof r.value.capabilities?.mfa==='boolean','Expected signed-out server-account response with capability status.');});
 if(accountReady){
  await check('workspace rejects anonymous access',async()=>expect((await request('workspace',{anonymous:true})).status===401,'Expected HTTP 401.'));
  await check('support rejects anonymous access',async()=>expect((await request('support',{anonymous:true})).status===401,'Expected HTTP 401.'));
@@ -35,7 +36,7 @@ if(accountReady){
  if(write){
   console.log('WRITE TESTS ENABLED: may send transactional email to the owned test address; temporary account will be deleted.');
   try{
-   const registration=await request('account',{method:'POST',data:{action:'register',policyVersion:'2026-11-27.2',termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,email,password,name:'Deployment smoke test',country:'United States',risk:'Balanced'}});
+   const registration=await request('account',{method:'POST',data:{action:'register',policyVersion:policyBundle.version,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,email,password,name:'Deployment smoke test',country:'United States',risk:'Balanced'}});
    expect(registration.status===201&&registration.value.account?.serverUserId,'Test registration failed. Use an unused owned email; no existing account will be deleted.');created=true;
    await check('session restoration',async()=>{const r=await request('account');expect(r.status===200&&r.value.account?.email===email.toLowerCase(),'Session did not restore.');});
    let revision;

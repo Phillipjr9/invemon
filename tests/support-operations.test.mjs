@@ -1,3 +1,4 @@
+import policyBundle from '../shared/legal-policies.json' with {type:'json'};
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,9 +24,9 @@ async function call(handler,{method='POST',data,cookie,origin='https://invemon.e
 let owner,other,agent,id,revision;
 const password='a long unique password!';
 test('support requires sessions, isolates owners and ignores client role claims',async()=>{
- owner=await call(auth,{data:{action:'register',policyVersion:'2026-11-27.2',termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,name:'Owner',email:'owner@example.com',password}});
- other=await call(auth,{data:{action:'register',policyVersion:'2026-11-27.2',termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,name:'Other',email:'other@example.com',password}});
- agent=await call(auth,{data:{action:'register',policyVersion:'2026-11-27.2',termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,name:'Agent',email:'agent@example.com',password}});
+ owner=await call(auth,{data:{action:'register',policyVersion:policyBundle.version,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,name:'Owner',email:'owner@example.com',password}});
+ other=await call(auth,{data:{action:'register',policyVersion:policyBundle.version,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,name:'Other',email:'other@example.com',password}});
+ agent=await call(auth,{data:{action:'register',policyVersion:policyBundle.version,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,name:'Agent',email:'agent@example.com',password}});
  const created=await call(auth,{cookie:owner.cookie,data:{action:'support',subject:'Cannot save workspace',message:'My sample workspace save failed.'}});id=created.value.id;
  assert.equal((await call(support,{method:'GET'})).status,401);
  assert.equal((await call(support,{method:'GET',cookie:other.cookie,query:{id}})).status,404);
@@ -76,7 +77,7 @@ test('protected readiness reports schema and configuration, not credentials',asy
  assert.equal((await call(health,{method:'GET'})).status,401);
  assert.equal((await call(health,{method:'GET',authorization:'Bearer wrong'})).status,401);
  const authorization=`Bearer ${process.env.OPS_SECRET}`;
- const ready=await call(health,{method:'GET',authorization});assert.equal(ready.status,200);assert.equal(ready.value.databaseReachable,true);assert.equal(ready.value.liveMoney,false);assert.equal(JSON.stringify(ready.value).includes(process.env.OPS_SECRET),false);
+ const ready=await call(health,{method:'GET',authorization});assert.equal(ready.status,200);assert.equal(ready.value.databaseReachable,true);assert.equal(ready.value.liveMoney,undefined);assert.equal(ready.value.configuration.internalTradingEnabled,process.env.INTERNAL_TRADING_ENABLED==='true');assert.equal(ready.value.configuration.balanceAdjustmentsEnabled,process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED==='true');assert.equal(JSON.stringify(ready.value).includes(process.env.OPS_SECRET),false);
  assert.equal((await call(health,{authorization})).status,405);
  await pg.exec('ALTER TABLE support_messages RENAME TO support_messages_hidden');
  const missing=await call(health,{method:'GET',authorization});assert.equal(missing.status,503);assert.deepEqual(missing.value.schema.missingTables,['support_messages']);

@@ -77,6 +77,8 @@ are mocked in browser contracts; this does not establish production service heal
 
 ## Support and operations
 
+Super Admin accounts receive a **Sign-up alerts** inbox (and an optional email alert) for every new customer account, including the full profile submitted at sign-up. See [Administrator sign-up notifications](docs/ADMIN_SIGNUP_NOTIFICATIONS.md).
+
 Signed-in server accounts can open `/#support` for private ticket history/replies.
 A server-side UUID allowlist plus verified email enables restricted staff access;
 staff writes require a fresh password confirmation. See [support setup](docs/SUPPORT_DESK.md).

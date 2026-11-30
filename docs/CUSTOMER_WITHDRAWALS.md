@@ -1,5 +1,7 @@
 # Customer withdrawal requests and destinations
 
+> Historical foundation note: migrations 035–036 add a separately gated manual external-payout and return recording flow. See `MANUAL_WITHDRAWAL_PAYOUTS.md` for current behavior and unresolved production risks. Only Super Admin can record withdrawal review decisions; authorized limited staff can view assigned requests. It still does not send or verify external payments.
+
 Route `#withdrawals`, linked from the dashboard footer, ledger activity and Deposit page. API `/api/withdrawals`. Migration **010_customer_withdrawals.sql** required, together with migrations 008 and 009. This work has not migrated hosted Neon, changed deployment settings, enabled submissions or sent a payment.
 
 ## What is implemented

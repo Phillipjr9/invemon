@@ -1,5 +1,7 @@
 # Admin action attribution and notifications
 
+> For the Admin-facing sign-up inbox and optional sign-up email alerts, see `docs/ADMIN_SIGNUP_NOTIFICATIONS.md`.
+
 ## Customer-facing behavior
 
 Customer wording uses neutral labels at the user’s request: “Manual balance update,” “Account access updated,” “Account created,” “Setup links requested,” and withdrawal status labels. Internal Admin permissions, event keys and audit records are unchanged.

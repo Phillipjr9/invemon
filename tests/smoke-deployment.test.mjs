@@ -14,7 +14,7 @@ const server=createServer(async(req,res)=>{
  if(mode==='protected'){res.statusCode=307;res.setHeader('Location','/login');res.end();return;}
  if(req.url==='/api/health')return send(503,{error:'not configured'});
  if(req.url==='/api/account'){
-  if(req.method==='GET')return send(200,{account:signed?{email:'owned@example.com'}:null,capabilities:{liveMoney:false}});
+  if(req.method==='GET')return send(200,{account:signed?{email:'owned@example.com'}:null,capabilities:{mfa:true}});
   if(data.action==='register'){created=true;password=data.password;return send(201,{account:{serverUserId:id}},'session=yes; Path=/; HttpOnly');}
   if(data.action==='login')return send(200,{account:{serverUserId:id}},'session=yes; Path=/; HttpOnly');
   if(data.action==='logout')return send(200,{ok:true},'session=; Path=/; Max-Age=0');

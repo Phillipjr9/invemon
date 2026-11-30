@@ -10,7 +10,7 @@ export default function AccountLinkPage({ purpose, onLogin }: { purpose: 'reset'
  const [busy, setBusy] = useState(false), [done, setDone] = useState(false), [error, setError] = useState('');
  // Fragments are not sent to the server. Remove the secret from browser history
  // before rendering any third-party chart or asset UI; consumption requires POST.
- useEffect(() => { window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${purpose}`); }, [purpose]);
+ useEffect(() => { window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${purpose}`); window.dispatchEvent(new Event('invemon:auth-link-sanitized')); }, [purpose]);
  async function submit(event: FormEvent<HTMLFormElement>) {
   event.preventDefault(); if (busy) return;
   const data = Object.fromEntries(new FormData(event.currentTarget));

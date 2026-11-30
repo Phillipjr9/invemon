@@ -1,3 +1,4 @@
+import policyBundle from '../shared/legal-policies.json' with {type:'json'};
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -14,9 +15,9 @@ process.env.DATABASE_URL='postgresql://test-only';process.env.APP_ORIGIN='https:
 const {default:auth}=await import('../server/routes/account.mjs');
 const {default:funding}=await import('../server/routes/funding.mjs');
 const {default:ipn}=await import('../server/routes/funding-ipn.mjs');
-async function call(handler,{method='POST',data,cookie,origin='https://invemon.example',ip='1.2.3.4',signature}={}){
+async function call(handler,{method='POST',data,cookie,origin='https://invemon.example',ip='1.2.3.4',signature,url}={}){
  const headers={};let status=200,value;
- await handler({method,body:data,headers:{'x-nowpayments-sig':signature,origin,cookie,'content-type':'application/json','x-forwarded-for':ip}},{setHeader(k,v){headers[k.toLowerCase()]=v;},status(s){status=s;return this;},json(v){value=v;return this;}});
+ await handler({method,url,body:data,headers:{'x-nowpayments-sig':signature,origin,cookie,'content-type':'application/json','x-forwarded-for':ip}},{setHeader(k,v){headers[k.toLowerCase()]=v;},status(s){status=s;return this;},json(v){value=v;return this;}});
  return {status,value,headers,cookie:headers['set-cookie']?.split(';')[0]};
 }
 const {createHmac,randomUUID}=await import('node:crypto');
@@ -31,8 +32,8 @@ test('decimal input, sandbox host allowlist, and recursive callback signature va
 });
 test('funding requires owner session; sandbox disabled by default, sign-in still required',async()=>{
  assert.equal((await call(funding,{method:'GET'})).status,401);
- owner=await call(auth,{data:{action:'register',policyVersion:'2026-11-27.2',termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,name:'Funding Owner',email:'funding@example.com',password}});uid=owner.value.account.serverUserId;
- other=await call(auth,{data:{action:'register',policyVersion:'2026-11-27.2',termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,name:'Other Owner',email:'other-funding@example.com',password}});
+ owner=await call(auth,{data:{action:'register',policyVersion:policyBundle.version,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,name:'Funding Owner',email:'funding@example.com',password}});uid=owner.value.account.serverUserId;
+ other=await call(auth,{data:{action:'register',policyVersion:policyBundle.version,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,name:'Other Owner',email:'other-funding@example.com',password}});
  assert.equal((await call(funding,{data:{action:'create-invoice',amount:'10'}})).status,401);
  assert.equal((await call(funding,{cookie:owner.cookie,origin:'https://evil.example',data:{action:'create-invoice',amount:'10'}})).status,403);
  assert.equal((await call(funding,{cookie:owner.cookie,data:{action:'create-invoice',amount:'10'}})).status,503);
@@ -147,4 +148,15 @@ test('deposit Admin can reach bank draft validation but cannot bypass validation
  await pg.query('DELETE FROM app_rate_limits');
  try{assert.equal((await call(funding,{cookie:owner.cookie,data:{action:'bank-update',revision:'0',instructions:{},currentPassword:password,role:'super_admin'}})).status,400);const loaded=await call(funding,{cookie:owner.cookie,data:{action:'bank-status'}});assert.equal(loaded.status,200);const saved=await call(funding,{cookie:owner.cookie,data:{action:'bank-update',revision:String(loaded.value.bank.revision),instructions:loaded.value.bank.instructions,currentPassword:password}});assert.equal(saved.status,200);assert.equal(saved.value.published,false);}
  finally{process.env.SUPER_ADMIN_IDS=uid;}
+});
+
+test('customer funding history is owner-scoped, paginated across tied timestamps, and reports credit separately',async()=>{
+ const ids=Array.from({length:35},()=>randomUUID());
+ for(const id of ids)await pg.query("INSERT INTO funding_requests(id,user_id,environment,amount_usd,status,provider_status,created_at) VALUES($1,$2,'production',10,'waiting','failed','2020-01-01')",[id,uid]);
+ const first=await call(funding,{method:'GET',cookie:owner.cookie});assert.equal(first.status,200);assert.equal(first.value.requests.length,30);assert.ok(first.value.nextCursor);
+ const second=await call(funding,{method:'GET',cookie:owner.cookie,url:'/api/funding?before='+first.value.nextCursor});assert.equal(second.status,200);
+ const found=[...first.value.requests,...second.value.requests];assert.equal(new Set(found.map(r=>r.id)).size,found.length);assert.ok(ids.every(id=>found.some(r=>r.id===id)));
+ const row=found.find(r=>ids.includes(r.id));assert.equal(row.credited,false);assert.equal(row.provider_status,'failed');assert.ok(!('invoice_url' in row));
+ assert.equal((await call(funding,{method:'GET',cookie:other.cookie,url:'/api/funding?before='+first.value.nextCursor})).value.requests.length,0);
+ assert.equal((await call(funding,{method:'GET',cookie:owner.cookie,url:'/api/funding?before=not-a-uuid'})).status,400);
 });

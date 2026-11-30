@@ -291,6 +291,10 @@ test('Super Admin operations views require Super Admin, verified email and MFA',
 test('system status, delivery monitor and consolidated audit expose safe bounded operational data',async()=>{
  const operations=await call({query:{view:'operations'}});assert.equal(operations.status,200);
  assert.ok(operations.body.counts.customers>=2);assert.equal(operations.body.supportAccess,false);
+ assert.equal(operations.body.counts.expired_email,(await pg.query("SELECT count(*)::int n FROM email_outbox WHERE status='expired'")).rows[0].n);
+ assert.equal(operations.body.counts.pending_rewards,(await pg.query('SELECT count(*)::int n FROM promotion_rewards r WHERE NOT EXISTS(SELECT 1 FROM promotion_decisions d WHERE d.reward_id=r.id)')).rows[0].n);
+ assert.equal(operations.body.counts.returns_pending,(await pg.query('SELECT count(*)::int n FROM withdrawal_payout_failures f WHERE NOT f.unsent AND NOT EXISTS(SELECT 1 FROM withdrawal_payout_refunds r WHERE r.withdrawal_id=f.withdrawal_id)')).rows[0].n);
+ assert.ok(Number.isInteger(operations.body.counts.pending_withdrawals));assert.ok(Number.isInteger(operations.body.counts.refunded_credits));assert.ok(Number.isInteger(operations.body.counts.prepared_unsent));
  assert.ok(Object.values(operations.body.schema).every(v=>v.length===0));
  const deliveries=await call({query:{view:'deliveries'}});assert.equal(deliveries.status,200);assert.ok(deliveries.body.messages.length<=100);
  assert.ok(deliveries.body.messages.length>0);
@@ -390,7 +394,7 @@ test('investment customer management enforces ownership, safe portfolios, confli
  assert.equal((await call({auth:managerToken,query:{view:'history',id:reservation}})).status,404);
  assert.equal((await call({auth:managerToken,query:{view:'history',id:'invalid'}})).status,400);
  assert.deepEqual((await call({auth:managerToken,query:{view:'deposits'}})).body.deposits,[]);
- assert.equal((await call({auth:managerToken,method:'POST',data:{action:'review',id:reservation,revision:0,decision:'reviewing',note:'Must not access another owner',currentPassword:password}})).status,404);
+ assert.equal((await call({auth:managerToken,method:'POST',data:{action:'review',id:reservation,revision:0,decision:'reviewing',note:'Must not access another owner',currentPassword:password}})).status,403);
  assert.equal((await call({auth:managerToken,query:{view:'customers',search:'managed-investor@'}})).body.customers.length,0);
  assert.equal((await operation('portfolio.create',{label:'Must not work',strategy:'crypto'},managerToken)).status,404);
  assert.equal((await operation('access.set',{customerId:admin,status:'suspended',expectedStatus:'active'})).status,403);
@@ -449,4 +453,115 @@ test('direct Admin-created accounts use a password and send no mail unless expli
  assert.equal((await staffOperation('user.create',{...payload,sendEmail:true})).status,503,'email opt-in must fail closed without provider configuration');
  const withMail=randomUUID(),originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>({id:'test-optional-mail'})});process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='test@example.invalid';
  try{const r=await staffOperation('user.create',{...payload,requestId:withMail,email:'opt-in-direct@example.invalid',sendEmail:true});assert.equal(r.status,200);assert.equal(r.body.emailStatus,'requested');const tokens=(await pg.query('SELECT purpose FROM account_action_tokens WHERE user_id=$1',[withMail])).rows;assert.deepEqual(tokens.map(t=>t.purpose),['verify']);assert.equal((await pg.query("SELECT count(*) FROM email_outbox WHERE user_id=$1 AND type='admin_account_created'",[withMail])).rows[0].count,1);}finally{globalThis.fetch=originalFetch;delete process.env.RESEND_API_KEY;delete process.env.EMAIL_FROM;}
+});
+
+test('only one Super Admin may decide withdrawals; scoped staff and legacy admins are read-only',async()=>{
+ const staff=randomUUID(),legacy=randomUUID(),owned=randomUUID(),heldAccount=randomUUID(),requestId=randomUUID();
+ const staffToken=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','');
+ const legacyToken=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','');
+ const hash=await hashPassword(password);
+ for(const [id,email] of [[staff,'withdrawal-reader@example.invalid'],[legacy,'legacy-withdrawal-reader@example.invalid'],[owned,'withdrawal-reader-customer@example.invalid']])
+  await pg.query("INSERT INTO app_users(id,email,password_hash,email_verified_at,mfa_secret) VALUES($1,$2,$3,now(),'test-mfa')",[id,email,hash]);
+ for(const [id,sessionToken] of [[staff,staffToken],[legacy,legacyToken]])
+  await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(sessionToken).digest('hex'),id]);
+ await pg.query("INSERT INTO staff_access(user_id,active,permissions,revision,updated_by) VALUES($1,true,'[\"withdrawals\"]',1,$2)",[staff,admin]);
+ await pg.query('INSERT INTO customer_admin_assignments(user_id,owner_id) VALUES($1,$2)',[owned,staff]);
+ await pg.query("INSERT INTO ledger_accounts VALUES($1,'USD:BANK','customer_liability',$2)",[heldAccount,owned]);
+ await pg.query('SELECT ledger_post($1,$2,$3,$4::jsonb,NULL)',[randomUUID(),'super-only-review-credit','super-only-review-evidence',JSON.stringify([{accountId:heldAccount,asset:'USD:BANK',units:'-1000'},{accountId:custody,asset:'USD:BANK',units:'1000'}])]);
+ await pg.query('SELECT reserve_customer_funds($1,$2,$3,$4,$5,$6,$7)',[requestId,owned,heldAccount,'USD:BANK','500','withdrawal','super-only-review']);
+ const saved=process.env.FUNDING_ADMIN_IDS;process.env.FUNDING_ADMIN_IDS=[admin,legacy].join(',');
+ try{
+  const scoped=await call({auth:staffToken});assert.equal(scoped.status,200);assert.ok(scoped.body.requests.some(r=>r.id===requestId));
+  assert.equal((await call({auth:staffToken,query:{view:'history',id:requestId}})).status,200);
+  for(const auth of [staffToken,legacyToken])for(const decision of ['reviewing','approved','rejected']){
+   const response=await call({auth,method:'POST',data:{action:'review',id:requestId,revision:0,decision,note:'Reviewed request',currentPassword:password,role:'super_admin'}});
+   assert.equal(response.status,403,`${decision} cannot be recorded by limited or legacy admin`);
+  }
+  assert.equal((await pg.query('SELECT count(*)::int n FROM admin_review_events WHERE reservation_id=$1',[requestId])).rows[0].n,0);
+  assert.equal((await pg.query('SELECT state FROM fund_reservation_states WHERE id=$1',[requestId])).rows[0].state,'held');
+  const approved=await call({method:'POST',data:{action:'review',id:requestId,revision:0,decision:'approved',note:'Single authorized approval',currentPassword:password}});assert.equal(approved.status,200);
+  assert.equal((await pg.query('SELECT actor_id FROM admin_review_events WHERE reservation_id=$1',[requestId])).rows[0].actor_id,admin);
+  const previousSuper=process.env.SUPER_ADMIN_IDS;process.env.SUPER_ADMIN_IDS='';
+  try{assert.equal((await call({method:'POST',data:{action:'review',id:requestId,revision:1,decision:'rejected',note:'Revoked privilege',currentPassword:password}})).status,403);}
+  finally{process.env.SUPER_ADMIN_IDS=previousSuper;}
+  assert.equal((await pg.query('SELECT state FROM fund_reservation_states WHERE id=$1',[requestId])).rows[0].state,'held','removing Super Admin access is enforced on the next request');
+ }finally{if(saved===undefined)delete process.env.FUNDING_ADMIN_IDS;else process.env.FUNDING_ADMIN_IDS=saved;}
+});
+
+test('withdrawal queue searches and pages authorized history without losing tied timestamps or leaking another customer',async()=>{
+ const pager=randomUUID(),staff=randomUUID(),outsider=randomUUID(),pagerAccount=randomUUID(),otherAccount=randomUUID();
+ const pass=await hashPassword(password),auth=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','');
+ for(const [id,email] of [[pager,'queue-pagination@example.invalid'],[staff,'queue-staff@example.invalid'],[outsider,'queue-other@example.invalid']])
+  await pg.query("INSERT INTO app_users(id,email,password_hash,email_verified_at,mfa_secret) VALUES($1,$2,$3,now(),'test-mfa')",[id,email,pass]);
+ await pg.query("INSERT INTO staff_access(user_id,active,permissions,revision,updated_by) VALUES($1,true,'[\"withdrawals\"]',1,$2)",[staff,admin]);
+ await pg.query('INSERT INTO customer_admin_assignments(user_id,owner_id) VALUES($1,$2)',[pager,staff]);
+ await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(auth).digest('hex'),staff]);
+ for(const [id,owner] of [[pagerAccount,pager],[otherAccount,outsider]]){
+  await pg.query("INSERT INTO ledger_accounts VALUES($1,'USD:BANK','customer_liability',$2)",[id,owner]);
+  await pg.query('SELECT ledger_post($1,$2,$3,$4::jsonb,NULL)',[randomUUID(),`queue-credit-${id}`,`queue-evidence-${id}`,JSON.stringify([{accountId:id,asset:'USD:BANK',units:'-1000'},{accountId:custody,asset:'USD:BANK',units:'1000'}])]);
+ }
+ await pg.query("SELECT reserve_customer_funds(gen_random_uuid(),$1,$2,'USD:BANK','1','withdrawal','queue-page-'||n::text) FROM generate_series(1,105) n",[pager,pagerAccount]);
+ const otherId=randomUUID();await pg.query("SELECT reserve_customer_funds($1,$2,$3,'USD:BANK','1','withdrawal','queue-other')",[otherId,outsider,otherAccount]);
+ const first=await call({auth,query:{view:'queue',search:'queue-pagination',status:'pending'}});
+ assert.equal(first.status,200);assert.equal(first.body.requests.length,100);assert.ok(first.body.nextCursor);
+ assert.ok(first.body.requests.every(r=>r.user_id===pager));
+ const cursor=first.body.nextCursor;
+ assert.equal((await call({method:'POST',data:{action:'review',id:cursor,revision:0,decision:'approved',note:'Reviewed pagination test',currentPassword:password}})).status,200);
+ const second=await call({auth,query:{view:'queue',search:'queue-pagination',status:'pending',before:cursor}});
+ assert.equal(second.status,200);assert.equal(second.body.requests.length,5);assert.equal(second.body.nextCursor,null);
+ assert.equal(new Set([...first.body.requests,...second.body.requests].map(r=>r.id)).size,105);
+ const approved=await call({auth,query:{view:'queue',search:'queue-pagination',status:'approved'}});
+ assert.deepEqual(approved.body.requests.map(r=>r.id),[cursor]);
+ assert.deepEqual((await call({auth,query:{view:'queue',search:'queue-other'}})).body.requests,[]);
+ assert.deepEqual((await call({auth,query:{view:'queue',before:otherId}})).body.requests,[]);
+ for(const query of [{view:'queue',before:'not-a-uuid'},{view:'queue',status:'paid'},{view:'queue',search:'x'.repeat(101)}])assert.equal((await call({auth,query})).status,400);
+});
+
+test('deposit monitor searches and pages production records within customer scope',async()=>{
+ const owner=randomUUID(),other=randomUUID(),staff=randomUUID(),auth=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-',''),pass=await hashPassword(password);
+ for(const [id,email] of [[owner,'deposit-paging@example.invalid'],[other,'deposit-other@example.invalid'],[staff,'deposit-staff@example.invalid']])await pg.query("INSERT INTO app_users(id,email,password_hash,email_verified_at,mfa_secret) VALUES($1,$2,$3,now(),'test-mfa')",[id,email,pass]);
+ await pg.query("INSERT INTO staff_access(user_id,active,permissions,revision,updated_by) VALUES($1,true,'[\"deposits\"]',1,$2)",[staff,admin]);
+ await pg.query('INSERT INTO customer_admin_assignments(user_id,owner_id) VALUES($1,$2)',[owner,staff]);
+ await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(auth).digest('hex'),staff]);
+ await pg.query("INSERT INTO funding_requests(id,user_id,environment,amount_usd,provider_id) SELECT gen_random_uuid(),$1,'production',10,'deposit-page-'||n::text FROM generate_series(1,105)n",[owner]);
+ const foreignId=randomUUID(),sandboxId=randomUUID();
+ await pg.query("INSERT INTO funding_requests(id,user_id,environment,amount_usd,provider_id) VALUES($1,$3,'production',1,'deposit-unowned'),($2,$4,'sandbox',1,'deposit-sandbox')",[foreignId,sandboxId,other,owner]);
+ const first=await call({auth,query:{view:'deposits',search:'deposit-paging'}});assert.equal(first.status,200);assert.equal(first.body.deposits.length,100);assert.ok(first.body.nextCursor);
+ const second=await call({auth,query:{view:'deposits',search:'deposit-paging',before:first.body.nextCursor}});assert.equal(second.status,200);assert.equal(second.body.deposits.length,5);assert.equal(second.body.nextCursor,null);
+ assert.equal(new Set([...first.body.deposits,...second.body.deposits].map(r=>r.id)).size,105);
+ assert.equal((await call({auth,query:{view:'deposits',search:'deposit-page-42'}})).body.deposits.length,1);
+ assert.deepEqual((await call({auth,query:{view:'deposits',search:'deposit-unowned'}})).body.deposits,[]);
+ assert.deepEqual((await call({auth,query:{view:'deposits',search:'deposit-sandbox'}})).body.deposits,[]);
+ assert.deepEqual((await call({auth,query:{view:'deposits',before:foreignId}})).body.deposits,[]);
+ assert.equal((await call({auth,query:{view:'deposits',before:'invalid'}})).status,400);
+});
+
+test('Super Admin can page historical delivery status without exposing email payloads',async()=>{
+ const owner=randomUUID();await pg.query("INSERT INTO app_users(id,email,password_hash) VALUES($1,'delivery-page@example.invalid',$2)",[owner,await hashPassword(password)]);
+ const inserted=(await pg.query("INSERT INTO email_outbox(id,user_id,event_key,type,payload,status) SELECT gen_random_uuid(),$1,'page-delivery-'||n::text,'preview',jsonb_build_object('secret','never-return-this'),'expired' FROM generate_series(1,105)n RETURNING id",[owner])).rows.map(r=>r.id);
+ const first=await call({query:{view:'deliveries',status:'expired'}});assert.equal(first.status,200);assert.equal(first.body.messages.length,100);assert.ok(first.body.nextCursor);
+ await pg.query("UPDATE email_outbox SET status='accepted' WHERE id=$1",[first.body.nextCursor]);
+ const second=await call({query:{view:'deliveries',status:'expired',before:first.body.nextCursor}});assert.equal(second.status,200);
+ const combined=[...first.body.messages,...second.body.messages];assert.equal(new Set(combined.filter(r=>inserted.includes(r.id)).map(r=>r.id)).size,105);
+ assert.ok(combined.every(r=>r.payload===undefined&&r.event_key===undefined));
+ assert.equal((await call({query:{view:'deliveries',status:'expired',before:'bad'}})).status,400);
+ assert.equal((await call({auth:customerToken,query:{view:'deliveries'}})).status,403);
+});
+
+test('execution queue pages searchable orders and enforces assignment on results and cursors',async()=>{
+ const owner=randomUUID(),other=randomUUID(),staff=randomUUID(),accountId=randomUUID(),auth=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-',''),pass=await hashPassword(password);
+ for(const [id,email] of [[owner,'order-paging@example.invalid'],[other,'order-other@example.invalid'],[staff,'order-staff@example.invalid']])await pg.query("INSERT INTO app_users(id,email,password_hash,email_verified_at,mfa_secret) VALUES($1,$2,$3,now(),'test-mfa')",[id,email,pass]);
+ await pg.query("INSERT INTO staff_access(user_id,active,permissions,revision,updated_by) VALUES($1,true,'[\"orders\"]',1,$2)",[staff,admin]);
+ await pg.query('INSERT INTO customer_admin_assignments(user_id,owner_id) VALUES($1,$2)',[owner,staff]);
+ await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(auth).digest('hex'),staff]);
+ await pg.query("INSERT INTO ledger_accounts VALUES($1,'USD:BANK','customer_liability',$2)",[accountId,owner]);
+ await pg.query('SELECT ledger_post($1,$2,$3,$4::jsonb,NULL)',[randomUUID(),'order-paging-credit','order-paging-evidence',JSON.stringify([{accountId,asset:'USD:BANK',units:'-1000'},{accountId:custody,asset:'USD:BANK',units:'1000'}])]);
+ await pg.query("INSERT INTO execution_quotes(id,user_id,operation,source_account_id,source_asset,source_units,target_symbol,target_units,target_decimals,fee_units,provider,provider_quote_ref,expires_at) SELECT gen_random_uuid(),$1,'stock_buy',$2,'USD:BANK',1,'PAGE',1,0,0,'page-provider','quote-page-'||n,now()+interval '1 day' FROM generate_series(1,105)n",[owner,accountId]);
+ await pg.query("SELECT accept_execution_quote(gen_random_uuid(),$1,id,gen_random_uuid()) FROM execution_quotes WHERE user_id=$1",[owner]);
+ const first=await call({auth,query:{view:'orders',search:'order-paging'}});assert.equal(first.status,200);assert.equal(first.body.orders.length,100);assert.ok(first.body.nextCursor);
+ const second=await call({auth,query:{view:'orders',search:'order-paging',before:first.body.nextCursor}});assert.equal(second.status,200);assert.equal(second.body.orders.length,5);assert.equal(second.body.nextCursor,null);
+ assert.equal(new Set([...first.body.orders,...second.body.orders].map(r=>r.id)).size,105);
+ assert.equal((await call({auth,query:{view:'orders',search:'page-provider'}})).body.orders.length,100);
+ assert.equal((await call({auth,query:{view:'orders',before:'bad'}})).status,400);
+ assert.equal((await call({auth:customerToken,query:{view:'orders'}})).status,403);
 });

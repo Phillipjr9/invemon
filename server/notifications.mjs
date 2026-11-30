@@ -1,5 +1,6 @@
 import { db, randomUUID } from './core.mjs';
 import { renderEmail, EMAIL_TYPES } from './email-templates.mjs';
+import { adminSignupAlertRecipientIds } from './admin-notifications.mjs';
 export const DEFAULT_EMAIL_PREFERENCES = { sign_in:false, support_received:true, workspace_saved:false };
 export const OPTIONAL_EMAILS = Object.keys(DEFAULT_EMAIL_PREFERENCES);
 export const emailConfigured = () => !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM && process.env.APP_ORIGIN);
@@ -42,8 +43,33 @@ export async function dispatchNotifications({userId=null,limit=3}={}) {
  WHERE id IN (SELECT id FROM email_outbox WHERE (status='pending' OR (status='processing' AND lease_until<now())) AND attempts<5 AND next_attempt_at<=now() AND (${userId}::uuid IS NULL OR user_id=${userId}::uuid) ORDER BY created_at LIMIT ${Math.min(3,Math.max(1,limit))} FOR UPDATE SKIP LOCKED) RETURNING *`;
  const results=await Promise.all(rows.map(async row=>{
   try {
-   const users=await sql`SELECT email FROM app_users WHERE id=${row.user_id}`;
+   const users=await sql`SELECT email,email_verified_at,mfa_secret,access_status FROM app_users WHERE id=${row.user_id}`;
    if(!users[0])return 'skipped';
+   // Recheck both the explicit opt-in and current Super Admin role before
+   // delivering global customer details, as well as the account safeguards.
+   if(row.type==='admin_signup_alert') {
+    const configured=adminSignupAlertRecipientIds().includes(String(row.user_id).toLowerCase());
+    if(!configured||!users[0].email_verified_at||!users[0].mfa_secret||users[0].access_status!=='active') {
+     await sql`UPDATE email_outbox SET status='skipped',lease_until=NULL,last_error=NULL WHERE id=${row.id}`;return 'skipped';
+    }
+   }
+   // Do not deliver a stale "in review" message after a final decision.
+   if(row.type==='promotion_reward_pending') {
+    const reference=row.payload?.reference;
+    const valid=typeof reference==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reference);
+    const pending=valid?await sql`SELECT r.id FROM promotion_rewards r WHERE r.id=${reference}::uuid AND r.user_id=${row.user_id} AND NOT EXISTS(SELECT 1 FROM promotion_decisions d WHERE d.reward_id=r.id)`:[];
+    if(!pending.length){await sql`UPDATE email_outbox SET status='skipped',lease_until=NULL,last_error=NULL WHERE id=${row.id}`;return 'skipped';}
+   }
+   // Suppress superseded statuses; the dashboard remains authoritative if
+   // concurrent delivery or provider delays reorder accepted messages.
+   if(['withdrawal_requested','withdrawal_reviewing','withdrawal_approved','withdrawal_sent','withdrawal_completed','withdrawal_failed'].includes(row.type)) {
+    const reference=row.payload?.reference;
+    const valid=typeof reference==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reference);
+    const states=valid?await sql`SELECT EXISTS(SELECT 1 FROM withdrawal_payout_records p WHERE p.withdrawal_id=w.id) AS sent, EXISTS(SELECT 1 FROM withdrawal_payout_completions c WHERE c.withdrawal_id=w.id) AS completed, EXISTS(SELECT 1 FROM withdrawal_payout_failures f WHERE f.withdrawal_id=w.id) AS failed, EXISTS(SELECT 1 FROM withdrawal_payout_refunds r WHERE r.withdrawal_id=w.id) AS refunded FROM withdrawal_requests w WHERE w.id=${reference}::uuid AND w.user_id=${row.user_id}`:[];
+    const state=states[0];
+    const stale=state&&(['withdrawal_requested','withdrawal_reviewing','withdrawal_approved'].includes(row.type)&&(state.sent||state.failed)||row.type==='withdrawal_sent'&&(state.completed||state.failed)||row.type==='withdrawal_completed'&&state.failed||row.type==='withdrawal_failed'&&state.refunded);
+    if(stale){await sql`UPDATE email_outbox SET status='skipped',lease_until=NULL,last_error=NULL WHERE id=${row.id}`;return 'skipped';}
+   }
    // Re-check consent at delivery, including messages queued before an opt-out.
    if(OPTIONAL_EMAILS.includes(row.type) && !(await getPreferences(row.user_id))[row.type]) {
     await sql`UPDATE email_outbox SET status='skipped',lease_until=NULL,last_error=NULL WHERE id=${row.id}`;return 'skipped';

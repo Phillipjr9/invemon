@@ -22,7 +22,7 @@ async function journal(key,lines){return pg.query('SELECT ledger_post($1,$2,$3,$
 await journal('customer-credit',[{accountId:source,asset:'USD:BANK',units:'-10000'},{accountId:custody,asset:'USD:BANK',units:'10000'}]);
 await pg.query("INSERT INTO dealer_pairs VALUES($1,'USD:BANK','BTC:BITCOIN',$2,$3,1,10,100,1,10000,now()+interval '1 hour',true),($4,'BTC:BITCOIN','USD:BANK',$3,$2,10,1,0,1,10000,now()+interval '1 hour',true)",[pair,sourcePool,targetPool,reversePair]);
 let calls=0;
-async function call(data,auth=token,origin='https://invemon.example'){let status=200,body;await handler({method:data?'POST':'GET',body:data,headers:{cookie:auth?`__Host-invemon-session=${auth}`:'',origin,'content-type':'application/json','x-forwarded-for':`192.0.2.${++calls}`}},{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;}});return{status,body};}
+async function call(data,auth=token,origin='https://invemon.example',url){let status=200,body;await handler({method:data?'POST':'GET',url,body:data,headers:{cookie:auth?`__Host-invemon-session=${auth}`:'',origin,'content-type':'application/json','x-forwarded-for':`192.0.2.${++calls}`}},{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;}});return{status,body};}
 const getQuote=(amount='10.00',pairId=pair)=>call({action:'quote',pairId,amount});
 const accept=(quoteId,auth=token)=>call({action:'accept',quoteId,currentPassword:password},auth);
 const pool=async id=>(await pg.query('SELECT debit_units FROM ledger_account_balances WHERE id=$1',[id])).rows[0].debit_units;
@@ -110,4 +110,24 @@ test('Super Admin manual credits are spendable by the customer for trades and wi
   if(priorAdmin===undefined)delete process.env.SUPER_ADMIN_IDS;else process.env.SUPER_ADMIN_IDS=priorAdmin;
   if(priorAdjust===undefined)delete process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED;else process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED=priorAdjust;
  }
+});
+
+test('trade history cursors are validated and scoped to their owner',async()=>{
+ assert.equal((await call(undefined,token,undefined,'/api/inventory-trading?before=bad')).status,400);
+ const page=(await call()).body;assert.ok(page.trades.length);
+ assert.deepEqual((await call(undefined,otherToken,undefined,'/api/inventory-trading?before='+page.trades[0].id)).body.trades,[]);
+ const older=(await call(undefined,token,undefined,'/api/inventory-trading?before='+page.trades[0].id)).body.trades;
+ assert.ok(older.every(r=>r.id!==page.trades[0].id));
+});
+test('trade history paginates more than 100 same-timestamp records without duplicates',async()=>{
+ const clear=randomUUID();await pg.query("INSERT INTO ledger_accounts VALUES($1,'USD:BANK','clearing',NULL)",[clear]);const ids=[];
+ await pg.transaction(async tx=>{for(let i=0;i<105;i++){
+  const id=randomUUID(),journalId=randomUUID(),key='history-test-'+id;ids.push(id);
+  await tx.query('SELECT ledger_post($1,$2,$3,$4::jsonb,NULL)',[journalId,key,key,JSON.stringify([{accountId:clear,asset:'USD:BANK',units:'1'},{accountId:custody,asset:'USD:BANK',units:'-1'}])]);
+  await tx.query('INSERT INTO dealer_quotes SELECT $1,user_id,pair_id,source_account,target_account,source_inventory,target_inventory,source_asset,target_asset,source_units,fee_units,target_units,expires_at,now() FROM dealer_quotes WHERE id=$2',[id,quote.id]);
+  await tx.query('INSERT INTO dealer_trades(quote_id,user_id,journal_id,created_at) VALUES($1,$2,$3,now())',[id,user,journalId]);
+ }});
+ const first=(await call()).body;assert.equal(first.trades.length,100);assert.ok(first.nextCursor);
+ const second=(await call(undefined,token,undefined,'/api/inventory-trading?before='+first.nextCursor)).body;
+ const all=[...first.trades,...second.trades];assert.equal(new Set(all.map(r=>r.id)).size,all.length);assert.ok(ids.every(id=>all.some(r=>r.id===id)));
 });

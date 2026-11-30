@@ -1,3 +1,4 @@
+import policyBundle from '../shared/legal-policies.json' with {type:'json'};
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -19,7 +20,7 @@ async function call(handler,{method='POST',data,cookie,origin='https://invemon.e
  return {status,value,headers,cookie:headers['set-cookie']?.split(';')[0]};
 }
 const {sha,checkPassword}=await import('../server/core.mjs');
-const registration={action:'register',policyVersion:'2026-11-27.2',termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,email:'links@example.com',password:'original long password!',name:'Link Owner'};
+const registration={action:'register',policyVersion:policyBundle.version,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,email:'links@example.com',password:'original long password!',name:'Link Owner'};
 let owner, sent=[], deliveryStatus=200;
 const originalFetch=globalThis.fetch;
 globalThis.fetch=async(url,options)=>{ sent.push({url,body:JSON.parse(options.body)});return {ok:deliveryStatus===200,json:async()=>({id:'test-email'})}; };

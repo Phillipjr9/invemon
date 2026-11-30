@@ -18,8 +18,8 @@ for(const uid of [user,other])for(const statement of legalAcceptanceQueries(sql,
 for(const [id,t]of [[user,token],[other,otherToken]])await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(t).digest('hex'),id]);
 await pg.exec("INSERT INTO ledger_assets VALUES('USD:BANK',2),('BTC:BITCOIN',8)");await pg.query("INSERT INTO ledger_accounts VALUES($1,'USD:BANK','customer_liability',$2),($3,'USD:BANK','custody',NULL)",[account,user,custody]);
 await pg.query('SELECT ledger_post($1,$2,$3,$4::jsonb,NULL)',[randomUUID(),'initial-credit','test-only',JSON.stringify([{accountId:account,asset:'USD:BANK',units:'-10000'},{accountId:custody,asset:'USD:BANK',units:'10000'}])]);
-let calls=0,destination,requestId;
-async function call(data,auth=token,origin='https://invemon.example'){let status=200,body;await handler({method:data?'POST':'GET',body:data,headers:{cookie:auth?`__Host-invemon-session=${auth}`:'',origin,'content-type':'application/json','x-forwarded-for':`192.0.2.${++calls}`}},{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;}});return{status,body};}
+let calls=0,destination,requestId,manualWireId;
+async function call(data,auth=token,origin='https://invemon.example',url){let status=200,body;await handler({method:data?'POST':'GET',url,body:data,headers:{cookie:auth?`__Host-invemon-session=${auth}`:'',origin,'content-type':'application/json','x-forwarded-for':`192.0.2.${++calls}`}},{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;}});return{status,body};}
 const bank={action:'save-destination',kind:'ach',asset:'USD:BANK',label:'Test bank only',holder:'Test Customer',bankName:'Test bank',routing:'021000021',account:'123456789',accountType:'checking',currentPassword:password};
 const request=(key,extra={})=>call({action:'request',id:destination,amount:'25.00',requestKey:key,currentPassword:password,...extra});
 test('owner session, verified email, MFA, origin and current password protect changes',async()=>{
@@ -85,7 +85,7 @@ test('withdrawal event emails are deduplicated, owner-bound, private and approva
  assert.ok(emails.every(e=>e.user_id===user&&Object.keys(e.payload).sort().join(',')==='occurredAt,reference'));
  assert.equal(JSON.stringify(emails).includes('PRIVATE ADMIN NOTE'),false);assert.equal(JSON.stringify(emails).includes(bank.account),false);
  const {renderEmail}=await import('../server/email-templates.mjs');const approved=renderEmail('withdrawal_approved',emails.find(e=>e.type==='withdrawal_approved').payload);
- assert.match(approved.text,/Approval is not payment/);assert.match(approved.text,/Funds remain held/);
+ assert.match(approved.text,/Approval is not payment/);assert.match(approved.text,/funds remained held/);
 });
 test('reviewing email omits staff notes and a queue insertion failure rolls back a new withdrawal hold',async()=>{
  const id=randomUUID();await pg.query('SELECT request_customer_withdrawal($1,$2,$3,$4,$5,$6)',[id,user,account,destination,'100','mail-review-test']);
@@ -95,4 +95,192 @@ test('reviewing email omits staff notes and a queue insertion failure rolls back
  await pg.exec("CREATE FUNCTION fail_withdrawal_mail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test queue failure'; END; $$;CREATE TRIGGER fail_withdrawal_mail BEFORE INSERT ON email_outbox FOR EACH ROW EXECUTE FUNCTION fail_withdrawal_mail()");
  const failedId=randomUUID();await assert.rejects(pg.query('SELECT request_customer_withdrawal($1,$2,$3,$4,$5,$6)',[failedId,user,account,destination,'100','mail-rollback-test']),/test queue failure/);
  await pg.exec('DROP TRIGGER fail_withdrawal_mail ON email_outbox');assert.equal((await pg.query('SELECT available_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0].available_units,before);assert.equal((await pg.query('SELECT count(*) FROM withdrawal_requests WHERE id=$1',[failedId])).rows[0].count,0);
+});
+
+test('manual payouts: approval, Super Admin access, unique attestation, exact ledger debit and private destination emails',async()=>{
+ process.env.WITHDRAWAL_ENCRYPTION_KEY='d'.repeat(64);process.env.WITHDRAWALS_ENABLED='true';process.env.SUPER_ADMIN_IDS=other;delete process.env.MANUAL_WITHDRAWAL_PAYOUTS_ENABLED;
+ const {default:admin}=await import('../server/routes/admin.mjs');
+ async function adminCall(data,auth=otherToken){let status=200,body;await admin({method:'POST',body:data,headers:{cookie:`__Host-invemon-session=${auth}`,origin:'https://invemon.example','content-type':'application/json','x-forwarded-for':`198.51.100.${++calls}`}},{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;}});return{status,body};}
+ const run=(operation,id,more={},auth=otherToken)=>adminCall({action:'manual-withdrawal-payout',operation,id,currentPassword:password,...more},auth);
+ const wire=(await call({...bank,kind:'wire',label:'Wire destination'})).body.id;
+ const req=(await request(randomUUID(),{id:wire,amount:'12.50'})).body.id;manualWireId=req;
+ assert.equal((await run('prepare',req,{confirm:true})).status,503);
+ process.env.MANUAL_WITHDRAWAL_PAYOUTS_ENABLED='true';
+ assert.equal((await run('prepare',req,{confirm:true},token)).status,403);
+ assert.equal((await run('prepare',req,{confirm:true,currentPassword:'wrong'})).status,401);
+ assert.equal((await run('prepare',req,{confirm:true})).status,409,'pending cannot be sent');
+ await pg.query('SELECT admin_review_withdrawal($1,$2,$3,0,$4,$5)',[randomUUID(),req,other,'approved','Reviewed']);
+ const prepared=await run('prepare',req,{confirm:true});assert.equal(prepared.status,200);assert.equal(prepared.body.destination.kind,'wire');assert.equal(prepared.body.destination.details.account,bank.account);assert.ok(prepared.body.counterparts.some(a=>a.id===custody));
+ assert.equal((await pg.query('SELECT count(*)::int n FROM withdrawal_payout_accesses WHERE withdrawal_id=$1',[req])).rows[0].n,1);
+ await assert.rejects(pg.query('SELECT admin_review_withdrawal($1,$2,$3,1,$4,$5)',[randomUUID(),req,other,'rejected','Late rejection']),/blocked/);
+ assert.equal((await call({action:'cancel',id:req,currentPassword:password})).status,409);
+ assert.equal((await run('record-sent',req,{confirm:true,transferReference:'wire-ref-001',counterpartId:randomUUID()})).status,400);
+ const before=(await pg.query('SELECT total_units,reserved_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0];
+ await pg.exec("CREATE FUNCTION fail_payout_mail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.type='withdrawal_sent' THEN RAISE EXCEPTION 'test mail failure'; END IF; RETURN NEW; END; $$; CREATE TRIGGER fail_payout_mail BEFORE INSERT ON email_outbox FOR EACH ROW EXECUTE FUNCTION fail_payout_mail()");
+ assert.equal((await run('record-sent',req,{confirm:true,transferReference:'wire-ref-001',counterpartId:custody})).status,500);
+ await pg.exec('DROP TRIGGER fail_payout_mail ON email_outbox');assert.deepEqual((await pg.query('SELECT total_units,reserved_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0],before);
+ assert.equal((await run('record-sent',req,{confirm:true,transferReference:'wire-ref-001',counterpartId:custody})).status,200);
+ assert.equal((await run('record-sent',req,{confirm:true,transferReference:'wire-ref-001',counterpartId:custody})).status,200,'identical retry is idempotent');
+ assert.equal((await run('record-sent',req,{confirm:true,transferReference:'different-ref',counterpartId:custody})).status,409);
+ assert.equal((await run('prepare',req,{confirm:true})).status,409,'a recorded payout cannot disclose the destination again');
+ const after=(await pg.query('SELECT total_units,reserved_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0];assert.equal(BigInt(after.total_units),BigInt(before.total_units)-1250n);assert.equal(BigInt(after.reserved_units),BigInt(before.reserved_units)-1250n);
+ const mails=(await pg.query("SELECT user_id,payload FROM email_outbox WHERE type='withdrawal_sent' AND payload->>'reference'=$1",[req])).rows;assert.equal(mails.length,1);assert.equal(mails[0].user_id,user);assert.equal(mails[0].payload.units,'1250');assert.equal(mails[0].payload.destinationMasked,'WIRE · …6789');assert.ok(!JSON.stringify(mails).includes(bank.account));assert.ok(!JSON.stringify(mails).includes('wire-ref-001'));
+ const {renderEmail}=await import('../server/email-templates.mjs');const mail=renderEmail('withdrawal_sent',mails[0].payload);assert.match(mail.text,/12\.50 USD:BANK/);assert.match(mail.text,/WIRE · …6789/);assert.match(mail.text,/does not independently verify delivery or receipt/);
+ const history=(await call()).body.requests.find(r=>r.id===req);assert.equal(history.payout_recorded,true);assert.equal(history.state,'consumed');
+});
+
+test('manual crypto payout includes masked selected wallet and exact asset without revealing wallet or secret',async()=>{
+ const cryptoAccount=randomUUID(),cryptoCustody=randomUUID();
+ await pg.query("INSERT INTO ledger_accounts VALUES($1,'BTC:BITCOIN','customer_liability',$2),($3,'BTC:BITCOIN','custody',NULL)",[cryptoAccount,user,cryptoCustody]);
+ await pg.query('SELECT ledger_post($1,$2,$3,$4::jsonb,NULL)',[randomUUID(),'crypto-credit','crypto-test',JSON.stringify([{accountId:cryptoAccount,asset:'BTC:BITCOIN',units:'-100000000'},{accountId:cryptoCustody,asset:'BTC:BITCOIN',units:'100000000'}])]);
+ const address='bc1qtestaddressonly';const saved=await call({action:'save-destination',kind:'crypto',asset:'BTC:BITCOIN',label:'My crypto',address,memo:'123',currentPassword:password});assert.equal(saved.status,201);
+ const req=(await call({action:'request',id:saved.body.id,amount:'0.12345678',requestKey:randomUUID(),currentPassword:password})).body.id;
+ await pg.query('SELECT admin_review_withdrawal($1,$2,$3,0,$4,$5)',[randomUUID(),req,other,'approved','Reviewed']);
+ await pg.query('SELECT prepare_manual_withdrawal($1,$2)',[req,other]);await pg.query('SELECT record_manual_withdrawal_sent($1,$2,$3,$4)',[req,other,'txid-test-001',cryptoCustody]);
+ const email=(await pg.query("SELECT payload FROM email_outbox WHERE type='withdrawal_sent' AND payload->>'reference'=$1",[req])).rows[0].payload;
+ const {renderEmail}=await import('../server/email-templates.mjs');const text=renderEmail('withdrawal_sent',email).text;assert.match(text,/0\.12345678 BTC:BITCOIN/);assert.match(text,/…ssonly/);assert.ok(!text.includes(address));assert.ok(!text.includes('txid-test-001'));
+});
+
+test('withdrawal notification delivery skips outdated held messages and sends only the recorded payout',async()=>{
+ await pg.query("DELETE FROM email_outbox WHERE user_id=$1 AND payload->>'reference'<>$2",[user,manualWireId]);
+ process.env.RESEND_API_KEY='test';process.env.EMAIL_FROM='Invemon <test@example.invalid>';const calls=[];const old=globalThis.fetch;
+ globalThis.fetch=async(url,options)=>{calls.push(JSON.parse(options.body));return new Response(JSON.stringify({id:'provider-test'}),{status:200});};
+ try{
+  const {dispatchNotifications}=await import('../server/notifications.mjs');const result=await dispatchNotifications({userId:user});
+  assert.equal(result.accepted,1);assert.equal(result.skipped,2);assert.equal(calls.length,1);assert.deepEqual(calls[0].to,['withdraw@example.com']);assert.match(calls[0].text,/recorded as sent/);
+ }finally{globalThis.fetch=old;delete process.env.RESEND_API_KEY;delete process.env.EMAIL_FROM;}
+});
+
+test('a reused bank transfer reference cannot debit another withdrawal',async()=>{
+ const req=randomUUID();await pg.query('SELECT request_customer_withdrawal($1,$2,$3,$4,$5,$6)',[req,user,account,destination,'100','duplicate-payout-reference']);
+ await pg.query('SELECT admin_review_withdrawal($1,$2,$3,0,$4,$5)',[randomUUID(),req,other,'approved','Reviewed']);
+ await pg.query('SELECT prepare_manual_withdrawal($1,$2)',[req,other]);
+ // The same reference is unique within each method/asset. Original was wire;
+ // this request uses ACH, so create a second wire request for the collision.
+ const wire=(await pg.query("SELECT id FROM withdrawal_destinations WHERE user_id=$1 AND kind='wire' ORDER BY created_at DESC LIMIT 1",[user])).rows[0].id;
+ const second=randomUUID();await pg.query('SELECT request_customer_withdrawal($1,$2,$3,$4,$5,$6)',[second,user,account,wire,'100','duplicate-payout-reference-wire']);
+ await pg.query('SELECT admin_review_withdrawal($1,$2,$3,0,$4,$5)',[randomUUID(),second,other,'approved','Reviewed']);await pg.query('SELECT prepare_manual_withdrawal($1,$2)',[second,other]);
+ await assert.rejects(pg.query('SELECT record_manual_withdrawal_sent($1,$2,$3,$4)',[second,other,'wire-ref-001',custody]),/duplicate key/);
+ assert.equal((await pg.query('SELECT state FROM fund_reservation_states WHERE id=$1',[second])).rows[0].state,'held');
+ assert.equal((await pg.query('SELECT count(*)::int n FROM withdrawal_payout_records WHERE withdrawal_id=$1',[second])).rows[0].n,0);
+ await assert.rejects(pg.query('SELECT record_manual_withdrawal_sent($1,$2,$3,$4)',[second,user,'new-ref-002',custody]),/prepared by this operator/);
+});
+
+async function outcome(operation,id,extra={},auth=otherToken){
+ const {default:admin}=await import('../server/routes/admin.mjs');let status=200,body;
+ await admin({method:'POST',body:{action:'manual-withdrawal-payout',operation,id,currentPassword:password,confirm:true,...extra},headers:{cookie:auth?`__Host-invemon-session=${auth}`:'',origin:'https://invemon.example','content-type':'application/json','x-forwarded-for':`203.0.113.${++calls}`}},{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;}});return{status,body};
+}
+
+test('completion requires authorized attestation and queues an owner-only confirmation',async()=>{
+ delete process.env.MANUAL_WITHDRAWAL_OUTCOMES_ENABLED;
+ assert.equal((await outcome('record-completed',manualWireId,{evidenceReference:'completion-001'})).status,503);
+ process.env.MANUAL_WITHDRAWAL_OUTCOMES_ENABLED='true';
+ assert.equal((await outcome('record-completed',manualWireId,{evidenceReference:'completion-001'},token)).status,403);
+ assert.equal((await outcome('record-completed',manualWireId,{evidenceReference:'completion-001',currentPassword:'wrong'})).status,401);
+ assert.equal((await outcome('record-completed',manualWireId,{evidenceReference:'x'})).status,400);
+ const result=await outcome('record-completed',manualWireId,{evidenceReference:'completion-001'});assert.equal(result.status,200);assert.equal(result.body.independentlyVerified,false);
+ assert.equal((await outcome('record-completed',manualWireId,{evidenceReference:'completion-001'})).status,200);
+ assert.equal((await outcome('record-completed',manualWireId,{evidenceReference:'other-001'})).status,409);
+ const messages=(await pg.query("SELECT user_id,payload FROM email_outbox WHERE type='withdrawal_completed' AND payload->>'reference'=$1",[manualWireId])).rows;assert.equal(messages.length,1);assert.equal(messages[0].user_id,user);assert.ok(!JSON.stringify(messages).includes('completion-001'));
+ const {renderEmail}=await import('../server/email-templates.mjs');const mail=renderEmail('withdrawal_completed',messages[0].payload);assert.match(mail.text,/12\.50 USD:BANK/);assert.match(mail.text,/has not independently verified receipt/);
+ assert.equal((await call()).body.requests.find(r=>r.id===manualWireId).payout_completed,true);
+});
+
+test('sent failure reports the reason but restores balance only after full returned-funds attestation',async()=>{
+ const before=(await pg.query('SELECT total_units,available_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0];
+ const reason='Bank reported an unsuccessful transfer';
+ assert.equal((await outcome('record-failed',manualWireId,{unsent:false,reason})).status,200);
+ assert.deepEqual((await pg.query('SELECT total_units,available_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0],before);
+ const pending=(await call()).body.requests.find(r=>r.id===manualWireId);assert.equal(pending.failure_reason,reason);assert.equal(pending.refund_recorded,false);
+ const failure=(await pg.query("SELECT payload FROM email_outbox WHERE type='withdrawal_failed' AND payload->>'reference'=$1",[manualWireId])).rows[0].payload;
+ const {renderEmail}=await import('../server/email-templates.mjs');const pendingEmail=renderEmail('withdrawal_failed',failure);assert.match(pendingEmail.text,/Reason: Bank reported/);assert.match(pendingEmail.text,/has not yet been restored/);
+ assert.equal((await outcome('record-refund',manualWireId,{evidenceReference:'r'})).status,400);
+ await pg.exec("CREATE FUNCTION fail_refund_mail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.type='withdrawal_refunded' THEN RAISE EXCEPTION 'refund email failed'; END IF; RETURN NEW; END; $$;CREATE TRIGGER fail_refund_mail BEFORE INSERT ON email_outbox FOR EACH ROW EXECUTE FUNCTION fail_refund_mail()");
+ assert.equal((await outcome('record-refund',manualWireId,{evidenceReference:'return-wire-001'})).status,500);
+ await pg.exec('DROP TRIGGER fail_refund_mail ON email_outbox');assert.deepEqual((await pg.query('SELECT total_units,available_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0],before);
+ assert.equal((await pg.query('SELECT count(*)::int n FROM withdrawal_payout_refunds WHERE withdrawal_id=$1',[manualWireId])).rows[0].n,0);
+ assert.equal((await outcome('record-refund',manualWireId,{evidenceReference:'return-wire-001'})).status,200);
+ assert.equal((await outcome('record-refund',manualWireId,{evidenceReference:'return-wire-001'})).status,200);
+ assert.equal((await outcome('record-refund',manualWireId,{evidenceReference:'different-return'})).status,409);
+ const after=(await pg.query('SELECT total_units,available_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0];assert.equal(BigInt(after.total_units)-BigInt(before.total_units),1250n);assert.equal(BigInt(after.available_units)-BigInt(before.available_units),1250n);
+ const refund=(await pg.query('SELECT * FROM withdrawal_payout_refunds WHERE withdrawal_id=$1',[manualWireId])).rows[0];const original=(await pg.query('SELECT journal_id FROM withdrawal_payout_records WHERE withdrawal_id=$1',[manualWireId])).rows[0].journal_id;
+ assert.equal((await pg.query('SELECT reverses FROM ledger_journals WHERE id=$1',[refund.reversal_journal_id])).rows[0].reverses,original);
+ const customer=(await call()).body.requests.find(r=>r.id===manualWireId);assert.equal(customer.refund_recorded,true);assert.equal(customer.failure_reason,reason);assert.ok(!JSON.stringify(customer).includes('return-wire-001'));
+ const refundMail=(await pg.query("SELECT user_id,payload FROM email_outbox WHERE type='withdrawal_refunded' AND payload->>'reference'=$1",[manualWireId])).rows;assert.equal(refundMail.length,1);assert.equal(refundMail[0].user_id,user);
+ const rendered=renderEmail('withdrawal_refunded',refundMail[0].payload);assert.match(rendered.text,/Reason: Bank reported/);assert.match(rendered.text,/restored to your available/);assert.ok(!rendered.text.includes('return-wire-001'));
+});
+
+test('confirmed unsent failure releases the hold once and forbids recording it sent',async()=>{
+ const id=randomUUID();await pg.query('SELECT request_customer_withdrawal($1,$2,$3,$4,$5,$6)',[id,user,account,destination,'200','unsent-failure-test']);
+ await pg.query('SELECT admin_review_withdrawal($1,$2,$3,0,$4,$5)',[randomUUID(),id,other,'approved','Reviewed']);await pg.query('SELECT prepare_manual_withdrawal($1,$2)',[id,other]);
+ const before=(await pg.query('SELECT total_units,available_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0];
+ assert.equal((await outcome('record-failed',id,{unsent:true,reason:'Destination rejected',evidenceReference:'unsent-evidence',confirm:false})).status,400);
+ assert.equal((await outcome('record-failed',id,{unsent:true,reason:'Destination rejected',evidenceReference:'unsent-evidence'})).status,200);
+ assert.equal((await outcome('record-failed',id,{unsent:true,reason:'Destination rejected',evidenceReference:'unsent-evidence'})).status,200);
+ const after=(await pg.query('SELECT total_units,available_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0];assert.equal(after.total_units,before.total_units);assert.equal(BigInt(after.available_units)-BigInt(before.available_units),200n);
+ assert.equal((await pg.query('SELECT state FROM fund_reservation_states WHERE id=$1',[id])).rows[0].state,'released');
+ const refund=(await pg.query('SELECT * FROM withdrawal_payout_refunds WHERE withdrawal_id=$1',[id])).rows[0];assert.equal(refund.reversal_journal_id,null);
+ await assert.rejects(pg.query('SELECT record_manual_withdrawal_sent($1,$2,$3,$4)',[id,other,'late-ref-002',custody]),/held/);
+ await assert.rejects(pg.query('SELECT prepare_manual_withdrawal($1,$2)',[id,other]),/already assigned/);
+ const entries=(await pg.query("SELECT type FROM email_outbox WHERE payload->>'reference'=$1 AND type IN ('withdrawal_failed','withdrawal_refunded')",[id])).rows;assert.deepEqual(entries.map(e=>e.type),['withdrawal_refunded']);
+});
+
+test('crypto return reverses exact atomic units and outcome emails escape customer-visible reasons',async()=>{
+ const payout=(await pg.query("SELECT p.withdrawal_id,r.account_id FROM withdrawal_payout_records p JOIN fund_reservations r ON r.id=p.withdrawal_id WHERE p.transfer_reference='txid-test-001'")).rows[0];
+ const before=(await pg.query('SELECT total_units FROM ledger_spendable_balances WHERE id=$1',[payout.account_id])).rows[0].total_units;
+ const reason='Address rejected <script>alert(1)</script>';
+ assert.equal((await outcome('record-failed',payout.withdrawal_id,{unsent:false,reason})).status,200);
+ assert.equal((await outcome('record-refund',payout.withdrawal_id,{evidenceReference:'return-crypto-001'})).status,200);
+ const after=(await pg.query('SELECT total_units FROM ledger_spendable_balances WHERE id=$1',[payout.account_id])).rows[0].total_units;assert.equal(BigInt(after)-BigInt(before),12345678n);
+ const payload=(await pg.query("SELECT payload FROM email_outbox WHERE type='withdrawal_refunded' AND payload->>'reference'=$1",[payout.withdrawal_id])).rows[0].payload;
+ const {renderEmail}=await import('../server/email-templates.mjs');const email=renderEmail('withdrawal_refunded',payload);assert.match(email.text,/0\.12345678 BTC:BITCOIN/);assert.ok(!email.html.includes('<script>'));assert.ok(email.html.includes('&lt;script&gt;'));
+});
+
+test('outcome dispatch skips superseded completion and failure messages',async()=>{
+ await pg.query("DELETE FROM email_outbox WHERE user_id=$1 AND payload->>'reference'<>$2",[user,manualWireId]);
+ process.env.RESEND_API_KEY='test';process.env.EMAIL_FROM='Invemon <test@example.invalid>';const messages=[];const old=globalThis.fetch;
+ globalThis.fetch=async(url,options)=>{messages.push(JSON.parse(options.body));return new Response(JSON.stringify({id:'provider-test'}),{status:200});};
+ try{const {dispatchNotifications}=await import('../server/notifications.mjs');const result=await dispatchNotifications({userId:user});assert.equal(result.accepted,1);assert.equal(result.skipped,2);assert.equal(messages.length,1);assert.match(messages[0].text,/amount has been restored/i);}
+ finally{globalThis.fetch=old;delete process.env.RESEND_API_KEY;delete process.env.EMAIL_FROM;}
+});
+
+test('unsent status can only be attested by the assigned operator and queue failure is atomic',async()=>{
+ const id=randomUUID();await pg.query('SELECT request_customer_withdrawal($1,$2,$3,$4,$5,$6)',[id,user,account,destination,'100','unsent-safety-test']);
+ await pg.query('SELECT admin_review_withdrawal($1,$2,$3,0,$4,$5)',[randomUUID(),id,other,'approved','Reviewed']);await pg.query('SELECT prepare_manual_withdrawal($1,$2)',[id,other]);
+ await assert.rejects(pg.query('SELECT record_withdrawal_failure($1,$2,$3,$4,$5)',[id,user,'Unable to send',true,'proof-002']),/assigned operator/);
+ const before=(await pg.query('SELECT total_units,reserved_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0];
+ await pg.exec("CREATE FUNCTION fail_unsent_mail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.type='withdrawal_refunded' THEN RAISE EXCEPTION 'test unsent queue error'; END IF; RETURN NEW; END; $$;CREATE TRIGGER fail_unsent_mail BEFORE INSERT ON email_outbox FOR EACH ROW EXECUTE FUNCTION fail_unsent_mail()");
+ await assert.rejects(pg.query('SELECT record_withdrawal_failure($1,$2,$3,$4,$5)',[id,other,'Unable to send',true,'proof-002']),/test unsent queue error/);
+ await pg.exec('DROP TRIGGER fail_unsent_mail ON email_outbox');
+ assert.deepEqual((await pg.query('SELECT total_units,reserved_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0],before);
+ assert.equal((await pg.query('SELECT count(*)::int n FROM withdrawal_payout_failures WHERE withdrawal_id=$1',[id])).rows[0].n,0);
+ assert.equal((await pg.query('SELECT state FROM fund_reservation_states WHERE id=$1',[id])).rows[0].state,'held');
+});
+
+test('refund requires reported failure and return evidence cannot be reused for a second wire',async()=>{
+ const wire=(await pg.query("SELECT id FROM withdrawal_destinations WHERE user_id=$1 AND kind='wire' ORDER BY created_at DESC LIMIT 1",[user])).rows[0].id;
+ const id=randomUUID();await pg.query('SELECT request_customer_withdrawal($1,$2,$3,$4,$5,$6)',[id,user,account,wire,'250','refund-duplicate-evidence-test']);
+ await pg.query('SELECT admin_review_withdrawal($1,$2,$3,0,$4,$5)',[randomUUID(),id,other,'approved','Reviewed']);await pg.query('SELECT prepare_manual_withdrawal($1,$2)',[id,other]);
+ await pg.query('SELECT record_manual_withdrawal_sent($1,$2,$3,$4)',[id,other,'wire-ref-other-002',custody]);
+ assert.equal((await outcome('record-refund',id,{evidenceReference:'return-wire-001'})).status,409,'failure must be recorded first');
+ assert.equal((await outcome('record-failed',id,{unsent:false,reason:'Transfer was returned'})).status,200);
+ const before=(await pg.query('SELECT total_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0].total_units;
+ assert.equal((await outcome('record-refund',id,{evidenceReference:'return-wire-001'})).status,409);
+ assert.equal((await pg.query('SELECT total_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0].total_units,before);
+ assert.equal((await pg.query('SELECT count(*)::int n FROM withdrawal_payout_refunds WHERE withdrawal_id=$1',[id])).rows[0].n,0);
+});
+
+test('withdrawal history cursors are validated and scoped to their owner',async()=>{
+ assert.equal((await call(undefined,token,undefined,'/api/withdrawals?before=bad')).status,400);
+ const page=(await call()).body;assert.ok(page.requests.length);
+ assert.deepEqual((await call(undefined,otherToken,undefined,'/api/withdrawals?before='+page.requests[0].id)).body.requests,[]);
+ const older=(await call(undefined,token,undefined,'/api/withdrawals?before='+page.requests[0].id)).body.requests;
+ assert.ok(older.every(r=>r.id!==page.requests[0].id));
+});
+test('withdrawal history paginates more than 100 same-timestamp records without duplicates',async()=>{
+ const ids=[];
+ await pg.transaction(async tx=>{for(let i=0;i<105;i++){const id=randomUUID();ids.push(id);await tx.query('SELECT request_customer_withdrawal($1,$2,$3,$4,$5,$6)',[id,user,account,destination,'1',randomUUID()]);await tx.query('SELECT cancel_customer_withdrawal($1,$2)',[id,user]);}});
+ const first=(await call()).body;assert.equal(first.requests.length,100);assert.ok(first.nextCursor);
+ const second=(await call(undefined,token,undefined,'/api/withdrawals?before='+first.nextCursor)).body;
+ const all=[...first.requests,...second.requests];assert.equal(new Set(all.map(r=>r.id)).size,all.length);assert.ok(ids.every(id=>all.some(r=>r.id===id)));
 });

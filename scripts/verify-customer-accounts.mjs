@@ -28,7 +28,7 @@ try{
  let preferences={sign_in:false,support_received:true,workspace_saved:false};
  await page.route('**/api/notifications',r=>{if(r.request().method()==='POST')preferences=r.request().postDataJSON().preferences;return r.fulfill({json:{configured:false,history:[],preferences}});});
  const base=process.env.SERVER_TEST_BASE_URL||'http://localhost:5187';
- await page.goto(`${base}/#dashboard`);await page.getByRole('heading',{name:'Your next chapter.'}).waitFor();
+ await page.goto(`${base}/#dashboard`);await page.getByRole('region',{name:'Optional tag preferences'}).getByRole('button',{name:'Reject optional tags'}).click();await page.getByRole('heading',{name:'Your next chapter.'}).waitFor();
  assert.equal(await page.getByText('Spoofed User',{exact:true}).count(),0);
  await page.goto(`${base}/#signup`);await page.getByLabel('Full name',{exact:true}).fill('Account Owner');await page.getByLabel('Email address',{exact:true}).fill('test@example.com');await page.getByLabel('Password',{exact:true}).fill('long account password!');for(const checkbox of await page.locator('.signup-legal input[type=checkbox]').all())await checkbox.check();await page.getByRole('button',{name:'Create account',exact:true}).click();
  await page.getByRole('heading',{name:'Holdings summary unavailable'}).waitFor();

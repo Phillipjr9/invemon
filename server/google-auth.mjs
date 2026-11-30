@@ -1,8 +1,10 @@
 import {randomBytes} from 'node:crypto';
+import {promotionRegistration} from './promotions.mjs';
 import {createRemoteJWKSet,jwtVerify} from 'jose';
 import {db,sha,HttpError,hashPassword,profile,randomUUID,issueSession,audit,attachStaffAccess,account,rateLimit} from './core.mjs';
 import {requireLegalAcceptance,legalAcceptanceQueries} from './legal.mjs';
 import {notificationInsert,attemptUserNotifications,tryNotify,notificationBucket} from './notifications.mjs';
+import {queueAdminSignupAlerts} from './admin-notifications.mjs';
 import {adminRole,adminPermissions} from './admin-roles.mjs';
 import {consumeSecondFactor} from './mfa.mjs';
 const keys=createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
@@ -47,10 +49,12 @@ export async function googleAuthenticate(req,res,input){
   try{await sql.transaction([
    sql`INSERT INTO app_users(id,email,password_hash,profile,email_verified_at) VALUES(${id},${email},${passwordHash},${JSON.stringify(data)}::jsonb,now())`,
    sql`INSERT INTO google_identities(subject,user_id) VALUES(${claims.sub},${id})`,
-   ...legalAcceptanceQueries(sql,id),notificationInsert(sql,id,'welcome',{name:data.name},`welcome:${id}`)
-  ]);}catch(error){if(error.code==='23505')throw new HttpError(409,'This account already exists. Start sign-in again.');throw error;}
+   ...legalAcceptanceQueries(sql,id),promotionRegistration(sql,id,input),notificationInsert(sql,id,'welcome',{name:data.name},`welcome:${id}`)
+  ]);}catch(error){if(error.code==='23505')throw new HttpError(409,'This account already exists. Start sign-in again.');if(error.code==='22023')throw new HttpError(400,'Referral code is invalid or the referral program is unavailable.');throw error;}
   [user]=await sql`SELECT * FROM app_users WHERE id=${id}`;
   await audit(id,'account.created.google');
+  try{await queueAdminSignupAlerts(sql,{userId:id,email,profile:data,emailVerified:true,method:'Google sign-up'});}
+  catch(error){console.error('Admin sign-up alert queue failed',{code:error.code});}
  }
  await issueSession(res,user.id,Boolean(user.mfa_secret));await audit(user.id,'session.created.google');
  await tryNotify(user.id,'sign_in',{name:user.profile.name},notificationBucket('sign_in',user.id));await attemptUserNotifications(user.id);

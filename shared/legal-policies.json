@@ -1,6 +1,6 @@
 {
-  "version": "2026-11-27.2",
-  "publishedDate": "2026-11-27",
+  "version": "2026-11-30.1",
+  "publishedDate": "2026-11-30",
   "reviewNotice": "Published operational policy draft. The operator’s legal identity, notice contact, service eligibility, regulatory position and jurisdiction-specific requirements must be finalized with qualified counsel before public launch. These pages do not certify legal compliance or override mandatory rights.",
   "documents": [
     {
@@ -57,11 +57,11 @@
         },
         {
           "heading": "Service providers and third-party content",
-          "text": "The application uses hosting/database infrastructure and, when configured, an email delivery provider. Enabled payment processing uses NOWPayments. These providers receive data necessary for the corresponding operation and may apply their own terms/privacy notices. Bank or blockchain payouts are handled manually by authorized administrators and can involve the relevant payment networks. Embedded charts, market data, external links and images may cause your browser to contact third parties with their own practices. No promise is made that all third-party collection is blocked before consent."
+          "text": "The application uses hosting/database infrastructure and, when configured, an email delivery provider. Enabled payment processing uses NOWPayments. These providers receive data necessary for the corresponding operation and may apply their own terms/privacy notices. Bank or blockchain payouts are handled manually by authorized administrators and can involve the relevant payment networks. Embedded charts, market data, external links and images may cause your browser to contact third parties with their own practices. No promise is made that all third-party collection is blocked before consent. If you allow optional tags, Google Tag Manager may load on public, account and administration pages. Tags configured in that container may collect information or set cookies; they are subject to the operator’s configuration and the relevant providers’ practices."
         },
         {
           "heading": "Cookies, local storage and security",
-          "text": "Authentication uses an HTTP-only session cookie. Browser storage can retain theme, interface preferences and legacy locally stored workspace settings; these are not proof of funds. Security controls include password hashing, session controls and encryption of saved destination details where configured. No online system is risk-free. Optional non-essential tracking must not be introduced without assessment and any required consent; this notice is not a cookie-consent management tool."
+          "text": "Authentication uses an HTTP-only session cookie. Browser storage can retain theme, interface preferences and legacy locally stored workspace settings; these are not proof of funds. Security controls include password hashing, session controls and encryption of saved destination details where configured. No online system is risk-free. Optional tags remain off until you choose to allow them using Privacy choices. You can change that browser-specific choice there; rejecting after tags have started reloads the page to stop them. Existing cookies or data already sent may not be removed automatically. The operator must assess the configured tags and any applicable consent and disclosure requirements."
         },
         {
           "heading": "Sharing, access and international processing",

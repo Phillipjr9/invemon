@@ -76,3 +76,13 @@ new regression checks for deposit autoload, mobile exit visibility, cancel/accep
 of leaving an email draft, withdrawal search/no-match and review filters.
 TypeScript and production build also pass. Browser API responses are mocked;
 these tests do not establish production provider health.
+
+## Queue access follow-up (local branch)
+
+The administration API now supports scoped cursor pagination and server-side search for withdrawals, production deposits, and execution orders. Withdrawal search includes review-status filters. The reward review queue defaults to pending and supports status/search and older-page loading; the Super Admin email delivery monitor also pages by status. Customer assignment and permission checks continue to apply on each request, including cursor lookups. Queue cursors are based on immutable record IDs and database ordering by creation time plus ID, avoiding timestamp precision loss. Tests exercise over 100 records, tied timestamps, permission denial, and status changes during pagination.
+
+System operations also shows database-wide counts for held reviews, prepared-but-unrecorded payouts, failed sent payouts awaiting a recorded return, pending rewards, refunded deposits with a prior credit, and expired emails. These are informational snapshots, not automated alerts or independent confirmation.
+
+These pages are **not a transactional snapshot**: new records and status changes may occur while paging. Refresh to revisit the newest results; search and status filters are not an automated alerting system. The order exception checkbox filters only currently loaded rows. Email status, execution recovery, rewards, and deposit records do not establish inbox delivery, independent custody, transfer confirmation, or regulatory compliance. Other customer-specific histories, support lists, staff histories and some other views remain bounded. These changes do not add a reconciliation source, partial return or fee accounting, transaction limits, destination verification, statement generation, fraud monitoring, external alerting, automatic payout verification or backup restoration.
+
+Migration `037_admin_queue_indexes.sql` adds queue-order indexes and is needed for reviewed rollout of this change. The full migration runner runs in one transaction; index creation can lock tables or take time. Assess duration and locking on an isolated production-sized copy, take backups and plan a controlled deployment. Substring searches and customer-scope predicates may still scan substantial data and require load testing and potentially specialized indexes for real volumes. No hosted schema or runtime configuration has been changed.
