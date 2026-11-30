@@ -1,0 +1,18 @@
+.server-auth .google-auth-button {
+  background: #fff;
+  border-color: #dadce0;
+  color: #3c4043;
+}
+.server-auth .google-auth-button:hover:not(:disabled) {
+  background: #f7f9fc;
+  border-color: #c5c9cf;
+}
+.server-auth .google-auth-button:focus-visible {
+  outline: 2px solid #4285f4;
+  outline-offset: 3px;
+}
+.server-auth .google-auth-button:disabled {
+  cursor: not-allowed;
+  opacity: .6;
+}
+.server-auth .google-auth-button svg { flex: none; }
