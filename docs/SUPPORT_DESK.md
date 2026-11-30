@@ -17,7 +17,8 @@
 - Internal notes never appear in customer thread reads or account exports. Public messages and the original ticket are included in the owner's export (bounded to the most recent 1,000 messages). Deleting the customer account deletes their tickets and all notes. Deleting an agent retains the notes with a null actor ID and a staff role label.
 - UI lists the 50 most recently updated requests and the latest 100 conversation messages. This is an initial bounded desk, not a full searchable ticketing system or archival export service.
 - Messages render as plain text, never as HTML. Do not paste secrets or identity/financial documents.
-- Replies are stored in the support center, **not automatically emailed**. The original request acknowledgment continues to use the existing optional email preference/outbox. This implementation does not staff the desk or promise response times.
+- A customer-visible staff reply atomically queues a transactional `secure_message` support notice for the ticket owner. The notice links to Support and contains only the ticket reference, not the reply, subject, internal notes or staff identity. Status changes and internal notes do not queue reply emails. Notices use the bounded email worker and may be delayed, fail or expire; acceptance is not delivery. The original request acknowledgment continues to use the separate optional email preference. This implementation does not staff the desk or promise response times.
+- Staff public messages, including status updates, appear as owner-only notifications in the account timeline; internal notes and message contents do not. Migration 039 is required for those in-app notifications. Historical staff updates become initially unread when the projection is installed.
 
 ## Operational limitations
 

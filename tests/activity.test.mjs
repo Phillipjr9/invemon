@@ -49,3 +49,59 @@ test('stable cursor pagination is owner-scoped with no duplicate events',async()
  assert.deepEqual((await call({auth:otherToken,url:`/api/activity?before=${first.nextCursor}`})).body.entries,[]);
  assert.deepEqual((await call({url:`/api/activity?before=journal:${randomUUID()}`})).body.entries,[]);
 });
+test('manual bank payout outcomes are owner-only timeline events, not independently verified receipts',async()=>{
+ const sent=randomUUID(),failed=randomUUID(),unsent=randomUUID();
+ for(const id of [sent,failed,unsent]){
+  await pg.query('SELECT request_customer_withdrawal($1,$2,$3,$4,$5,$6)',[id,user,account,destination,'100',randomUUID()]);
+  await pg.query('SELECT admin_review_withdrawal($1,$2,$3,0,$4,$5)',[randomUUID(),id,other,'approved','PRIVATE-REVIEW']);
+  await pg.query('SELECT prepare_manual_withdrawal($1,$2)',[id,other]);
+ }
+ for(const id of [sent,failed])await pg.query('SELECT record_manual_withdrawal_sent($1,$2,$3,$4)',[id,other,'PRIVATE-TRANSFER-'+id,custody]);
+ await pg.query('SELECT record_withdrawal_completion($1,$2,$3)',[sent,other,'PRIVATE-EVIDENCE']);
+ await pg.query('SELECT record_withdrawal_failure($1,$2,$3,$4,$5)',[failed,other,'Customer-safe reason',false,null]);
+ await pg.query('SELECT record_withdrawal_refund($1,$2,$3)',[failed,other,'PRIVATE-RETURN']);
+ await pg.query('SELECT record_withdrawal_failure($1,$2,$3,$4,$5)',[unsent,other,'Unsent reason',true,'PRIVATE-UNSENT']);
+ const events=(await pg.query("SELECT * FROM customer_activity_events WHERE user_id=$1 AND id LIKE 'payout-%'",[user])).rows;
+ assert.equal(events.length,7);assert.equal(events.find(e=>e.id===`payout-sent:${sent}`).description,'A manual transfer was recorded as sent. Receipt has not been independently verified.');
+ assert.match(events.find(e=>e.id===`payout-completed:${sent}`).description,/not independent proof/);
+ assert.match(events.find(e=>e.id===`payout-refund:${failed}`).description,/ledger debit reversed/);
+ assert.match(events.find(e=>e.id===`payout-refund:${unsent}`).description,/released/);
+ assert.ok(!JSON.stringify(events).includes('PRIVATE-'));assert.ok(!JSON.stringify(events).includes('Customer-safe reason'));
+ const id=`payout-sent:${sent}`;assert.equal((await call({auth:otherToken,data:{action:'read',id}})).status,404);
+ assert.equal((await call({data:{action:'read',id}})).status,200);assert.equal((await call({data:{action:'read',id}})).status,200);
+ assert.equal((await call({auth:otherToken,url:`/api/activity?before=${id}`})).body.entries.length,0);
+});
+test('manual crypto payout exposes the same owner-scoped status without wallet or transfer details',async()=>{
+ const cryptoAccount=randomUUID(),cryptoCustody=randomUUID(),wallet=randomUUID(),id=randomUUID();
+ await pg.query("INSERT INTO ledger_assets VALUES('BTC:BITCOIN',8)");
+ await pg.query("INSERT INTO ledger_accounts VALUES($1,'BTC:BITCOIN','customer_liability',$2),($3,'BTC:BITCOIN','custody',NULL)",[cryptoAccount,user,cryptoCustody]);
+ await pg.query('SELECT ledger_post($1,$2,$3,$4::jsonb,NULL)',[randomUUID(),'crypto-credit','crypto-evidence',JSON.stringify([{accountId:cryptoAccount,asset:'BTC:BITCOIN',units:'-1000'},{accountId:cryptoCustody,asset:'BTC:BITCOIN',units:'1000'}])]);
+ await pg.query("INSERT INTO withdrawal_destinations(id,user_id,kind,asset,label,masked,encrypted_details) VALUES($1,$2,'crypto','BTC:BITCOIN','wallet','PRIVATE-WALLET-MASK','PRIVATE-WALLET-CIPHERTEXT')",[wallet,user]);
+ await pg.query('SELECT request_customer_withdrawal($1,$2,$3,$4,$5,$6)',[id,user,cryptoAccount,wallet,'100',randomUUID()]);
+ await pg.query('SELECT admin_review_withdrawal($1,$2,$3,0,$4,$5)',[randomUUID(),id,other,'approved','PRIVATE-NOTE']);
+ await pg.query('SELECT prepare_manual_withdrawal($1,$2)',[id,other]);
+ await pg.query('SELECT record_manual_withdrawal_sent($1,$2,$3,$4)',[id,other,'PRIVATE-TX-HASH',cryptoCustody]);
+ const event=(await call()).body.entries.find(e=>e.id===`payout-sent:${id}`);
+ assert.ok(event);assert.equal(event.destination,'withdrawals');assert.match(event.description,/not been independently verified/);assert.ok(!JSON.stringify(event).includes('PRIVATE-'));
+ assert.equal((await call({auth:otherToken,data:{action:'read',id:event.id}})).status,404);
+});
+
+test('timeline filters use owner-scoped UTC date ranges and stable category pagination',async()=>{
+ for(const url of ['/api/activity?category=bogus','/api/activity?from=2026-02-30','/api/activity?from=0000-01-01','/api/activity?from=2027-01-01&to=2026-01-01','/api/activity?view=inbox&category=withdrawals'])assert.equal((await call({url})).status,400);
+ assert.deepEqual((await call({url:'/api/activity?from=2100-01-01&to=2100-01-01'})).body.entries,[]);
+ const today=new Date().toISOString().slice(0,10);
+ const page=(await call({url:`/api/activity?category=accounting&from=${today}&to=${today}`})).body;
+ assert.equal(page.entries.length,30);assert.ok(page.entries.every(e=>e.kind==='accounting'));assert.ok(page.nextCursor);
+ const second=(await call({url:`/api/activity?category=accounting&from=${today}&to=${today}&before=${page.nextCursor}`})).body;
+ const ids=[...page.entries,...second.entries].map(e=>e.id);assert.equal(ids.length,new Set(ids).size);assert.ok(second.entries.every(e=>e.kind==='accounting'));
+ assert.deepEqual((await call({auth:otherToken,url:`/api/activity?category=accounting&before=${page.nextCursor}`})).body.entries,[]);
+ const withdrawals=(await call({url:'/api/activity?category=withdrawals'})).body.entries;assert.ok(withdrawals.length);assert.ok(withdrawals.every(e=>e.kind.startsWith('withdrawal_')));
+});
+test('support updates appear only to their owner and exclude private messages',async()=>{
+ const ticket=randomUUID(),publicId=randomUUID(),internalId=randomUUID();
+ await pg.query("INSERT INTO support_requests(id,user_id,subject,message) VALUES($1,$2,'Help with account','Question about my account')",[ticket,user]);
+ await pg.query("INSERT INTO support_messages(id,request_id,actor_id,actor_role,visibility,message) VALUES($1,$2,$3,'staff','public','PRIVATE-PUBLIC-CONTENT'),($4,$2,$3,'staff','internal','PRIVATE-INTERNAL-NOTE')",[publicId,ticket,other,internalId]);
+ const events=(await call({url:'/api/activity?category=communications'})).body.entries;const item=events.find(e=>e.id===`support:${publicId}`);
+ assert.ok(item);assert.equal(item.destination,'support');assert.equal(item.reference,ticket);assert.ok(!JSON.stringify(events).includes('PRIVATE-'));assert.ok(!events.some(e=>e.id===`support:${internalId}`));
+ assert.equal((await call({auth:otherToken,data:{action:'read',id:item.id}})).status,404);assert.equal((await call({data:{action:'read',id:item.id}})).status,200);
+});
