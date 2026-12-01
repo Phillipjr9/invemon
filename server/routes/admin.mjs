@@ -1,3 +1,4 @@
+import {websiteTraffic} from '../website-traffic.mjs';
 import {manualPayout} from '../admin-withdrawal-payouts.mjs';
 import {communicationView,writeCommunication} from '../communications.mjs';
 import {promotionAdminView,managePromotion} from '../promotions.mjs';
@@ -15,9 +16,11 @@ export default async function handler(req,res){
  headers(res);
  try{
   guard(req,['GET','POST']);const user=await session(req);const role=requireAdmin(user);
-  await rateLimit(req,`admin-${user.id}`,req.method==='GET'?120:20);const sql=db();
+  // Background reads must not exhaust the stricter counter for sensitive writes.
+  await rateLimit(req,req.method==='GET'?`admin-read-${user.id}`:`admin-${user.id}`,req.method==='GET'?480:20);const sql=db();
   if(req.method==='GET'){
    const view=req.query?.view||'queue';
+   if(view==='website-traffic'){requireAdmin(user,{superOnly:true});return res.status(200).json(await websiteTraffic());}
    if(view==='communications')return res.status(200).json(await communicationView(sql,user,req.query,true));
    if(view==='customer-management')return res.status(200).json(await customerManagementView(sql,user,req.query?.id));
    if(['operations','deliveries','audit','directory'].includes(view))return res.status(200).json(await adminOperationsView(sql,user,view,req.query));

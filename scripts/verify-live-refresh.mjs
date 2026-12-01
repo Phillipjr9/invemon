@@ -1,0 +1,60 @@
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {selectAdminTool} from './admin-navigation-helpers.mjs';
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
+try {
+ const page=await browser.newPage(); const errors=[];page.on('pageerror',e=>errors.push(e.stack));
+ let queueCalls=0, fail=false, requestCount=0;
+ const request={id:'11111111-1111-4111-8111-111111111111',user_id:'22222222-2222-4222-8222-222222222222',email:'customer@example.invalid',asset:'USD:BANK',units:'100',decimals:2,state:'held',revision:0,decision:'pending',created_at:'2026-11-30T00:00:00Z',payout_actor_id:null,payout_recorded:false,payout_completed:false,failure_reason:null,refund_recorded:false};
+ await page.route('**/api/account',r=>r.fulfill({json:{account:{serverUserId:'staff-test',email:'staff@example.invalid',name:'Staff test',adminRole:'super_admin',emailVerified:true,mfaEnabled:true}}}));
+ await page.route('**/api/admin**',r=>{
+  const view=new URL(r.request().url()).searchParams.get('view');
+  if(view==='analytics')return r.fulfill({json:{rows:[],days:30,timezone:'UTC',asOf:new Date().toISOString()}});
+  if(view==='signups')return r.fulfill({json:{notifications:[],nextCursor:null,unreadCount:0,notice:''}});
+  if(view==='history')return r.fulfill({json:{events:[]}});
+  if(view==='inventory')return r.fulfill({json:{assets:[],inventories:[],pairs:[],events:[]}});
+  if(view==='orders')return r.fulfill({json:{orders:[],nextCursor:null}});
+  if(view==='deposits')return r.fulfill({json:{deposits:[],nextCursor:null}});
+  if(!view||view==='queue'){
+   queueCalls++;
+   if(fail)return r.fulfill({status:503,json:{error:'Temporarily unavailable'}});
+   return r.fulfill({json:{requests:requestCount?[request]:[],nextCursor:null,role:'super_admin',actorId:'staff-test',permissions:['withdrawals','customers','analytics'],payoutsEnabled:false,outcomesEnabled:false}});
+  }
+  return r.fulfill({json:{}});
+ });
+ await page.goto(`${process.env.SERVER_TEST_BASE_URL||'http://localhost:5187'}/#admin`);
+ await page.getByText('No withdrawal requests to display').waitFor();
+ requestCount=1;await page.getByText('customer@example.invalid',{exact:false}).first().waitFor({timeout:9000});
+ assert.ok(queueCalls>=2,'overview should fetch again without a click');
+ fail=true;await page.getByText(/Automatic updates are unavailable/).waitFor({timeout:9000});
+ assert.equal(await page.getByText('customer@example.invalid',{exact:false}).first().isVisible(),true,'failure retains last successful data');
+ fail=false;await page.getByText(/Automatic updates are unavailable/).waitFor({state:'hidden',timeout:9000});
+ await selectAdminTool(page,'Withdrawals');
+ await page.getByRole('button',{name:/Review 11111111/}).click();
+ const note=page.getByLabel('Internal review note');await note.fill('Do not discard this review draft');
+ const callsAfterReview=queueCalls;await page.waitForTimeout(6500);
+ assert.equal(queueCalls,callsAfterReview,'do not poll the queue while reviewing');
+ assert.equal(await note.inputValue(),'Do not discard this review draft');
+ assert.deepEqual(errors,[]);
+ await page.close();
+ const dashboard=await browser.newPage();const dashboardErrors=[];dashboard.on('pageerror',e=>dashboardErrors.push(e.message));let cents='10000';
+ await dashboard.route('**/api/account**',r=>r.fulfill({json:{account:{serverUserId:'customer-test',name:'Customer Test',email:'customer@example.invalid',plan:'Free',risk:'Balanced',country:'United States',emailVerified:true,mfaEnabled:true},rewards:[],settings:{}}}));
+ await dashboard.route('**/api/balances**',r=>{const view=new URL(r.request().url()).searchParams.get('view');if(view==='activity')return r.fulfill({json:{entries:[],nextCursor:null}});return r.fulfill({json:{balances:[{asset:'USD:BANK',units:cents,reservedUnits:'0',unreservedUnits:cents,decimals:2}]}});});
+ await dashboard.route('**/api/activity**',r=>r.fulfill({json:{entries:[],nextCursor:null,unreadCount:'0'}}));
+ await dashboard.route('**/api/communications**',r=>r.fulfill({json:{notices:[]}}));
+ await dashboard.route('**/api/funding**',r=>r.fulfill({json:{liveEnabled:false,requests:[]}}));
+ await dashboard.route('**/api/withdrawals**',r=>r.fulfill({json:{submissionEnabled:false,destinations:[],requests:[],accounts:[]}}));
+ await dashboard.route('**/api/inventory-trading**',r=>r.fulfill({json:{enabled:false,pairs:[],trades:[]}}));
+ await dashboard.goto(`${process.env.SERVER_TEST_BASE_URL||'http://localhost:5187'}/#dashboard`);
+ await dashboard.getByText('$100.00',{exact:true}).first().waitFor();cents='12500';
+ await dashboard.getByText('$125.00',{exact:true}).first().waitFor({timeout:9000});
+ assert.deepEqual(dashboardErrors,[]);await dashboard.close();
+ const funding=await browser.newPage();const fundingErrors=[];funding.on('pageerror',e=>fundingErrors.push(e.message));let fundingStatus='waiting';
+ await funding.route('**/api/account',r=>r.fulfill({json:{account:{serverUserId:'customer-test',name:'Customer Test',email:'customer@example.invalid',plan:'Free',risk:'Balanced',country:'United States',emailVerified:true,mfaEnabled:true}}}));
+ await funding.route('**/api/funding**',r=>r.fulfill({json:{environment:'production',liveEnabled:true,configured:true,requests:[{id:'payment-test',environment:'production',amount_usd:'25.00',status:fundingStatus,provider_status:fundingStatus,reconciliation_status:'not_final',credited:false,created_at:'2026-11-30T00:00:00Z'}],nextCursor:null}}));
+ await funding.goto(`${process.env.SERVER_TEST_BASE_URL||'http://localhost:5187'}/#funding`);
+ await funding.getByText('payment-test',{exact:false}).waitFor();await funding.locator('#deposit-amount').fill('123.45');
+ fundingStatus='finished';await funding.getByText(/Provider reported: Finished/).first().waitFor({timeout:9000});
+ assert.equal(await funding.locator('#deposit-amount').inputValue(),'123.45');assert.deepEqual(fundingErrors,[]);
+ console.log('PASS: five-second admin overview, customer balances and deposit updates, stale-data recovery, and draft-safe reviews (HTTP mocked).');
+} finally {await browser.close();}

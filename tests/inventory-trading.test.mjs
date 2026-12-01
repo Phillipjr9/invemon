@@ -22,7 +22,7 @@ async function journal(key,lines){return pg.query('SELECT ledger_post($1,$2,$3,$
 await journal('customer-credit',[{accountId:source,asset:'USD:BANK',units:'-10000'},{accountId:custody,asset:'USD:BANK',units:'10000'}]);
 await pg.query("INSERT INTO dealer_pairs VALUES($1,'USD:BANK','BTC:BITCOIN',$2,$3,1,10,100,1,10000,now()+interval '1 hour',true),($4,'BTC:BITCOIN','USD:BANK',$3,$2,10,1,0,1,10000,now()+interval '1 hour',true)",[pair,sourcePool,targetPool,reversePair]);
 let calls=0;
-async function call(data,auth=token,origin='https://invemon.example',url){let status=200,body;await handler({method:data?'POST':'GET',url,body:data,headers:{cookie:auth?`__Host-invemon-session=${auth}`:'',origin,'content-type':'application/json','x-forwarded-for':`192.0.2.${++calls}`}},{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;}});return{status,body};}
+async function call(data,auth=token,origin='https://invemon.example',url,ip=`192.0.2.${++calls}`){let status=200,body;await handler({method:data?'POST':'GET',url,body:data,headers:{cookie:auth?`__Host-invemon-session=${auth}`:'',origin,'content-type':'application/json','x-forwarded-for':ip}},{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;}});return{status,body};}
 const getQuote=(amount='10.00',pairId=pair)=>call({action:'quote',pairId,amount});
 const accept=(quoteId,auth=token)=>call({action:'accept',quoteId,currentPassword:password},auth);
 const pool=async id=>(await pg.query('SELECT debit_units FROM ledger_account_balances WHERE id=$1',[id])).rows[0].debit_units;
@@ -30,6 +30,17 @@ let quote;
 test('no default enablement, unknown actions and stock transactions are blocked',async()=>{
  assert.equal((await call(undefined,'')).status,401);assert.equal((await getQuote()).status,503);assert.equal((await call({action:'stock_buy'})).status,400);assert.equal((await call()).body.enabled,false);
  process.env.INTERNAL_TRADING_ENABLED='true';assert.equal((await call({action:'quote',pairId:pair,amount:'10'},token,'https://evil.example')).status,403);
+});
+test('repeated reads cannot block quote and trade writes; both remain rate limited',async()=>{
+ const ip='192.0.2.240';
+ for(let i=0;i<25;i++)assert.equal((await call(undefined,token,undefined,undefined,ip)).status,200);
+ assert.equal((await call({action:'unsupported'},token,undefined,undefined,ip)).status,400);
+ const key=createHash('sha256').update(`dealer-read-${user}:${ip}`).digest('hex');
+ await pg.query('UPDATE app_rate_limits SET hits=120 WHERE key=$1',[key]);
+ assert.equal((await call(undefined,token,undefined,undefined,ip)).status,429);
+ assert.equal((await call({action:'unsupported'},token,undefined,undefined,ip)).status,400);
+ for(let i=0;i<18;i++)assert.equal((await call({action:'unsupported'},token,undefined,undefined,ip)).status,400);
+ assert.equal((await call({action:'unsupported'},token,undefined,undefined,ip)).status,429);
 });
 test('quotes disclose deterministic exact amounts and fees but create no money',async()=>{
  const result=await getQuote();assert.equal(result.status,201);quote=result.body.quote;
@@ -130,4 +141,60 @@ test('trade history paginates more than 100 same-timestamp records without dupli
  const first=(await call()).body;assert.equal(first.trades.length,100);assert.ok(first.nextCursor);
  const second=(await call(undefined,token,undefined,'/api/inventory-trading?before='+first.nextCursor)).body;
  const all=[...first.trades,...second.trades];assert.equal(new Set(all.map(r=>r.id)).size,all.length);assert.ok(ids.every(id=>all.some(r=>r.id===id)));
+});
+
+test('multiple crypto assets and networks trade in exact atomic units with separate balances',async()=>{
+ const customerId=randomUUID(),cashAccount=randomUUID(),auth='c'.repeat(64);
+ await pg.query("INSERT INTO app_users(id,email,password_hash,email_verified_at,mfa_secret) VALUES($1,'multi-asset@example.invalid',$2,now(),'test-secret')",[customerId,await hashPassword(password)]);
+ await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(auth).digest('hex'),customerId]);
+ for(const statement of legalAcceptanceQueries(sql,customerId))await statement;
+ await pg.query("INSERT INTO ledger_accounts VALUES($1,'USD:BANK','customer_liability',$2)",[cashAccount,customerId]);
+ await journal('multi-asset-funding',[{accountId:cashAccount,asset:'USD:BANK',units:'-10000'},{accountId:custody,asset:'USD:BANK',units:'10000'}]);
+ const assets=[['USDC:ETHEREUM',6],['USDC:BASE',6],['USDT:TRON',6],['SOL:SOLANA',9],['XRP:XRP',6],['ADA:CARDANO',6]];
+ for(const [asset,decimals] of assets){
+  const inventory=randomUUID(),backing=randomUUID(),pairId=randomUUID(),one=10n**BigInt(decimals);
+  await pg.query('INSERT INTO ledger_assets(code,decimals) VALUES($1,$2)',[asset,decimals]);
+  await pg.query("INSERT INTO dealer_assets(code,kind) VALUES($1,'crypto')",[asset]);
+  await pg.query("INSERT INTO ledger_accounts VALUES($1,$3,'clearing',NULL),($2,$3,'custody',NULL)",[inventory,backing,asset]);
+  await pg.query('INSERT INTO dealer_inventory_accounts VALUES($1)',[inventory]);
+  await journal('multi-inventory-'+asset,[{accountId:inventory,asset,units:(-one*2n).toString()},{accountId:backing,asset,units:(one*2n).toString()}]);
+  await pg.query("INSERT INTO dealer_pairs(id,source_asset,target_asset,source_inventory,target_inventory,rate_numerator,rate_denominator,fee_bps,min_units,max_units,valid_until,enabled) VALUES($1,'USD:BANK',$2,$3,$4,$5,1,0,1,10000,now()+interval '1 hour',true)",[pairId,asset,sourcePool,inventory,(one/100n).toString()]);
+  const response=await call({action:'quote',pairId,amount:'1.00'},auth);
+  assert.equal(response.status,201,asset);assert.equal(response.body.quote.target_asset,asset);assert.equal(response.body.quote.target_units,one.toString());
+  const settled=await accept(response.body.quote.id,auth);assert.equal(settled.status,200,asset);assert.equal(settled.body.externalTransfer,false);
+  assert.deepEqual((await accept(response.body.quote.id,auth)).body,settled.body);
+  const balance=(await pg.query('SELECT total_units FROM ledger_spendable_balances WHERE user_id=$1 AND asset=$2',[customerId,asset])).rows[0];
+  assert.equal(balance.total_units,one.toString(),asset);
+ }
+ const results=(await pg.query('SELECT asset,total_units FROM ledger_spendable_balances WHERE user_id=$1 ORDER BY asset',[customerId])).rows;
+ for(const [asset,decimals] of assets)assert.ok(results.some(r=>r.asset===asset&&r.total_units===(10n**BigInt(decimals)).toString()),asset);
+ assert.equal(results.find(r=>r.asset==='USD:BANK').total_units,'9400');
+});
+
+test('quotes floor atomic-unit conversion exactly even for rates extremely close to integers',async()=>{
+ const denominator=10n**37n-1n;
+ try{
+  await pg.query('UPDATE dealer_pairs SET rate_numerator=$1,rate_denominator=$2 WHERE id=$3',[(2n*denominator-1n).toString(),denominator.toString(),pair]);
+  const almostTwo=await getQuote('0.01');
+  assert.equal(almostTwo.status,201);
+  assert.equal(almostTwo.body.quote.target_units,'1','a fraction below two atomic units must floor to one, never two');
+  await pg.query('UPDATE dealer_pairs SET rate_numerator=$1 WHERE id=$2',[(denominator-1n).toString(),pair]);
+  const belowOne=await getQuote('0.01');
+  assert.equal(belowOne.status,409,'a fraction below one atomic unit must not create a one-unit quote');
+ } finally {await pg.query('UPDATE dealer_pairs SET rate_numerator=1,rate_denominator=10 WHERE id=$1',[pair]);}
+});
+
+test('quote calculation agrees with integer arithmetic for varied ratios, values and fees',async()=>{
+ let seed=314159265358979323846n;
+ const random=()=>{seed=(seed*6364136223846793005n+1442695040888963407n)%(10n**38n-1n);return seed+1n;};
+ try{
+  for(let i=0;i<20;i++){
+   const numerator=random(),denominator=random(),units=BigInt(i*11+1),feeBps=(i*53)%1001;
+   await pg.query('UPDATE dealer_pairs SET rate_numerator=$1,rate_denominator=$2,fee_bps=$3 WHERE id=$4',[numerator.toString(),denominator.toString(),feeBps,pair]);
+   const amount=`${units/100n}.${(units%100n).toString().padStart(2,'0')}`;
+   const result=await getQuote(amount),expected=units*numerator/denominator;
+   if(expected===0n)assert.equal(result.status,409);
+   else {assert.equal(result.status,201);assert.equal(result.body.quote.target_units,expected.toString());assert.equal(result.body.quote.fee_units,((units*BigInt(feeBps)+9999n)/10000n).toString());}
+  }
+ }finally{await pg.query('UPDATE dealer_pairs SET rate_numerator=1,rate_denominator=10,fee_bps=100 WHERE id=$1',[pair]);}
 });
