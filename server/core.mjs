@@ -19,7 +19,18 @@ export function guard(req, methods) {
  if (req.method !== 'GET') {
   const expected = process.env.APP_ORIGIN;
   if (!expected) throw new HttpError(503, 'APP_ORIGIN must be configured before account services can accept requests.');
-  if (req.headers.origin !== new URL(expected).origin) throw new HttpError(403, 'Request origin not allowed.');
+  // APP_ORIGIN remains a single canonical URL for email and payment links.
+  // Additional trusted browser origins must be explicitly configured, never inferred from Host.
+  const configured = [expected, ...(process.env.ADDITIONAL_APP_ORIGINS || '').split(',').map(v => v.trim()).filter(Boolean)];
+  let origins;
+  try {
+   origins = configured.map(value => {
+    const parsed = new URL(value);
+    if (!['https:', ...(process.env.NODE_ENV === 'production' ? [] : ['http:'])].includes(parsed.protocol) || parsed.username || parsed.password || parsed.origin !== value.replace(/\/$/, '')) throw new Error('Invalid origin');
+    return parsed.origin;
+   });
+  } catch { throw new HttpError(503, 'Application origin configuration is invalid.'); }
+  if (!origins.includes(req.headers.origin)) throw new HttpError(403, 'Request origin not allowed.');
   if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new HttpError(415,'Expected JSON.');
  }
 }

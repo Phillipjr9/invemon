@@ -13,7 +13,7 @@ const admin=randomUUID(),customer=randomUUID(),account=randomUUID(),custody=rand
 await pg.query("INSERT INTO app_users(id,email,password_hash,email_verified_at,mfa_secret) VALUES($1,'admin@example.com',$2,now(),'test-secret'),($3,'customer@example.com',$2,now(),NULL)",[admin,await hashPassword(password),customer]);
 for(const [id,t]of [[admin,token],[customer,customerToken]])await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(t).digest('hex'),id]);
 let calls=0;
-async function call({method='GET',query={},data,auth=token,origin='https://invemon.example'}={}){let status=200,body;await handler({method,query,body:data,headers:{'x-forwarded-for':`192.0.2.${++calls}`,cookie:auth?`__Host-invemon-session=${auth}`:'',origin,'content-type':'application/json'}},{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;}});return{status,body};}
+async function call({method='GET',query={},data,auth=token,origin='https://invemon.example',ip=`192.0.2.${++calls}`}={}){let status=200,body;await handler({method,query,body:data,headers:{'x-forwarded-for':ip,cookie:auth?`__Host-invemon-session=${auth}`:'',origin,'content-type':'application/json'}},{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;}});return{status,body};}
 let reservation;
 test('admin is deny-by-default and requires configured ID, verified email and MFA',async()=>{
  assert.equal((await call({auth:''})).status,401);assert.equal((await call()).status,403);
@@ -22,6 +22,17 @@ test('admin is deny-by-default and requires configured ID, verified email and MF
  await pg.query('UPDATE app_sessions SET mfa_verified=true WHERE user_id=$1',[admin]);
  await pg.query('UPDATE app_users SET email_verified_at=NULL WHERE id=$1',[admin]);assert.equal((await call()).status,403);
  await pg.query('UPDATE app_users SET email_verified_at=now() WHERE id=$1',[admin]);assert.deepEqual((await call()).body.requests,[]);
+});
+test('background reads have a separate bounded rate limit from sensitive writes',async()=>{
+ const ip='192.0.2.240';
+ for(let i=0;i<25;i++)assert.equal((await call({ip})).status,200);
+ assert.equal((await call({ip,method:'POST',data:{action:'invalid'}})).status,400,'read traffic must not block a write');
+ const readKey=createHash('sha256').update(`admin-read-${admin}:${ip}`).digest('hex');
+ await pg.query('UPDATE app_rate_limits SET hits=480 WHERE key=$1',[readKey]);
+ assert.equal((await call({ip})).status,429,'reads remain rate limited');
+ assert.equal((await call({ip,method:'POST',data:{action:'invalid'}})).status,400);
+ for(let i=0;i<18;i++)assert.equal((await call({ip,method:'POST',data:{action:'invalid'}})).status,400);
+ assert.equal((await call({ip,method:'POST',data:{action:'invalid'}})).status,429,'writes retain the existing strict limit');
 });
 test('queue and customer views return exact balances without authentication secrets',async()=>{
  await pg.exec("INSERT INTO ledger_assets VALUES('USD:BANK',2)");await pg.query("INSERT INTO ledger_accounts VALUES($1,'USD:BANK','customer_liability',$2),($3,'USD:BANK','custody',NULL)",[account,customer,custody]);
@@ -564,4 +575,14 @@ test('execution queue pages searchable orders and enforces assignment on results
  assert.equal((await call({auth,query:{view:'orders',search:'page-provider'}})).body.orders.length,100);
  assert.equal((await call({auth,query:{view:'orders',before:'bad'}})).status,400);
  assert.equal((await call({auth:customerToken,query:{view:'orders'}})).status,403);
+});
+
+test('website traffic is restricted to MFA-verified Super Admins even if staff can view analytics',async()=>{
+ process.env.SUPER_ADMIN_IDS='';process.env.FUNDING_ADMIN_IDS=admin;
+ assert.equal((await call({query:{view:'website-traffic'}})).status,403);
+ assert.equal((await call({query:{view:'website-traffic'},auth:customerToken})).status,403);
+ assert.equal((await call({query:{view:'website-traffic'},auth:''})).status,401);
+ process.env.SUPER_ADMIN_IDS=admin;
+ const response=await call({query:{view:'website-traffic'}});
+ assert.equal(response.status,503);assert.match(response.body.error,/not configured/);
 });

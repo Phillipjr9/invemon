@@ -6,7 +6,9 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default async function handler(req,res){
  headers(res);
  try{
-  guard(req,['GET','POST']);const user=await session(req),sql=db();await rateLimit(req,`dealer-${user.id}`,req.method==='GET'?120:20);
+  guard(req,['GET','POST']);const user=await session(req),sql=db();
+  // Reads must not exhaust the stricter counter for quote and trade writes.
+  await rateLimit(req,req.method==='GET'?`dealer-read-${user.id}`:`dealer-${user.id}`,req.method==='GET'?120:20);
   const enabled=process.env.INTERNAL_TRADING_ENABLED==='true';
   if(req.method==='GET'){
    const before=new URL(req.url||'/api/inventory-trading','https://internal.invalid').searchParams.get('before');

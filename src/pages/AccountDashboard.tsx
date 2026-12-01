@@ -7,8 +7,9 @@ import LegalLinks from '../components/LegalLinks';
 import './legal-page.css';
 import InventoryTrading from '../components/InventoryTrading';
 import AccountActivity,{useAccountInbox} from '../components/AccountActivity';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {api} from '../services/api';
+import {useLiveRefresh} from '../hooks/useLiveRefresh';
 import {isLedgerBalances,type LedgerBalance} from '../utils/ledger-display';
 import GoalsWorkspace from '../components/GoalsWorkspace';
 import AssetDirectory from '../components/AssetDirectory';
@@ -47,10 +48,16 @@ export default function AccountDashboard({account,onAccount,onBack,onLogin,onSig
  useEffect(()=>{const sync=()=>{if(window.location.hash.split('?')[0]!=='#dashboard')return;const value=new URLSearchParams(window.location.hash.split('?')[1]||'').get('section');const next=sections.find(s=>s.id===value)?.id||'overview';if(next!==section){if(mayLeave()){setSection(next);setMore(false);}else window.history.replaceState(null,'',`#dashboard?section=${section}`);}};window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync);},[section,settingsDirty,goalDirty,communicationsDirty,tradingDirty]);
  const [balanceRevision,setBalanceRevision]=useState(0);
  const [balances,setBalances]=useState<LedgerBalance[]|null>(null),[balanceError,setBalanceError]=useState(false);
+ const balanceGeneration=useRef(0);
  useEffect(()=>{try{setHidden(localStorage.getItem(`invemon-hide-balances:${account?.serverUserId}`)==='true');}catch{setHidden(false);}},[account?.serverUserId]);
  const setBalancePrivacy=(value:boolean)=>{setHidden(value);try{localStorage.setItem(`invemon-hide-balances:${account?.serverUserId}`,String(value));}catch{/* Optional display preference, never financial state. */}};
  const [cryptoView,setCryptoView]=useState<CryptoView>('all'),[favorites,setFavorites]=useState<string[]>([]);
- useEffect(()=>{let active=true;setBalances(null);setBalanceError(false);if(account?.serverUserId)void api<{balances:LedgerBalance[]}>('balances').then(r=>{if(!isLedgerBalances(r.balances))throw new Error('Invalid balance response');if(active)setBalances(r.balances);}).catch(()=>{if(active)setBalanceError(true);});return()=>{active=false;};},[account?.serverUserId,balanceRevision]);
+ useEffect(()=>{let active=true;const generation=++balanceGeneration.current;setBalances(null);setBalanceError(false);if(account?.serverUserId)void api<{balances:LedgerBalance[]}>('balances').then(r=>{if(!isLedgerBalances(r.balances))throw new Error('Invalid balance response');if(active&&generation===balanceGeneration.current)setBalances(r.balances);}).catch(()=>{if(active&&generation===balanceGeneration.current)setBalanceError(true);});return()=>{active=false;balanceGeneration.current++;};},[account?.serverUserId,balanceRevision]);
+ useLiveRefresh(async()=>{
+  const generation=++balanceGeneration.current;
+  try{const result=await api<{balances:LedgerBalance[]}>('balances');if(!isLedgerBalances(result.balances))throw new Error('Invalid balance response');if(generation===balanceGeneration.current){setBalances(result.balances);setBalanceError(false);}}
+  catch{if(generation===balanceGeneration.current)setBalanceError(true);}
+ },Boolean(account?.serverUserId)&&section==='overview');
  useEffect(()=>{try{const value:unknown=JSON.parse(localStorage.getItem(`invemon-crypto-favorites:${account?.serverUserId}`)||'[]');setFavorites(Array.isArray(value)?value.filter((v):v is string=>typeof v==='string'):[]);}catch{setFavorites([]);}},[account?.serverUserId]);
  const toggleFavorite=(id:string)=>setFavorites(previous=>{const next=previous.includes(id)?previous.filter(v=>v!==id):[...previous,id];try{localStorage.setItem(`invemon-crypto-favorites:${account?.serverUserId}`,JSON.stringify(next));}catch{/* Optional watchlist storage only. */}return next;});
  const usd=balances?.filter(b=>b.asset==='USD:BANK'&&b.decimals===2).reduce((sum,b)=>sum+BigInt(b.units),0n);

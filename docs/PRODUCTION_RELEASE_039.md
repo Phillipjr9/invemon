@@ -1,0 +1,9 @@
+# Production schema through migration 039
+
+On 2026-11-30 the admin queue failed with PostgreSQL `42P01`. The operator's read-only check reported that the five payout preparation, record, completion, failure and refund tables were missing in `public`. The operator reported creating a recovery point or backup; its contents and restorability were not independently verified.
+
+The operator requested the repair through Vercel. The production build used the already-merged application commit `e42212e4bc354da59249785983838135a98abcdc` (PR #19), deployment `dpl_DmRDyr5BP9Hcom2u2gqXz8GB5fw9`. The production project `RUN_DB_MIGRATIONS` was set to `true` only for creating this deployment, then restored to `false`. No payout or other financial feature flags were intentionally changed. The migration deployment captured the enabled setting: do not redeploy it with inherited environment variables without reviewing whether that would rerun migrations.
+
+The build logs report the complete numbered schema, 001–039, applied atomically and the schema verifier passed: 75 tables/views, 485 columns, 59 routines and 72 enabled protection/event triggers. The deployment was READY and PROMOTED. The runner's generic claim that live-money services remain disabled is not evidence of the actual feature-flag state.
+
+Before deployment, local PGlite tests passed for applying/reapplying migrations and for 41 admin API cases. An additional local test migrated a 031 schema containing a test user and existing outbox row to 039 and verified the missing payout tables. These were not tests on an isolated production-sized Neon clone; authenticated production admin access and any external financial flows were not tested by the agent. Successful schema verification does not establish a production-readiness certification for payouts or independent transfer verification.

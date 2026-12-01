@@ -4,10 +4,10 @@ export const adminGroups=[
  {title:'Start here',ids:['overview','signups','promotions']},
  {title:'Customers & access',ids:['customers','staff','invitations']},
  {title:'Money & trading',ids:['deposits','withdrawals','orders','inventory','bank']},
- {title:'Website',ids:['team']},
+ {title:'Website',ids:['traffic','team']},
  {title:'System & oversight',ids:['operations','deliveries','audit']},
 ];
-export const workspaceDescriptions:Record<string,string>={overview:'Your queues and next steps',signups:'Every new account with the full sign-up profile',promotions:'Control and review promotional rewards',customers:'Find a customer; balances, profile, messages and support',staff:'Create customers and manage Admin access',invitations:'Create customers and send optional setup emails',deposits:'Monitor deposit settlement evidence',withdrawals:'View requests and reserved funds; Super Admin decides',orders:'Inspect execution exceptions',inventory:'Manage shared inventory and pricing',bank:'Edit unpublished receiving instructions',team:'Publish genuine homepage team profiles',operations:'Check system configuration and readiness',deliveries:'Monitor and process queued email delivery',audit:'Inspect cross-workspace audit events'};
+export const workspaceDescriptions:Record<string,string>={overview:'Your queues and next steps',signups:'Every new account with the full sign-up profile',promotions:'Control and review promotional rewards',customers:'Find a customer; balances, profile, messages and support',staff:'Create customers and manage Admin access',invitations:'Create customers and send optional setup emails',deposits:'Monitor deposit settlement evidence',withdrawals:'View requests and reserved funds; Super Admin decides',orders:'Inspect execution exceptions',inventory:'Manage shared inventory and pricing',bank:'Edit unpublished receiving instructions',traffic:'See Google Analytics website traffic',team:'Publish genuine homepage team profiles',operations:'Check system configuration and readiness',deliveries:'Monitor and process queued email delivery',audit:'Inspect cross-workspace audit events'};
 export default function AdminNavigation({sections,current,onSelect}:{sections:string[][];current:string;onSelect:(id:string)=>void}){
  const [query,setQuery]=useState(''),[expanded,setExpanded]=useState<string|null>(()=>adminGroups.find(g=>g.ids.includes(current))?.title||null);
  useEffect(()=>{setExpanded(adminGroups.find(g=>g.ids.includes(current))?.title||null);},[current]);
