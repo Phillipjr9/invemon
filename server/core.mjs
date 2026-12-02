@@ -41,7 +41,7 @@ export function body(req, maxBytes=16000) {
  return value;
 }
 export async function hashPassword(password) {
- if (typeof password !== 'string' || password.length<12 || password.length>128) throw new HttpError(400,'Use a password between 12 and 128 characters.');
+ if (typeof password !== 'string' || password.length<8 || password.length>128) throw new HttpError(400,'Use a password between 8 and 128 characters.');
  const salt=randomBytes(16).toString('hex');
  const hash=await scrypt(password,salt,64,{N:32768,maxmem:64*1024*1024});
  return `scrypt:${salt}:${hash.toString('hex')}`;
