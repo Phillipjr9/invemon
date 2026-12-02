@@ -46,7 +46,7 @@ export default function App() {
   const login = () => navigate('login');
   const dashboard = () => navigate('dashboard');
   useEffect(() => {
-    if(sessionReady && account?.adminRole && (view==='login'||view==='admin-login')) navigate('admin');
+    if(sessionReady && account?.adminRole && (view==='login'||view==='admin-login'||(account.adminRole==='super_admin'&&view==='dashboard'))) navigate('admin');
   }, [sessionReady, account?.adminRole, view]);
   return <>
     <ThemeToggle />

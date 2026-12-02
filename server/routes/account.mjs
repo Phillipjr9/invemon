@@ -24,18 +24,20 @@ export default async function handler(req,res) {
    const email=String(input.email || '').trim().toLowerCase();if(email.length>254||!/^\S+@\S+\.\S+$/.test(email))throw new HttpError(400,'Enter a valid email address.');
    const data=profile(input), passwordHash=await hashPassword(input.password), id=randomUUID();
    try { const sql=db(); await sql.transaction([sql`INSERT INTO app_users(id,email,password_hash,profile) VALUES (${id},${email},${passwordHash},${JSON.stringify(data)}::jsonb)`,...legalAcceptanceQueries(sql,id),promotionRegistration(sql,id,input),notificationInsert(sql,id,'welcome',{name:data.name},`welcome:${id}`)]);} catch(error){if(error.code==='23505')throw new HttpError(409,'Unable to create this account. Try signing in instead.');if(error.code==='22023')throw new HttpError(400,'Referral code is invalid or the referral program is unavailable.');throw error;}
-   await issueSession(res,id);await audit(id,'account.created');await attemptUserNotifications(id);
+   const requiresVerification=emailConfigured();
+   if(!requiresVerification)await issueSession(res,id);
+   await audit(id,'account.created');await attemptUserNotifications(id);
    // Queue internal Administrator alerts after the account is committed. Alert
    // failure must never turn a successful sign-up into an error.
    try { await queueAdminSignupAlerts(db(),{userId:id,email,profile:data,emailVerified:false,method:'Email and password'}); }
    catch(error){ console.error('Admin sign-up alert queue failed',{code:error.code}); }
    // Account creation is already committed: email delivery must not turn it into
    // an apparent failed signup. Profile retains the rate-limited resend action.
-   if(emailConfigured()) {
+   if(requiresVerification) {
     try { await requestAccountLink(req,'verify',email,{id,email,email_verified_at:null}); }
     catch { console.error('Signup verification email request failed'); }
    }
-   return res.status(201).json({account:{...data,email,serverUserId:id,emailVerified:false,adminRole:null}});
+   return res.status(201).json({requiresVerification,account:{...data,email,serverUserId:id,emailVerified:false,adminRole:null}});
   }
   if(action==='login') {
    const email=String(input.email || '').trim().toLowerCase();
@@ -45,6 +47,7 @@ export default async function handler(req,res) {
    // Equivalent expensive derivation for unknown users prevents a timing shortcut.
    const valid=await checkPassword(input.password,users[0]?.password_hash || `scrypt:${'0'.repeat(32)}:${'0'.repeat(128)}`);
    if(!users[0]||!valid||users[0].access_status!=='active')throw new HttpError(401,'Email or password not recognized.');
+   if(emailConfigured()&&!users[0].email_verified_at)throw new HttpError(403,'Please verify your email address before signing in. Check your inbox for the verification link.');
    if(users[0].mfa_secret){
     if(!input.code)return res.status(200).json({mfaRequired:true});
     await consumeSecondFactor(users[0],input.code);
