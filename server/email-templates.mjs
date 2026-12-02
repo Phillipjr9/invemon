@@ -2,7 +2,7 @@
 export const EMAIL_TYPES = ['welcome', 'sign_in', 'password_changed', 'support_received', 'workspace_saved', 'preview', 'trade_settled', 'withdrawal_requested', 'withdrawal_reviewing', 'withdrawal_approved', 'withdrawal_rejected', 'withdrawal_cancelled', 'withdrawal_sent', 'withdrawal_completed', 'withdrawal_failed', 'withdrawal_refunded', 'deposit_credited', 'payment_failed', 'payment_expired', 'admin_balance_adjusted','admin_access_changed','admin_account_created','admin_setup_requested','admin_account_updated','secure_message','account_notice','admin_signup_alert','promotion_reward_pending','promotion_reward_approved','promotion_reward_rejected'];
 export const EMAIL_TEMPLATE_TYPES = [...EMAIL_TYPES, 'verify', 'reset'];
 export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-export function renderEmail(type, data = {}, origin = 'https://www.invemon.org') {
+export function renderEmail(type, data = {}, origin = 'https://www.invenmon.com') {
  if (!EMAIL_TEMPLATE_TYPES.includes(type)) throw new Error('Unknown email template');
  const base = new URL(origin);
  if (base.protocol !== 'https:' && !(base.protocol === 'http:' && ['localhost','127.0.0.1'].includes(base.hostname))) throw new Error('Email links require an HTTPS application origin');
