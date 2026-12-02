@@ -853,3 +853,9 @@ svg { flex-shrink: 0; }
   .dash-hero { grid-column: span 1; }
   .goal-card { grid-template-columns: 1fr; }
 }
+
+@media (max-width: 760px) {
+  body { font-size: 14px; }
+  h1 { font-size: clamp(1.5rem, 6vw, 2rem); }
+  h2 { font-size: clamp(1.2rem, 4.5vw, 1.5rem); }
+}
