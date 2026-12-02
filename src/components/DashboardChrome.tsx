@@ -14,7 +14,8 @@ export type DashboardSection =
   | 'goals'
   | 'activity'
   | 'insights'
-  | 'settings';
+  | 'settings'
+  | 'rewards';
 
 export type HeaderNotice = {
   id: string;

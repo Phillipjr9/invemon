@@ -21,12 +21,19 @@ export default function HomePage({ onSignup, onLogin, onExplore, onSupport }: Pr
   const [menu, setMenu] = useState(false);
   const [region, setRegion] = useState<Region>('United States');
   const [faq, setFaq] = useState<number | null>(0);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   const market = regions[region];
   const scroll = (id: string) => { document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }); setMenu(false); };
   return <div className="iv-home">
     <a className="skip-link" href="#iv-main">Skip to content</a>
     <div className="iv-announcement">A wider world. A longer view. <span>Meet a more considered way to invest.</span><Icon name="arrow" size={14} /></div>
-    <header className="iv-nav iv-container"><a href="#" aria-label="Invemon home"><Wordmark /></a><nav aria-label="Main navigation" className={menu ? 'iv-nav-links is-open' : 'iv-nav-links'}><button onClick={() => scroll('iv-invest')}>Ways to invest</button><button onClick={() => scroll('iv-markets')}>Global markets</button><button onClick={() => scroll('iv-approach')}>Our approach</button><button onClick={() => scroll('iv-news')}>Market news</button><button onClick={() => scroll('iv-faq')}>Good to know</button></nav><div className="iv-nav-actions"><button className="iv-signin" onClick={onLogin}>Log in <Icon name="arrow" size={15} /></button><button className="iv-btn iv-btn-small" onClick={onSignup}>Get started</button><button className="iv-menu" onClick={() => setMenu(!menu)} aria-label={menu ? 'Close navigation' : 'Open navigation'} aria-expanded={menu}><Icon name={menu ? 'close' : 'menu'} size={22} /></button></div></header>
+    <header className={`iv-nav iv-container${scrolled ? ' is-scrolled' : ''}`}><a href="#" aria-label="Invemon home"><Wordmark /></a><nav aria-label="Main navigation" className={menu ? 'iv-nav-links is-open' : 'iv-nav-links'}><button onClick={() => scroll('iv-invest')}>Ways to invest</button><button onClick={() => scroll('iv-markets')}>Global markets</button><button onClick={() => scroll('iv-approach')}>Our approach</button><button onClick={() => scroll('iv-news')}>Market news</button><button onClick={() => scroll('iv-faq')}>Good to know</button></nav><div className="iv-nav-actions"><button className="iv-signin" onClick={onLogin}>Log in <Icon name="arrow" size={15} /></button><button className="iv-btn iv-btn-small" onClick={onSignup}>Get started</button><button className="iv-menu" onClick={() => setMenu(!menu)} aria-label={menu ? 'Close navigation' : 'Open navigation'} aria-expanded={menu}><Icon name={menu ? 'close' : 'menu'} size={22} /></button></div></header>
     <main id="iv-main">
       <section className="iv-hero iv-container">
         <div className="iv-hero-copy"><div className="iv-eyebrow"><span /> YOUR AMBITION. A WORLD OF OPPORTUNITY.</div><h1>Build wealth.<br />Keep your<br /><em>world open.</em></h1><p>Invest in the US and look beyond. Bring your investments, your goals, and a global perspective together in one considered place.</p><div className="iv-hero-actions"><button className="iv-btn" onClick={onSignup}>Start your journey <Icon name="arrow" size={18} /></button><button className="iv-text-btn" onClick={onExplore}>Explore the platform <Icon name="external" size={16} /></button></div><div className="iv-hero-footnote"><Icon name="shield" size={17} /> Built for the long view. Not the next hype cycle.</div></div>
