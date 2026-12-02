@@ -5,3 +5,38 @@
 @media(max-width:800px){.iv-nav-links{display:none}.iv-menu{display:block}.iv-nav{height:85px;position:relative}.iv-nav-links.is-open{display:flex;position:absolute;top:85px;left:0;right:0;padding:24px 36px;flex-direction:column;align-items:flex-start;background:#f7f8f2;border-bottom:1px solid #dce1d2;z-index:10;box-shadow:0 15px 20px #203c300a}.iv-hero{padding-top:25px;gap:30px}.iv-hero h1{font-size:64px;letter-spacing:-3.5px}.iv-hero-copy>p{font-size:14px}.iv-hero-art{height:510px}.iv-hero .iv-eyebrow{font-size:14px;letter-spacing:1px}.iv-portfolio{width:235px;padding:17px 17px 0;left:-20px}.iv-portfolio>strong{font-size:29px}.iv-portfolio-bottom{font-size:14px}.iv-photo-caption span:last-child{display:none}.iv-principles p{font-size:14px}.iv-principles small{font-size:14px}.iv-principles>div{gap:12px}.iv-home h2{font-size:39px}.iv-market-content{gap:30px}.iv-market-copy h3{font-size:24px}.iv-market-heading>p{font-size:14px}.iv-tools{gap:23px}.iv-tools h3{font-size:16px}.iv-tools p{font-size:14px}.iv-approach{gap:35px}.iv-approach-art{height:350px}.iv-faq{gap:35px}.iv-faq h2{font-size:35px}.iv-footer-top{gap:25px}.iv-footer-top>p{display:none}.iv-footer-top .iv-wordmark{margin-right:auto}.iv-footer-bottom{flex-direction:column;gap:10px}}
 @media(max-width:600px){.iv-container{padding-left:23px;padding-right:23px}.iv-announcement{font-size:14px;height:32px;gap:6px}.iv-announcement span{display:none}.iv-wordmark{font-size:27px}.iv-wordmark svg{width:25px}.iv-nav-actions{gap:17px}.iv-nav-actions>.iv-btn{display:none}.iv-signin{font-size:14px;gap:6px}.iv-hero{grid-template-columns:1fr;padding-top:24px;padding-bottom:42px;gap:38px}.iv-hero h1{font-size:73px;letter-spacing:-3.7px;line-height:1; margin:25px 0}.iv-hero-copy>p{font-size:16px;max-width:340px}.iv-hero-actions{gap:20px;margin-top:25px}.iv-hero .iv-btn{font-size:14px;padding:16px 20px;gap:20px}.iv-hero .iv-text-btn{font-size:14px;gap:8px}.iv-hero-footnote{margin-top:23px;font-size:14px}.iv-hero-art{height:410px;margin-left:20px;margin-right:0}.iv-hero-art>img{object-position:center 43%}.iv-portfolio{width:250px;bottom:25px;left:-18px}.iv-photo-caption span:last-child{display:block}.iv-principles{grid-template-columns:1fr;gap:19px;padding-top:23px;padding-bottom:23px;margin:0 23px;padding-left:0;padding-right:0}.iv-principles>div{gap:18px}.iv-principles p{font-size:14px}.iv-principles small{display:inline;font-size:14px;margin-left:9px}.iv-principles>div>span{font-size:23px}.iv-markets{padding-top:57px;padding-bottom:48px}.iv-section-number{display:none}.iv-home h2{font-size:39px}.iv-market-heading{display:block;margin:24px 0}.iv-market-heading>p{font-size:14px;margin-top:20px}.iv-market-tabs{gap:21px}.iv-market-tabs>button{font-size:14px;gap:7px;white-space:nowrap}.iv-market-tabs>button>svg{display:none}.iv-market-content{grid-template-columns:1fr;gap:26px;padding-top:27px}.iv-market-copy h3{font-size:27px}.iv-market-copy>p{font-size:14px}.iv-asset-list{padding:21px}.iv-availability{font-size:14px}.iv-invest{padding:46px 0}.iv-invest h2{font-size:37px}.iv-tools{grid-template-columns:1fr;gap:30px;margin-top:35px}.iv-tools article{padding-top:18px}.iv-tool-icon>svg{width:25px}.iv-tools h3{font-size:20px;margin-top:15px}.iv-tools p{font-size:14px;max-width:none;margin-bottom:15px}.iv-explore-note{display:block;margin:16px 0 0;font-size:14px}.iv-approach{grid-template-columns:1fr;padding-top:48px;padding-bottom:48px;gap:35px}.iv-approach-art{height:290px}.iv-arch-three{height:275px}.iv-arch-two{height:215px}.iv-arch-one{height:160px}.iv-arch{width:165px}.iv-approach p{max-width:none}.iv-faq{grid-template-columns:1fr;gap:18px;padding-bottom:50px}.iv-faq h2{font-size:38px}.iv-faq-item>button{font-size:14px}.iv-final{padding:47px 0}.iv-final h2{font-size:43px}.iv-footer{padding-top:32px}.iv-footer-top{flex-wrap:wrap;gap:22px}.iv-footer-top .iv-wordmark{width:100%}.iv-footer-top>button{font-size:14px}.iv-footer-risk{font-size:14px}.iv-footer-bottom{font-size:14px}.iv-nav-links.is-open{padding-left:23px}}
 @media(prefers-reduced-motion:reduce){.iv-home *{scroll-behavior:auto!important;transition:none!important}}
+
+/* Visual polish: shallow depth, tactile motion and a warmer finish */
+.iv-nav{position:sticky;top:0;z-index:40;background:rgba(247,248,242,.82);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid transparent;transition:background .25s ease,border-color .25s ease,box-shadow .25s ease}
+.iv-nav.is-scrolled{background:rgba(247,248,242,.94);border-bottom-color:#dde3d4;box-shadow:0 12px 32px rgba(23,45,36,.08)}
+.iv-announcement{background:linear-gradient(90deg,#e5eadc 0%,#eef1e4 50%,#e5eadc 100%)}
+.iv-btn{transition:background .2s,color .2s,transform .25s cubic-bezier(.2,.8,.3,1),box-shadow .25s ease}
+.iv-btn:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(25,70,55,.22)}
+.iv-btn:active{transform:translateY(0) scale(.985);box-shadow:0 6px 14px rgba(25,70,55,.18)}
+.iv-btn-light:hover{box-shadow:0 12px 28px rgba(229,235,217,.35)}
+.iv-text-btn{transition:color .2s,gap .25s ease}
+.iv-text-btn:hover{gap:18px}
+.iv-hero-art>img{transition:transform .6s cubic-bezier(.2,.8,.3,1)}
+.iv-hero-art:hover>img{transform:translateY(-6px)}
+.iv-asset{transition:background .2s ease,transform .25s ease}
+.iv-asset:hover{transform:translateX(4px)}
+.iv-principles>div{transition:transform .3s ease}
+.iv-principles>div:hover{transform:translateY(-3px)}
+.iv-invest{background:radial-gradient(1000px 620px at 85% -5%,#23513f,#194637 55%)}
+.iv-final{background:radial-gradient(1200px 520px at 50% -10%,#f0f5e4,#e7eddf 60%)}
+.iv-faq-item>button{transition:color .2s,padding-left .25s ease}
+.iv-faq-item>button:hover{color:#194637;padding-left:6px}
+@keyframes iv-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: no-preference){
+.iv-hero-art{animation:iv-rise .8s .12s ease both}
+.iv-hero-copy>*{animation:iv-rise .7s ease both}
+.iv-hero-copy>*:nth-child(2){animation-delay:.05s}
+.iv-hero-copy>*:nth-child(3){animation-delay:.1s}
+.iv-hero-copy>*:nth-child(4){animation-delay:.18s}
+.iv-hero-copy>*:nth-child(5){animation-delay:.26s}
+}
+@media (prefers-reduced-motion: reduce){
+.iv-nav{backdrop-filter:none;-webkit-backdrop-filter:none;position:relative}
+.iv-btn:hover,.iv-btn:active,.iv-principles>div:hover,.iv-asset:hover,.iv-hero-art:hover>img{transform:none;box-shadow:none}
+.iv-faq-item>button:hover{padding-left:0}
+}
