@@ -1,3 +1,4 @@
+import {isAuthenticatedSuperAdmin} from './admin-roles.mjs';
 import {randomBytes} from 'node:crypto';
 import {requireCustomerScope} from './admin-customer-management.mjs';
 import {requireAdmin,STAFF_PERMISSIONS} from './admin-roles.mjs';
@@ -22,7 +23,7 @@ export async function manageStaff(sql,user,input,req){
  const role=requireAdmin(user,{permission:'customers'});
  if(role!=='super_admin'&&input.operation!=='setup.send'&&(input.operation!=='user.create'||input.role!=='customer'||!Array.isArray(input.permissions)||input.permissions.length!==0||input.revision!==0))throw new HttpError(403,'Limited Admin may only create customer accounts without staff permissions. Staff changes require Super Admin.');
  if(!uuid(input.requestId)||!['user.create','staff.set','setup.send'].includes(input.operation)||typeof input.reason!=='string'||input.reason.trim().length<10||input.reason.length>2000)throw new HttpError(400,'Provide a request ID, supported operation and reason of 10–2,000 characters.');
- if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
+ if(!isAuthenticatedSuperAdmin(user)&&!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
  const id=input.operation==='user.create'?input.requestId:input.userId;
  if(!uuid(id))throw new HttpError(400,'Select a valid account.');
  if(role!=='super_admin'&&input.operation==='setup.send'){await requireCustomerScope(sql,user,id);const target=(await sql`SELECT id FROM app_users WHERE id=${id} AND NOT EXISTS(SELECT 1 FROM staff_access WHERE user_id=${id} AND active)`)[0];if(!target||bootstrap(id)||(process.env.FUNDING_ADMIN_IDS||'').split(',').map(v=>v.trim()).includes(id))throw new HttpError(403,'Setup links are limited to customer accounts.');}

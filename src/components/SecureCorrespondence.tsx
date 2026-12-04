@@ -1,3 +1,4 @@
+import AdminPasswordGate from './AdminPasswordGate';
 import {useCallback,useEffect,useState,useRef,type FormEvent} from 'react';
 import {api} from '../services/api';
 import PasswordInput from './PasswordInput';
@@ -37,7 +38,7 @@ export default function SecureCorrespondence({customerId,onDirtyChange}:{custome
  {operation==='notice.publish'&&<><label>Notice title<input aria-label="Notice title" required minLength={3} maxLength={120} value={title} onChange={e=>setTitle(e.target.value)}/></label><label>Notice text<textarea aria-label="Notice text" required minLength={1} maxLength={2000} value={body} onChange={e=>setBody(e.target.value)}/></label></>}
  {operation==='notice.withdraw'&&<label>Targeted notice<select required aria-label="Targeted notice" value={noticeId} onChange={e=>setNoticeId(e.target.value)}><option value="">Choose active notice</option>{data.notices.filter(n=>n.active).map(n=><option key={n.id} value={n.id}>{n.title}</option>)}</select></label>}
  {staff&&<label>Internal communication reason<textarea aria-label="Internal communication reason" required minLength={10} maxLength={2000} value={reason} onChange={e=>setReason(e.target.value)}/></label>}</fieldset>
- {staff&&<label>Confirm communication password<PasswordInput required autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>}<button className="db-btn" disabled={busy||(['message.send','thread.status'].includes(operation)&&!data.thread)}>{locked?'Retry same communication':'Save secure communication'}</button></form>}
+ {staff&&<AdminPasswordGate><label>Confirm communication password<PasswordInput required autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label></AdminPasswordGate>}<button className="db-btn" disabled={busy||(['message.send','thread.status'].includes(operation)&&!data.thread)}>{locked?'Retry same communication':'Save secure communication'}</button></form>}
  {!staff&&data.thread?.status==='closed'&&<p>This conversation is closed. Contact support to open a new request.</p>}
  {locked&&<><p>Request: {requestId}. Refresh and reconcile before starting another operation.</p><button className="db-btn" disabled={busy} onClick={()=>{if(window.confirm('Have you reconciled this request against the conversation or notices?'))reset();}}>Start another communication</button></>}
  </>}

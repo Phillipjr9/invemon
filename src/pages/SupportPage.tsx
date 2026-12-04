@@ -1,3 +1,5 @@
+import AdminPasswordGate,{SuperAdminContext} from '../components/AdminPasswordGate';
+import {useContext} from 'react';
 import PasswordInput from '../components/PasswordInput';
 import ContactLinks from '../components/ContactLinks';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -12,6 +14,7 @@ const date = (value: string) => new Date(value).toLocaleString();
 const statusLabel = (value: string) => value.replace(/_/g, ' ');
 
 export default function SupportPage({ signedIn, onBack, onLogin }: { signedIn: boolean; onBack: () => void; onLogin: () => void }) {
+ const superAdmin=useContext(SuperAdminContext);
  const [staff, setStaff] = useState(false), [tickets, setTickets] = useState<Ticket[]>([]), [selected, setSelected] = useState('');
  const [ticket, setTicket] = useState<Ticket | null>(null), [messages, setMessages] = useState<Message[]>([]);
  const [reload, setReload] = useState(0), [loading, setLoading] = useState(false), [detailLoading, setDetailLoading] = useState(false);
@@ -68,10 +71,10 @@ export default function SupportPage({ signedIn, onBack, onLogin }: { signedIn: b
      <ol className="support-messages">{messages.map(message => <li key={message.id}><article className={`support-message ${message.visibility === 'internal' ? 'is-internal' : ''}`}><span>{message.actor_role === 'staff' ? 'Support team' : 'Customer'}{message.visibility === 'internal' ? ' · INTERNAL NOTE' : ''}</span><p>{message.message}</p><small>{date(message.created_at)}</small></article></li>)}</ol>
      <p className="support-fine">Original request plus up to 100 recent messages. A customer-visible staff reply may generate an email notice; message content stays here and delivery is not guaranteed.</p>
      <form className="support-form" onSubmit={event => void update('reply', event)}><label>{staff && visibility === 'internal' ? 'Internal note' : 'Reply'}<textarea aria-label={staff && visibility === 'internal' ? 'Internal note' : 'Reply'} required maxLength={4000} rows={4} value={draft} onChange={event => setDraft(event.target.value)} /></label>
-      {staff && <><label>Visibility<select aria-label="Visibility" value={visibility} onChange={event => setVisibility(event.target.value)}><option value="public">Customer-visible reply</option><option value="internal">Staff-only internal note</option></select></label><label>Confirm staff password<PasswordInput autoComplete="current-password" maxLength={128} required value={password} onChange={event => setPassword(event.target.value)} /></label></>}
+      {staff && <><label>Visibility<select aria-label="Visibility" value={visibility} onChange={event => setVisibility(event.target.value)}><option value="public">Customer-visible reply</option><option value="internal">Staff-only internal note</option></select></label><AdminPasswordGate><label>Confirm staff password<PasswordInput autoComplete="current-password" maxLength={128} required value={password} onChange={event => setPassword(event.target.value)} /></label></AdminPasswordGate></>}
       <button className="db-btn" disabled={busy || detailLoading} type="submit">{visibility === 'internal' ? 'Save internal note' : 'Send reply'}</button>
      </form>
-     {staff && <form className="support-form support-status-form" onSubmit={event => void update('status', event)}><label>Request status<select aria-label="Request status" value={nextStatus} onChange={event => setNextStatus(event.target.value)}>{statuses.map(value => <option key={value} value={value}>{statusLabel(value)}</option>)}</select></label><p className="support-fine">Enter your staff password above to confirm a status change.</p><button className="db-btn" disabled={busy || !password || detailLoading} type="submit">Update status</button></form>}
+     {staff && <form className="support-form support-status-form" onSubmit={event => void update('status', event)}><label>Request status<select aria-label="Request status" value={nextStatus} onChange={event => setNextStatus(event.target.value)}>{statuses.map(value => <option key={value} value={value}>{statusLabel(value)}</option>)}</select></label>{!superAdmin&&<p className="support-fine">Enter your staff password above to confirm a status change.</p>}<button className="db-btn" disabled={busy || (!superAdmin && !password) || detailLoading} type="submit">Update status</button></form>}
     </>}
    </section></div>
   </>}

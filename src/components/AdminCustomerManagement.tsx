@@ -1,3 +1,4 @@
+import AdminPasswordGate from './AdminPasswordGate';
 import AdminStatus from './AdminStatus';
 import {useCallback,useEffect,useState,type FormEvent} from 'react';
 import {api} from '../services/api';
@@ -27,7 +28,7 @@ export default function AdminCustomerManagement({customerId,onDirtyChange}:{cust
  {operation.startsWith('portfolio.')&&<label>Portfolio name<input required minLength={2} maxLength={100} value={label} onChange={e=>setLabel(e.target.value)}/></label>}
  {operation==='portfolio.create'&&<label>Investment option<select aria-label="Investment option" value={strategy} onChange={e=>setStrategy(e.target.value)}><option value="crypto">Crypto portfolio</option><option value="diversified">Diversified investment plan</option><option value="goal_based">Goal-based investment plan</option></select></label>}
  {operation==='portfolio.update'&&<label>Portfolio record status<select aria-label="Portfolio record status" value={status} onChange={e=>setStatus(e.target.value)}><option value="open">Open</option><option value="paused">Paused</option><option value="closed">Closed — permanent record closure</option></select></label>}
- <label>Customer operation reason<textarea required minLength={10} maxLength={2000} value={reason} onChange={e=>setReason(e.target.value)}/></label></fieldset><label>Confirm customer operation password<PasswordInput required autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="db-btn" disabled={busy}>{locked?'Retry same customer operation':'Save customer operation'}</button></form>
+ <label>Customer operation reason<textarea required minLength={10} maxLength={2000} value={reason} onChange={e=>setReason(e.target.value)}/></label></fieldset><AdminPasswordGate><label>Confirm customer operation password<PasswordInput required autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label></AdminPasswordGate><button className="db-btn" disabled={busy}>{locked?'Retry same customer operation':'Save customer operation'}</button></form>
  {locked&&<><p>Request: {requestId}. Fields remain locked until you reconcile the result.</p><button className="db-btn" disabled={busy} onClick={()=>{if(window.confirm('Have you reconciled this request against history?')){setLocked(null);setRequestId(crypto.randomUUID());setReason('');setPassword('');}}}>Start another customer operation</button></>}
  <h4>Customer management history</h4>{!data.events.length?<p>No customer-management operations recorded.</p>:<ul>{data.events.map(e=><li key={e.id}><strong>{e.action}</strong><p>{e.payload.reason}</p><small>{e.created_at} · Actor {e.actor_id} · Request {e.id}</small></li>)}</ul>}</>}
  </section>;

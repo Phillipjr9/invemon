@@ -1,3 +1,4 @@
+import {SuperAdminContext} from './components/AdminPasswordGate';
 import PrivacyChoices from './components/PrivacyChoices';
 import PolicyAcceptance from './components/PolicyAcceptance';
 import LegalPage from './pages/LegalPage';
@@ -48,7 +49,7 @@ export default function App() {
   useEffect(() => {
     if(sessionReady && account?.adminRole && (view==='login'||view==='admin-login'||(account.adminRole==='super_admin'&&view==='dashboard'))) navigate('admin');
   }, [sessionReady, account?.adminRole, view]);
-  return <>
+  return <SuperAdminContext.Provider value={account?.adminRole==='super_admin'}>
     <ThemeToggle />
     {view==='policies'&&<PolicyAcceptance/>}
     {(view==='terms'||view==='privacy'||view==='risk'||view==='funding-conditions')&&<LegalPage documentId={view}/>}
@@ -69,5 +70,5 @@ export default function App() {
     {view === 'dashboard' && sessionReady && <AccountDashboard account={account} onAccount={setAccount} onBack={home} onLogin={login} onSignOut={() => { void (async () => { try { if (SERVER_ACCOUNTS && account?.serverUserId) await accountAction('logout'); localStorage.removeItem('invemon-account'); setAccount(null); home(); } catch (err) { setSessionError(err instanceof Error ? err.message : 'Sign out failed.'); } })(); }} />}
 
     <PrivacyChoices />
-  </>;
+  </SuperAdminContext.Provider>;
 }

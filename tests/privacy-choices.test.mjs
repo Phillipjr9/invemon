@@ -39,6 +39,6 @@ test('no static document loads a tag container before consent',async()=>{
  assert.doesNotMatch(html,/googletagmanager|google-analytics|gtag\(|AW-\d|G-[A-Z0-9]{6,}/i,'index.html must not load tracking before consent');
  for(const file of ['public/robots.txt','public/sitemap.xml']){
   const text=readFileSync(new URL(`../${file}`,import.meta.url),'utf8');
-  assert.doesNotMatch(text,/invenmon/i,`${file} must use the canonical invemon.com domain`);
+  assert.match(text,/www\.invenmon\.com/i,`${file} must use the production Vercel domain`);
  }
 });

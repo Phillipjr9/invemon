@@ -1,3 +1,4 @@
+import {isAuthenticatedSuperAdmin} from './admin-roles.mjs';
 import {requireAdmin} from './admin-roles.mjs';
 import { createHmac,timingSafeEqual } from 'node:crypto';
 import { HttpError,db,checkPassword,randomUUID,sha } from './core.mjs';
@@ -69,7 +70,7 @@ export async function createProductionInvoice(user,amount){
 export function providerInvoiceUrlForProduction(input){try{const url=new URL(input);if(url.protocol!=='https:'||url.username||url.password||url.port||url.hostname!=='nowpayments.io')throw new Error();return url.href;}catch{throw new HttpError(502,'Provider returned an unrecognized production checkout URL.');}}
 export async function updateBankInstructions(user,input){
  requireAdmin(user,{permission:'deposits'});
- if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
+ if(!isAuthenticatedSuperAdmin(user)&&!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
  const instructions=validateBankInstructions(input.instructions),sql=db();
  // Serialize edits and reject stale revisions. Never publish instructions to customers yet.
  const rows=await sql`INSERT INTO bank_instruction_versions(previous_revision,instructions,updated_by)

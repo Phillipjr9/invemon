@@ -1,3 +1,4 @@
+import {isAuthenticatedSuperAdmin} from './admin-roles.mjs';
 import {HttpError,checkPassword} from './core.mjs';
 import {requireAdmin} from './admin-roles.mjs';
 import {attemptUserNotifications} from './notifications.mjs';
@@ -66,7 +67,7 @@ export async function promotionAdminView(sql,user,query={}){
 }
 export async function managePromotion(sql,user,input){
  requireAdmin(user,{superOnly:true});
- if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
+ if(!isAuthenticatedSuperAdmin(user)&&!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
  if(input.operation==='configure'){
   if(typeof input.signupEnabled!=='boolean'||typeof input.referralEnabled!=='boolean'||!Number.isInteger(input.revision)||input.revision<1)throw new HttpError(400,'Invalid promotion settings.');
   const signupCents=amountCents(input.signupAmount,100000000,'Sign-up reward');

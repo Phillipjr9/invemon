@@ -22,7 +22,7 @@ export function validateDestination(input){
  }
  const holder=text(input.holder,100),bankName=text(input.bankName,100),routing=String(input.routing||''),account=String(input.account||'');
  const sum=/^\d{9}$/.test(routing)?[3,7,1,3,7,1,3,7,1].reduce((n,w,i)=>n+w*Number(routing[i]),0):0;
- if(asset!=='USD:BANK'||!holder||!bankName||!/^\d{9}$/.test(routing)||/^0+$/.test(routing)||sum%10!==0||!/^\d{4,17}$/.test(account)||!['checking','savings'].includes(input.accountType))throw new HttpError(400,'Provide valid US bank details, routing checksum, account type and USD:BANK asset.');
+ if(!['USD','USD:BANK'].includes(asset)||!holder||!bankName||!/^\d{9}$/.test(routing)||/^0+$/.test(routing)||sum%10!==0||!/^\d{4,17}$/.test(account)||!['checking','savings'].includes(input.accountType))throw new HttpError(400,'Provide valid US bank details, routing checksum, account type and a USD or USD:BANK asset.');
  return {label,asset,kind,masked:`${kind.toUpperCase()} · …${account.slice(-4)}`,details:{holder,bankName,routing,account,accountType:input.accountType}};
 }
 export function atomicWithdrawalAmount(amount,decimals){

@@ -104,28 +104,32 @@ test('referral credit is withdrawable immediately while the locked signup bonus 
  process.env.WITHDRAWALS_ENABLED='true';const {POLICY_DIGEST}=await import('../server/legal.mjs');await pg.query("INSERT INTO legal_policy_bundles(version,digest,documents) VALUES($1,$2,'{}'::jsonb) ON CONFLICT(version) DO NOTHING",[POLICY_VERSION,POLICY_DIGEST]);await pg.query("INSERT INTO account_policy_acceptances(user_id,policy_version,policy_digest,terms_accepted,privacy_acknowledged,risk_acknowledged,adult_confirmed,source) VALUES($1,$2,$3,true,true,true,true,'account')",[referrer,POLICY_VERSION,POLICY_DIGEST]);
  const {default:withdrawals}=await import('../server/routes/withdrawals.mjs');
  const wcall=async(data,token)=>{let status=200,body;await withdrawals({method:'POST',body:data,headers:{cookie:`__Host-invemon-session=${token}`,origin:process.env.APP_ORIGIN,'content-type':'application/json','x-forwarded-for':`wd-${++seq}`}},{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;}});return{status,body};};
- // Encrypted destination fixture: the helper requires the deployment key.
+ // Save real USD bank destinations via the same API used by customers.
  process.env.WITHDRAWAL_ENCRYPTION_KEY='e'.repeat(64);
- const {encryptDestination}=await import('../server/withdrawals.mjs');
- const destination=randomUUID();
- await pg.query("INSERT INTO withdrawal_destinations(id,user_id,kind,asset,label,masked,encrypted_details) VALUES($1,$2,'ach','USD','Test bank','ACH · …6789',$3)",[destination,referrer,encryptDestination({account:'123456789'},referrer,destination)]);
- const result=await wcall({action:'request',id:destination,amount:'250.00',requestKey:randomUUID(),currentPassword:password},refToken);
- assert.equal(result.status,201,'referral credit needs no admin approval');
-
+ const bank={action:'save-destination',kind:'ach',asset:'USD',label:'Test bank',holder:'Test Customer',bankName:'Test bank',routing:'021000021',account:'123456789',accountType:'checking',currentPassword:password};
+ const saved=await wcall(bank,refToken);assert.equal(saved.status,201);
+ const result=await wcall({action:'request',id:saved.body.id,amount:'250.00',requestKey:randomUUID(),currentPassword:password},refToken);
+ assert.equal(result.status,201,'referral credit can be requested without bonus approval');
+ assert.equal(result.body.payoutInitiated,false,'withdrawal still needs admin review');
  assert.equal((await usd(referrer)).available_units,'0');
  // A brand-new signup bonus is credited but locked until approval.
  const fresh=await register('locked-bonus@example.invalid');assert.equal(fresh.status,201);
- const freshId=fresh.body.account.serverUserId;
+ const freshId=fresh.body.account.serverUserId,freshToken='d'.repeat(64);
+ await pg.query("UPDATE app_users SET email_verified_at=now(),mfa_secret='test' WHERE id=$1",[freshId]);
+ await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[sha(freshToken),freshId]);
  assert.equal((await usd(freshId)).total_units,'100000');
  assert.equal((await usd(freshId)).available_units,'0','pending signup bonus stays out of the available balance');
  const locked=(await pg.query("SELECT r.id FROM promotion_rewards r WHERE r.user_id=$1 AND r.kind='signup' AND NOT EXISTS(SELECT 1 FROM promotion_decisions d WHERE d.reward_id=r.id)",[freshId])).rows[0];
  assert.ok(locked,'the signup bonus awaits Super Admin approval');
- const freshDestination=randomUUID();
- await pg.query("INSERT INTO withdrawal_destinations(id,user_id,kind,asset,label,masked,encrypted_details) VALUES($1,$2,'ach','USD','Test bank','ACH · …6789',$3)",[freshDestination,freshId,encryptDestination({account:'123456789'},freshId,freshDestination)]);
- const blocked=await wcall({action:'request',id:freshDestination,amount:'1000.00',requestKey:randomUUID(),currentPassword:password},(await pg.query('SELECT token_hash FROM app_sessions WHERE user_id=$1',[freshId])).rows[0]?.token_hash?'':'');
- assert.ok([401,403].includes(blocked.status),'locked bonus cannot be withdrawn without a session');
+ const freshDestination=await wcall(bank,freshToken);assert.equal(freshDestination.status,201);
+ const blocked=await wcall({action:'request',id:freshDestination.body.id,amount:'1000.00',requestKey:randomUUID(),currentPassword:password},freshToken);
+ assert.equal(blocked.status,409,'authenticated user cannot reserve locked signup credit');
  assert.equal((await pg.query('SELECT count(*)::int n FROM withdrawal_requests WHERE user_id=$1',[freshId])).rows[0].n,0);
  assert.equal((await pg.query("SELECT count(*)::int n FROM fund_reservations r WHERE r.user_id=$1 AND r.purpose<>'withdrawal'",[freshId])).rows[0].n,0);
+ assert.equal((await decide(locked.id)).status,200,'Super Admin unlocks the signup bonus');
+ const unlocked=await wcall({action:'request',id:freshDestination.body.id,amount:'1000.00',requestKey:randomUUID(),currentPassword:password},freshToken);
+ assert.equal(unlocked.status,201);assert.equal(unlocked.body.payoutInitiated,false,'bonus approval is separate from withdrawal approval');
+ assert.equal((await pg.query('SELECT state FROM fund_reservation_states WHERE id=$1',[unlocked.body.id])).rows[0].state,'held');
 });
 
 test('refunded deposits block new sign-off and allow clawing back a credited referral',async()=>{

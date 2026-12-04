@@ -4,7 +4,7 @@ import ContactLinks from '../components/ContactLinks';
 import LegalLinks from '../components/LegalLinks';
 import './legal-page.css';
 import AssetLogo from '../components/AssetLogo';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Icon from '../components/Icon';
 import './home.css';
 import { MobileShowcase, OriginalPhotography } from '../components/VisualSections';
