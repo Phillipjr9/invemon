@@ -7,8 +7,9 @@
 @media(prefers-reduced-motion:reduce){.iv-home *{scroll-behavior:auto!important;transition:none!important}}
 
 /* Visual polish: shallow depth, tactile motion and a warmer finish */
-.iv-nav{position:sticky;top:0;z-index:40;background:rgba(247,248,242,.82);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid transparent;transition:background .25s ease,border-color .25s ease,box-shadow .25s ease}
-.iv-nav.is-scrolled{background:rgba(247,248,242,.94);border-bottom-color:#dde3d4;box-shadow:0 12px 32px rgba(23,45,36,.08)}
+/* Match the page in both themes rather than tinting the navigation and logo. */
+.iv-nav{position:sticky;top:0;z-index:40;background:var(--iv-paper);border-bottom:1px solid transparent;transition:border-color .25s ease}
+.iv-nav.is-scrolled{border-bottom-color:var(--iv-muted)}
 .iv-announcement{background:linear-gradient(90deg,#e5eadc 0%,#eef1e4 50%,#e5eadc 100%)}
 .iv-btn{transition:background .2s,color .2s,transform .25s cubic-bezier(.2,.8,.3,1),box-shadow .25s ease}
 .iv-btn:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(25,70,55,.22)}

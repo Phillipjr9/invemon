@@ -25,6 +25,7 @@ export default function App() {
   const [view, setView] = useState<View>(getView);
   const [sessionReady, setSessionReady] = useState(!SERVER_ACCOUNTS);
   const [sessionError, setSessionError] = useState('');
+  const [signingOut, setSigningOut] = useState(false);
   const [account, setAccount] = useState<InvestmentAccount | null>(() => {
     if (SERVER_ACCOUNTS) return null;
     try { return JSON.parse(localStorage.getItem('invemon-account') || 'null'); } catch { return null; }
@@ -46,6 +47,16 @@ export default function App() {
   const signup = () => navigate('signup');
   const login = () => navigate('login');
   const dashboard = () => navigate('dashboard');
+  const signOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true); setSessionError('');
+    try {
+      if (SERVER_ACCOUNTS && account?.serverUserId) await accountAction('logout');
+      try { localStorage.removeItem('invemon-account'); } catch { /* The server session is already revoked. */ }
+      setAccount(null); home();
+    } catch (err) { setSessionError(err instanceof Error ? err.message : 'Sign out failed.'); }
+    finally { setSigningOut(false); }
+  };
   useEffect(() => {
     if(sessionReady && account?.adminRole && (view==='login'||view==='admin-login'||(account.adminRole==='super_admin'&&view==='dashboard'))) navigate('admin');
   }, [sessionReady, account?.adminRole, view]);
@@ -55,7 +66,7 @@ export default function App() {
     {(view==='terms'||view==='privacy'||view==='risk'||view==='funding-conditions')&&<LegalPage documentId={view}/>}
     {view === 'admin' && !sessionReady && <main className="login-main" role="status">Checking your account session…</main>}
     {view === 'admin' && sessionReady && !account && <main className="login-main"><h1>Admin sign-in required</h1><a className="db-btn" href="#admin-login">Sign in to administration</a></main>}
-    {view === 'admin' && sessionReady && account && <AdminPage />}
+    {view === 'admin' && sessionReady && account && <AdminPage onSignOut={() => void signOut()} signingOut={signingOut} />}
     {view === 'withdrawals' && !sessionReady && <main className="login-main" role="status">Checking your account session…</main>}
     {view === 'withdrawals' && sessionReady && <WithdrawalsPage key={account?.serverUserId||'signed-out'} userId={account?.serverUserId} />}
     {view === 'funding' && !sessionReady && <main className="login-main" role="status">Checking your account session…</main>}
@@ -67,7 +78,7 @@ export default function App() {
     {SERVER_ACCOUNTS && (view === 'signup' || view === 'login' || view === 'admin-login') && <ServerAuthPage key={view} register={view === 'signup'} onBack={home} onSwitch={view === 'signup' ? login : signup} onComplete={next => { setAccount(next); setSessionError(''); navigate(next.adminRole || view==='admin-login' ? 'admin' : 'dashboard'); }} />}
     {sessionError && <div role="alert" className="account-service-notice">{sessionError} <button type="button" onClick={() => window.location.reload()}>Retry connection</button></div>}
     {view === 'dashboard' && !sessionReady && <main className="login-main" role="status">Checking your account session…</main>}
-    {view === 'dashboard' && sessionReady && <AccountDashboard account={account} onAccount={setAccount} onBack={home} onLogin={login} onSignOut={() => { void (async () => { try { if (SERVER_ACCOUNTS && account?.serverUserId) await accountAction('logout'); localStorage.removeItem('invemon-account'); setAccount(null); home(); } catch (err) { setSessionError(err instanceof Error ? err.message : 'Sign out failed.'); } })(); }} />}
+    {view === 'dashboard' && sessionReady && <AccountDashboard account={account} onAccount={setAccount} onBack={home} onLogin={login} onSignOut={() => void signOut()} signingOut={signingOut} />}
 
     <PrivacyChoices />
   </SuperAdminContext.Provider>;

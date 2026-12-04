@@ -21,3 +21,13 @@ test('admin password prompts remain visible to limited staff but not Super Admin
  const render=value=>renderToString(React.createElement(SuperAdminContext.Provider,{value},React.createElement(Gate,null,React.createElement('input',{type:'password'}))));
  assert.match(render(false),/password/);assert.doesNotMatch(render(true),/password/);
 });
+
+test('homepage navigation background follows the page theme without a tinted overlay',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const css=await readFile('src/pages/home.css','utf8');
+ const nav=css.match(/\.iv-nav\{position:sticky;[^}]+\}/)?.[0];
+ const scrolled=css.match(/\.iv-nav\.is-scrolled\{[^}]+\}/)?.[0];
+ assert.ok(nav);assert.match(nav,/background:var\(--iv-paper\)/);
+ assert.doesNotMatch(nav,/backdrop-filter:\s*blur/);
+ assert.ok(scrolled);assert.doesNotMatch(scrolled,/background\s*:/);
+});
