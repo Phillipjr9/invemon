@@ -1,5 +1,5 @@
 export const OPTIONAL_TAG_CHOICE_KEY = 'invemon-optional-tags-v1';
-export const OPTIONAL_TAG_CONTAINER = 'GTM-TBGP24RM';
+export const OPTIONAL_TAG_CONTAINER = 'GTM-WT6SZDWL';
 export type OptionalTagChoice = 'allowed' | 'rejected';
 
 let tagStarted = false;
