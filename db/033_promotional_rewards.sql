@@ -1,21 +1,24 @@
--- Promotional credits are not cash, not a ledger asset, and cannot be traded or withdrawn.
--- Programs start disabled and only explicit, audited Super Admin approval credits rewards.
+-- Promotional programs are configured by Super Admin and stored separately from
+-- ledger cash. This migration installs them disabled; migration 041 activates the
+-- $1,000 / $250 defaults, credits approved USD bonuses and enables auto-approved
+-- referral credits. A recorded decision (approval) still gates every credit.
+-- The referral cap matches 041 so the complete runner can be safely reapplied.
 CREATE TABLE IF NOT EXISTS promotion_settings (
  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
  signup_enabled boolean NOT NULL DEFAULT false,
  referral_enabled boolean NOT NULL DEFAULT false,
  signup_amount_cents bigint NOT NULL DEFAULT 100000 CHECK(signup_amount_cents BETWEEN 1 AND 100000000),
- referral_amount_cents bigint NOT NULL DEFAULT 15000 CHECK(referral_amount_cents BETWEEN 1 AND 15000),
+ referral_amount_cents bigint NOT NULL DEFAULT 25000 CHECK(referral_amount_cents BETWEEN 1 AND 100000000),
  revision integer NOT NULL DEFAULT 1 CHECK(revision>0),
  updated_by uuid REFERENCES app_users(id), updated_at timestamptz NOT NULL DEFAULT now()
 );
 -- Also support local installations of the earlier, not-yet-released version.
 ALTER TABLE promotion_settings ADD COLUMN IF NOT EXISTS signup_amount_cents bigint NOT NULL DEFAULT 100000;
-ALTER TABLE promotion_settings ADD COLUMN IF NOT EXISTS referral_amount_cents bigint NOT NULL DEFAULT 15000;
+ALTER TABLE promotion_settings ADD COLUMN IF NOT EXISTS referral_amount_cents bigint NOT NULL DEFAULT 25000;
 ALTER TABLE promotion_settings DROP CONSTRAINT IF EXISTS promotion_settings_signup_amount_check;
 ALTER TABLE promotion_settings ADD CONSTRAINT promotion_settings_signup_amount_check CHECK(signup_amount_cents BETWEEN 1 AND 100000000);
 ALTER TABLE promotion_settings DROP CONSTRAINT IF EXISTS promotion_settings_referral_amount_check;
-ALTER TABLE promotion_settings ADD CONSTRAINT promotion_settings_referral_amount_check CHECK(referral_amount_cents BETWEEN 1 AND 15000);
+ALTER TABLE promotion_settings ADD CONSTRAINT promotion_settings_referral_amount_check CHECK(referral_amount_cents BETWEEN 1 AND 100000000);
 INSERT INTO promotion_settings(singleton) VALUES(true) ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS promotion_codes (
  user_id uuid PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
@@ -49,11 +52,11 @@ CREATE TABLE IF NOT EXISTS promotion_decisions (
 CREATE TABLE IF NOT EXISTS promotion_setting_events (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), actor_id uuid NOT NULL REFERENCES app_users(id),
  signup_enabled boolean NOT NULL, referral_enabled boolean NOT NULL,
- signup_amount_cents bigint NOT NULL DEFAULT 100000, referral_amount_cents bigint NOT NULL DEFAULT 15000,
+ signup_amount_cents bigint NOT NULL DEFAULT 100000, referral_amount_cents bigint NOT NULL DEFAULT 25000,
  revision integer NOT NULL UNIQUE, created_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE promotion_setting_events ADD COLUMN IF NOT EXISTS signup_amount_cents bigint NOT NULL DEFAULT 100000;
-ALTER TABLE promotion_setting_events ADD COLUMN IF NOT EXISTS referral_amount_cents bigint NOT NULL DEFAULT 15000;
+ALTER TABLE promotion_setting_events ADD COLUMN IF NOT EXISTS referral_amount_cents bigint NOT NULL DEFAULT 25000;
 REVOKE ALL ON promotion_settings,promotion_codes,promotion_referrals,promotion_rewards,promotion_decisions,promotion_setting_events FROM PUBLIC;
 DROP TRIGGER IF EXISTS promotion_rewards_immutable ON promotion_rewards;
 CREATE TRIGGER promotion_rewards_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON promotion_rewards FOR EACH STATEMENT EXECUTE FUNCTION ledger_immutable();
@@ -128,7 +131,7 @@ DROP FUNCTION IF EXISTS promotion_configure(uuid,integer,boolean,boolean);
 CREATE OR REPLACE FUNCTION promotion_configure(p_actor uuid,p_revision integer,p_signup boolean,p_referral boolean,p_signup_cents bigint,p_referral_cents bigint) RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE next_revision integer;
 BEGIN
- IF p_signup_cents IS NULL OR p_referral_cents IS NULL OR p_signup_cents NOT BETWEEN 1 AND 100000000 OR p_referral_cents NOT BETWEEN 1 AND 15000 THEN RAISE EXCEPTION 'Invalid promotion amounts' USING ERRCODE='22023'; END IF;
+ IF p_signup_cents IS NULL OR p_referral_cents IS NULL OR p_signup_cents NOT BETWEEN 1 AND 100000000 OR p_referral_cents NOT BETWEEN 1 AND 100000000 THEN RAISE EXCEPTION 'Invalid promotion amounts' USING ERRCODE='22023'; END IF;
  UPDATE promotion_settings SET signup_enabled=p_signup,referral_enabled=p_referral,signup_amount_cents=p_signup_cents,referral_amount_cents=p_referral_cents,revision=revision+1,updated_by=p_actor,updated_at=now()
  WHERE singleton=true AND revision=p_revision RETURNING revision INTO next_revision;
  IF NOT FOUND THEN RAISE EXCEPTION 'Promotion settings changed' USING ERRCODE='40001'; END IF;

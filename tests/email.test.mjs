@@ -122,11 +122,17 @@ test('promotion templates show exact snapshot amounts, instructions, status and 
  for(const kind of ['signup','referrer','invitee'])for(const status of ['pending','approved','rejected']){
   const mail=renderEmail(`promotion_reward_${status}`,{name:'<script>alert(1)</script>',reference:'<img src=x>',amountCents:'250025',rewardKind:kind},'https://invemon.example');
   for(const output of [mail.text,mail.html]){
-   assert.ok(output.includes('$2,500.25'));assert.match(output,/Dashboard/);assert.match(output,/display-only/);assert.match(output,/withdrawn/);
+   assert.ok(output.includes('$2,500.25'));assert.match(output,/Dashboard/);
    assert.doesNotMatch(output,/admin/i);
-   if(status==='pending'){assert.match(output,/pending review/);assert.match(output,/not yet been approved/);if(kind!=='signup')assert.match(output,/first qualifying deposit/);}
-   if(status==='approved')assert.match(output,/approved/);
-   if(status==='rejected')assert.match(output,/not approved/);
+   if(status==='rejected'){
+    assert.match(output,/not approved/);assert.match(output,/reversed/);assert.match(output,/USD balance/);assert.doesNotMatch(output,/withdrawable/);
+   }else{
+    assert.match(output,/USD portfolio balance/);
+    if(status==='pending')assert.match(output,/locked/);
+    else assert.match(output,/withdrawable/);
+   }
+   if(status!=='rejected')assert.match(output,/withdraw/);
+   if(status==='pending'&&kind!=='signup')assert.match(output,/first qualifying deposit/);
   }
   assert.doesNotMatch(mail.subject,/admin/i);assert.ok(!mail.html.includes('<script>'));assert.ok(!mail.html.includes('<img src=x>'));
  }
@@ -153,5 +159,5 @@ test('pending reward delivery retries with the same idempotency key and recorded
  await pg.query("UPDATE email_outbox SET next_attempt_at=now() WHERE user_id=$1",[person]);providerStatus=200;
  assert.equal((await notifications.dispatchNotifications({userId:person})).accepted,1);assert.equal(calls.length,2);
  assert.equal(calls[0].options.headers['Idempotency-Key'],calls[1].options.headers['Idempotency-Key']);
- const content=JSON.parse(calls[1].options.body);assert.deepEqual(content.to,['pending-reward@example.invalid']);assert.match(content.text,/\$50\.00/);assert.match(content.text,/not yet been approved/);
+ const content=JSON.parse(calls[1].options.body);assert.deepEqual(content.to,['pending-reward@example.invalid']);assert.match(content.text,/\$50\.00/);assert.match(content.text,/locked/);
 });

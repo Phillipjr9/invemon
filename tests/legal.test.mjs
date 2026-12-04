@@ -7,6 +7,8 @@ for(const file of fs.readdirSync(new URL('../db/',import.meta.url)).filter(n=>n.
 function query(text,values=[]){return{text,values,then(resolve,reject){return pg.query(text,values).then(r=>r.rows).then(resolve,reject);}};}
 const sql=(parts,...values)=>query(parts.reduce((s,p,i)=>s+p+(i<values.length?`$${i+1}`:''),''),values);
 sql.transaction=statements=>pg.transaction(async tx=>{const rows=[];for(const s of statements)rows.push((await tx.query(s.text,s.values)).rows);return rows;});
+// Keep the promotional bonus off: these fixtures assert generic signup email counts.
+await pg.query("UPDATE promotion_settings SET signup_enabled=false,referral_enabled=false,revision=2");
 mock.module('@neondatabase/serverless',{namedExports:{neon:()=>sql}});
 process.env.DATABASE_URL='postgresql://test';process.env.APP_ORIGIN='https://invemon.example';process.env.NODE_ENV='production';
 const {default:handler}=await import('../server/routes/account.mjs');

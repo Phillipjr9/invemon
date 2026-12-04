@@ -10,6 +10,10 @@ function query(text, values=[]) {
 }
 function sql(parts,...values){return query(parts.reduce((s,p,i)=>s+p+(i<values.length?`$${i+1}`:''),''),values);}
 sql.transaction=async statements=>pg.transaction(async tx=>{const results=[];for(const s of statements)results.push((await tx.query(s.text,s.values)).rows);return results;});
+// These fixtures exercise generic account behaviour; keep the promotional
+// bonus off so accounts stay ledger-free (bonus retention is covered by
+// tests/promotions.test.mjs).
+await pg.query("UPDATE promotion_settings SET signup_enabled=false,referral_enabled=false,revision=2");
 mock.module('@neondatabase/serverless',{namedExports:{neon:()=>sql}});
 process.env.DATABASE_URL='postgresql://test-only';process.env.APP_ORIGIN='https://invemon.example';process.env.NODE_ENV='production';
 const {default:auth}=await import('../server/routes/account.mjs');

@@ -21,10 +21,15 @@ export function promotionRegistration(sql,userId,input){
 export async function promotionOverview(sql,user){
  const [settings]=await sql`SELECT signup_enabled,referral_enabled,signup_amount_cents::text AS signup_amount_cents,referral_amount_cents::text AS referral_amount_cents FROM promotion_settings WHERE singleton=true`;
  const [code]=await sql`SELECT code FROM promotion_codes WHERE user_id=${user.id}`;
- const rewards=await sql`SELECT r.id,r.kind,r.amount_cents::text AS amount_cents,r.created_at,coalesce(d.decision,'pending') AS status
-  FROM promotion_rewards r LEFT JOIN promotion_decisions d ON d.reward_id=r.id WHERE r.user_id=${user.id} ORDER BY r.created_at DESC,r.id DESC LIMIT 100`;
+ const rewards=await sql`SELECT r.id,r.kind,r.amount_cents::text AS amount_cents,r.created_at,coalesce(d.decision,'pending') AS status,
+  (c.reward_id IS NOT NULL) AS credited,
+  (r.kind='signup' AND d.reward_id IS NULL AND c.reward_id IS NOT NULL) AS locked
+  FROM promotion_rewards r LEFT JOIN promotion_decisions d ON d.reward_id=r.id
+  LEFT JOIN promotion_reward_credits c ON c.reward_id=r.id WHERE r.user_id=${user.id} ORDER BY r.created_at DESC,r.id DESC LIMIT 100`;
  const [balance]=await sql`SELECT coalesce(sum(r.amount_cents),0)::text AS cents FROM promotion_rewards r JOIN promotion_decisions d ON d.reward_id=r.id AND d.decision='approved' WHERE r.user_id=${user.id}`;
- return {settings,code:code?.code||null,rewards,balanceCents:balance.cents,limit:100,notice:'Promotional credit is not cash, cannot be withdrawn, transferred or traded, and is separate from wallet funds. Rewards require Super Admin approval.'};
+ const [locked]=await sql`SELECT coalesce(sum(c.units),0)::text AS cents FROM promotion_reward_credits c JOIN promotion_rewards r ON r.id=c.reward_id LEFT JOIN promotion_decisions d ON d.reward_id=r.id WHERE c.user_id=${user.id} AND r.kind='signup' AND d.reward_id IS NULL`;
+ const [withdrawable]=await sql`SELECT coalesce(sum(c.units),0)::text AS cents FROM promotion_reward_credits c JOIN promotion_rewards r ON r.id=c.reward_id JOIN promotion_decisions d ON d.reward_id=r.id AND d.decision='approved' WHERE c.user_id=${user.id}`;
+ return {settings,code:code?.code||null,rewards,balanceCents:balance.cents,lockedCents:locked.cents,withdrawableCents:withdrawable.cents,limit:100,notice:'Bonuses are credited to your USD portfolio balance. The sign-up bonus stays locked until a Super Admin approves it; referral bonuses are withdrawable as soon as they are credited. Withdrawals still require verified email, MFA and manual review.'};
 }
 export async function createPromotionCode(sql,user){
  const [settings]=await sql`SELECT referral_enabled FROM promotion_settings WHERE singleton=true`;
@@ -41,15 +46,16 @@ export async function promotionAdminView(sql,user,query={}){
  const [settings]=await sql`SELECT signup_enabled,referral_enabled,signup_amount_cents::text AS signup_amount_cents,referral_amount_cents::text AS referral_amount_cents,revision,updated_at FROM promotion_settings WHERE singleton=true`;
  const rewards=await sql`SELECT r.id,r.kind,r.amount_cents::text AS amount_cents,r.created_at,r.subject_id,r.user_id,u.email,r.funding_id,
   f.provider_status,f.credited_journal_id,(u.email_verified_at IS NOT NULL) AS email_verified,u.access_status,
-  coalesce(d.decision,'pending') AS status,d.actor_id,d.created_at AS decided_at
+  coalesce(d.decision,'pending') AS status,d.actor_id,d.created_at AS decided_at,
+  (c.reward_id IS NOT NULL) AS credited,(r.kind='signup' AND d.reward_id IS NULL AND c.reward_id IS NOT NULL) AS locked
   FROM promotion_rewards r JOIN app_users u ON u.id=r.user_id LEFT JOIN funding_requests f ON f.id=r.funding_id
-  LEFT JOIN promotion_decisions d ON d.reward_id=r.id
+  LEFT JOIN promotion_decisions d ON d.reward_id=r.id LEFT JOIN promotion_reward_credits c ON c.reward_id=r.id
   WHERE (${status}='all' OR coalesce(d.decision,'pending')=${status})
   AND (${term}='' OR strpos(lower(u.email),lower(${term}))>0 OR strpos(lower(r.id::text),lower(${term}))>0 OR strpos(lower(r.user_id::text),lower(${term}))>0 OR strpos(lower(r.subject_id::text),lower(${term}))>0)
   AND (${before}::uuid IS NULL OR (r.created_at,r.id)<(SELECT c.created_at,c.id FROM promotion_rewards c WHERE c.id=${before}::uuid))
   ORDER BY r.created_at DESC,r.id DESC LIMIT 101`;
  const page=rewards.slice(0,100);
- return {settings,rewards:page,nextCursor:rewards.length>100?page[page.length-1].id:null,limit:100,notice:'Credits are promotional only, not cash, tradable assets or withdrawal balances. Verify identity and fraud risk before approving. Provider refunds require manual review.'};
+ return {settings,rewards:page,nextCursor:rewards.length>100?page[page.length-1].id:null,limit:100,notice:'Sign-up bonuses are credited to the USD ledger but locked until you approve them; approval unlocks withdrawal, rejection reverses the credit. Referral bonuses are auto-approved and withdrawable on credit. Verify identity and fraud risk before approving sign-up bonuses. Provider refunds require manual review.'};
 }
 export async function managePromotion(sql,user,input){
  requireAdmin(user,{superOnly:true});
@@ -57,7 +63,7 @@ export async function managePromotion(sql,user,input){
  if(input.operation==='configure'){
   if(typeof input.signupEnabled!=='boolean'||typeof input.referralEnabled!=='boolean'||!Number.isInteger(input.revision)||input.revision<1)throw new HttpError(400,'Invalid promotion settings.');
   const signupCents=amountCents(input.signupAmount,100000000,'Sign-up reward');
-  const referralCents=amountCents(input.referralAmount,15000,'Referral reward');
+  const referralCents=amountCents(input.referralAmount,100000000,'Referral reward');
   try{const [row]=await sql`SELECT promotion_configure(${user.id}::uuid,${input.revision}::integer,${input.signupEnabled},${input.referralEnabled},${signupCents}::bigint,${referralCents}::bigint) AS revision`;return {ok:true,revision:row.revision};}
   catch(error){if(error.code==='40001')throw new HttpError(409,'Promotion settings changed. Reload before saving.');if(error.code==='22023')throw new HttpError(400,'Invalid promotion amount.');throw error;}
  }

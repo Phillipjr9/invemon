@@ -360,6 +360,10 @@ svg { flex-shrink: 0; }
 .account-details dt { color: #737681; }
 .account-details dd { overflow-wrap: anywhere; }
 .sign-out { display: block; margin: 24px auto 0; font-size: 14px; text-decoration: underline; }
+.promotion-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 18px 0; }
+.promotion-totals > div { padding: 12px 14px; border: 1px solid #e4eade; border-radius: 8px; }
+.promotion-totals dt { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: #77876d; }
+.promotion-totals dd { margin: 6px 0 0; font-size: 20px; overflow-wrap: anywhere; }
 
 @media (min-width: 1600px) {
   .site-header { padding-inline: max(24px, calc((100vw - 1552px) / 2)); }
