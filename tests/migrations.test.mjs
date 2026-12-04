@@ -16,7 +16,15 @@ test('actual migration runner applies every numbered migration and safely reappl
  await pg.query("INSERT INTO app_users(id,email,password_hash,profile) VALUES('d70444b0-f89c-4692-bd76-b1d2b9fc7d01','migration@example.invalid','unused','{}')");
  for(const type of ['admin_signup_alert','promotion_reward_pending','promotion_reward_approved','promotion_reward_rejected','withdrawal_sent','withdrawal_completed','withdrawal_failed','withdrawal_refunded'])
   await pg.query("INSERT INTO email_outbox(id,user_id,event_key,type,payload) VALUES(gen_random_uuid(),'d70444b0-f89c-4692-bd76-b1d2b9fc7d01',$1,$1,'{}')",[type]);
+ // Production's older install used generated inline names, including a $150
+ // referral cap. Replaying must remove them before 041 activates $250.
+ await pg.exec(`UPDATE promotion_settings SET signup_enabled=false,referral_enabled=false,referral_amount_cents=15000,revision=1;
+ ALTER TABLE promotion_settings ADD CONSTRAINT promotion_settings_referral_amount_cents_check CHECK(referral_amount_cents BETWEEN 1 AND 15000);
+ ALTER TABLE promotion_settings ADD CONSTRAINT promotion_settings_signup_amount_cents_check CHECK(signup_amount_cents BETWEEN 1 AND 100000000);`);
  await import('../scripts/migrate-neon.mjs?pass=2');
+ const promotion=(await pg.query('SELECT signup_enabled,referral_enabled,signup_amount_cents,referral_amount_cents FROM promotion_settings')).rows[0];
+ assert.deepEqual(promotion,{signup_enabled:true,referral_enabled:true,signup_amount_cents:100000,referral_amount_cents:25000});
+ assert.equal((await pg.query("SELECT count(*)::int n FROM pg_constraint WHERE conrelid='promotion_settings'::regclass AND conname IN ('promotion_settings_signup_amount_cents_check','promotion_settings_referral_amount_cents_check')")).rows[0].n,0);
  assert.equal((await pg.query('SELECT count(*)::int n FROM email_outbox')).rows[0].n,8);
  assert.equal(migrationTransactions,2,'Each complete migration run must be one atomic transaction');
  const functionBody=(await pg.query("SELECT pg_get_functiondef('create_dealer_quote(uuid,uuid,uuid,text)'::regprocedure) AS definition")).rows[0].definition;

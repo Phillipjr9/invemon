@@ -15,6 +15,10 @@ CREATE TABLE IF NOT EXISTS promotion_settings (
 -- Also support local installations of the earlier, not-yet-released version.
 ALTER TABLE promotion_settings ADD COLUMN IF NOT EXISTS signup_amount_cents bigint NOT NULL DEFAULT 100000;
 ALTER TABLE promotion_settings ADD COLUMN IF NOT EXISTS referral_amount_cents bigint NOT NULL DEFAULT 25000;
+-- Older deployed schemas may have PostgreSQL-generated inline CHECK names.
+-- Remove those too, before 041 activates the current $250 referral amount.
+ALTER TABLE promotion_settings DROP CONSTRAINT IF EXISTS promotion_settings_signup_amount_cents_check;
+ALTER TABLE promotion_settings DROP CONSTRAINT IF EXISTS promotion_settings_referral_amount_cents_check;
 ALTER TABLE promotion_settings DROP CONSTRAINT IF EXISTS promotion_settings_signup_amount_check;
 ALTER TABLE promotion_settings ADD CONSTRAINT promotion_settings_signup_amount_check CHECK(signup_amount_cents BETWEEN 1 AND 100000000);
 ALTER TABLE promotion_settings DROP CONSTRAINT IF EXISTS promotion_settings_referral_amount_check;
