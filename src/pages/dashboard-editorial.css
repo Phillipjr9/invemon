@@ -317,5 +317,5 @@
 .db-asset-identity{display:flex;align-items:center;gap:12px}
 /* Always keep the session exit available, including the compact dashboard layout. */
 .db-editorial .db-subbar-actions{display:flex;flex-wrap:wrap}
-.db-editorial .db-subbar-actions>.db-btn.account-logout{display:inline-flex}
-@media(max-width:500px){.db-editorial .db-subbar-actions>.db-btn:not(.account-logout){display:none}}
+.db-editorial .db-subbar-actions>.db-btn.account-logout,.db-editorial .db-subbar-actions>.db-btn.account-messages{display:inline-flex}
+@media(max-width:500px){.db-editorial .db-subbar-actions>.db-btn:not(.account-logout):not(.account-messages){display:none}}

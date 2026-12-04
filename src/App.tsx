@@ -1,5 +1,6 @@
 import {SuperAdminContext} from './components/AdminPasswordGate';
 import PrivacyChoices from './components/PrivacyChoices';
+import MessageNotifications from './components/MessageNotifications';
 import PolicyAcceptance from './components/PolicyAcceptance';
 import LegalPage from './pages/LegalPage';
 import WithdrawalsPage from './pages/WithdrawalsPage';
@@ -42,7 +43,7 @@ export default function App() {
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
   }, []);
-  useEffect(() => { window.scrollTo(0, 0); document.title = `${view === 'home' ? 'Invest with perspective' : view.charAt(0).toUpperCase() + view.slice(1)} — Invemon`; }, [view]);
+  useEffect(() => { window.scrollTo(0, 0); document.title = `${view === 'home' ? 'Invest with perspective' : view === 'support' ? 'Messages' : view.charAt(0).toUpperCase() + view.slice(1)} — Invemon`; }, [view]);
   const home = () => navigate('home');
   const signup = () => navigate('signup');
   const login = () => navigate('login');
@@ -71,7 +72,8 @@ export default function App() {
     {view === 'withdrawals' && sessionReady && <WithdrawalsPage key={account?.serverUserId||'signed-out'} userId={account?.serverUserId} />}
     {view === 'funding' && !sessionReady && <main className="login-main" role="status">Checking your account session…</main>}
     {view === 'funding' && sessionReady && <FundingPage account={SERVER_ACCOUNTS ? account : null} onBack={dashboard} onLogin={login} />}
-    {view === 'support' && <SupportPage signedIn={SERVER_ACCOUNTS && Boolean(account?.serverUserId)} onBack={dashboard} onLogin={login} />}
+    {view === 'support' && !sessionReady && <main className="login-main" role="status">Checking your account session…</main>}
+    {view === 'support' && sessionReady && <SupportPage signedIn={SERVER_ACCOUNTS && Boolean(account?.serverUserId)} isAdmin={Boolean(account?.adminRole)} onBack={dashboard} onLogin={login} />}
     {(view === 'reset' || view === 'verify') && <AccountLinkPage key={view} purpose={view} onLogin={login} />}
     {view === 'emails' && <main className="funding-page"><h1>Email previews are not part of the customer account</h1><button className="db-btn" onClick={home}>Back to home</button></main>}
     {view === 'home' && <HomePage onSignup={signup} onLogin={login} onExplore={dashboard} onSupport={() => navigate('support')} />}
@@ -80,6 +82,11 @@ export default function App() {
     {view === 'dashboard' && !sessionReady && <main className="login-main" role="status">Checking your account session…</main>}
     {view === 'dashboard' && sessionReady && <AccountDashboard account={account} onAccount={setAccount} onBack={home} onLogin={login} onSignOut={() => void signOut()} signingOut={signingOut} />}
 
+    {account?.serverUserId&&['dashboard','admin','support'].includes(view)&&<MessageNotifications key={account.serverUserId} userId={account.serverUserId} onOpen={()=>{
+      if(view==='support')return true;
+      if(!window.dispatchEvent(new Event('invemon:open-messages',{cancelable:true})))return false;
+      navigate('support');return true;
+    }}/>}
     <PrivacyChoices />
   </SuperAdminContext.Provider>;
 }

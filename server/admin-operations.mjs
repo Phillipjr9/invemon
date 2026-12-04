@@ -21,6 +21,7 @@ export async function adminOperationsView(sql,user,view,query={}){
    (SELECT count(*)::int FROM support_requests WHERE status NOT IN ('closed','resolved')) AS open_support,
    (SELECT count(*)::int FROM communication_threads WHERE status='open') AS open_conversations,
    (SELECT count(*)::int FROM customer_notices WHERE active) AS active_notices,
+   (SELECT count(*)::int FROM signup_alert_jobs WHERE processed_at IS NULL) AS pending_signup_alert_jobs,
    (SELECT count(*)::int FROM email_outbox WHERE status='pending') AS pending_email,
    (SELECT count(*)::int FROM email_outbox WHERE status='failed') AS failed_email,
    (SELECT count(*)::int FROM email_outbox WHERE status='expired') AS expired_email,

@@ -169,7 +169,7 @@ export function DashboardHeader({
                 onOpenSupport();
               }}
             >
-              Support
+              Messages
             </button>
           )}
           <div className="db-top-mobile-actions">

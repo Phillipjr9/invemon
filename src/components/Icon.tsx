@@ -23,6 +23,7 @@ const paths: Record<string, string> = {
   tower: 'M9 2h7v20H9V2Zm-5 7h5m7 2h5M3 6l6 5-6 5V6Zm13 6 5 5-5 5m-4-16v2m0 3v2m0 3v2',
   check: 'm5 12 4 4L19 6',
   mail: 'M3 5h18v14H3V5Zm0 0 9 8 9-8',
+  message: 'M4 4h16v12H9l-5 4V4Zm4 5h8M8 12h5',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   lock: 'M6 10h12v11H6V10Zm3 0V6a3 3 0 0 1 6 0v4m-3 5v2',
   user: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-3a8 8 0 0 1 16 0v3',

@@ -1,4 +1,4 @@
-import { HttpError, randomUUID } from './core.mjs';
+import { HttpError } from './core.mjs';
 import { requireAdmin } from './admin-roles.mjs';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAGE_SIZE = 20;
@@ -23,6 +23,7 @@ export async function adminSignupNotificationsView(sql, user, query = {}) {
     coalesce(n.payload->'profile',u.profile,'{}'::jsonb) AS profile,
     coalesce((n.payload->>'emailVerified')::boolean,u.email_verified_at IS NOT NULL) AS signup_email_verified,
     EXISTS(SELECT 1 FROM google_identities g WHERE g.user_id=n.user_id) AS google_linked,
+   EXISTS(SELECT 1 FROM account_legal_acceptances a WHERE a.user_id=n.user_id AND a.source='signup') AS self_signup,
     EXISTS(SELECT 1 FROM staff_management_events e WHERE e.user_id=n.user_id AND e.action='user.create') AS created_by_staff,
     la.policy_version,la.accepted_at AS policy_accepted_at,la.source AS policy_source,
     owner.email AS assigned_admin_email,
@@ -73,64 +74,56 @@ export async function manageAdminSignupNotifications(sql, user, input) {
   return { ok: true, unreadCount: await unreadCount(sql, user, superAdmin) };
 }
 
-// Full signup profiles are global customer data. Restrict email recipients to
-// explicitly opted-in bootstrap Super Admins, even if a normal account or a
-// scoped staff member is accidentally placed on the alert allowlist. Recheck
-// this at delivery too so removing the Super Admin role revokes pending alerts.
+// Default to configured Super Admins. An explicit non-empty allowlist narrows
+// recipients; disabling alerts leaves durable jobs pending for later recovery.
 export function adminSignupAlertRecipientIds() {
-  const parse = name => String(process.env[name] || '').split(',').map(value => value.trim()).filter(value => uuid.test(value));
-  // Match adminRole's exact, case-sensitive UUID comparison against database IDs.
-  const superAdmins = new Set(parse('SUPER_ADMIN_IDS'));
-  return parse('ADMIN_SIGNUP_ALERT_IDS').map(id => id.toLowerCase()).filter(id => superAdmins.has(id));
+  if(process.env.ADMIN_SIGNUP_ALERTS_ENABLED==='false')return [];
+  const parse=name=>String(process.env[name]||'').split(',').map(value=>value.trim()).filter(value=>uuid.test(value));
+  const superAdmins=parse('SUPER_ADMIN_IDS').filter(id=>id===id.toLowerCase());
+  const restricted=String(process.env.ADMIN_SIGNUP_ALERT_IDS||'').trim();
+  const selected=restricted?parse('ADMIN_SIGNUP_ALERT_IDS').map(id=>id.toLowerCase()):superAdmins;
+  return [...new Set(selected.filter(id=>superAdmins.includes(id)))];
 }
 
-const clean = (value, max) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
-const formatAddress = address => {
-  if (!address || typeof address !== 'object' || Array.isArray(address)) return '';
-  const parts = ['line1', 'line2', 'city', 'region', 'postalCode', 'country'].map(key => clean(address[key], 120)).filter(Boolean);
-  return parts.join(', ').slice(0, 400);
-};
-
-export function adminSignupAlertPayload({ userId, email, profile = {}, emailVerified = false, method = 'Email and password' }) {
-  const details = [
-    ['Account ID', clean(userId, 40)],
-    ['Email address', clean(email, 254)],
-    ['Full name', clean(profile.name, 100)],
-    ['Country of residence', clean(profile.country, 80)],
-    ['Residential address', formatAddress(profile.address)],
-    ['Investment goal', clean(profile.goal, 100)],
-    ['Risk profile', clean(profile.risk, 40)],
-    ['Planned monthly amount', profile.monthlyAmount === undefined ? '' : `$${clean(profile.monthlyAmount, 20)}`],
-    ['Plan', clean(profile.plan, 40)],
-    ['Email verified at sign-up', emailVerified ? 'Yes' : 'No'],
-    ['Sign-up method', clean(method, 60)],
-  ].filter(([, value]) => value);
-  return {
-    name: clean(profile.name, 100) || 'New customer',
-    occurredAt: new Date().toISOString(),
-    reference: clean(userId, 40),
-    details,
-    notice: 'Internal Administrator alert. Do not forward. This record reflects the sign-up submission and does not verify identity, funding or eligibility.',
-  };
+// Alert emails deliberately omit profile and contact details. Staff can open
+// the authorized console to view the captured signup record.
+export function adminSignupAlertPayload({userId,emailVerified=false,method='Account creation',occurredAt}) {
+  return {name:'New account',occurredAt:occurredAt?new Date(occurredAt).toISOString():new Date().toISOString(),
+    reference:String(userId),details:[['Account ID',String(userId)],['Sign-up method',method],['Email verified at sign-up',emailVerified?'Yes':'No']]};
 }
+async function eligibleRecipients(sql){
+  const ids=adminSignupAlertRecipientIds();if(!ids.length)return [];
+  return sql`SELECT id FROM app_users WHERE id=ANY(${ids}::uuid[]) AND email_verified_at IS NOT NULL AND mfa_secret IS NOT NULL AND access_status='active' ORDER BY created_at,id`;
+}
+async function enqueue(sql,signup,recipients){
+  if(!recipients.length)return 0;
+  const payload=adminSignupAlertPayload(signup),ids=recipients.map(recipient=>recipient.id);
+  const inserted=await sql`INSERT INTO email_outbox(id,user_id,event_key,type,payload)
+   SELECT gen_random_uuid(),recipient.id,'admin-signup:'||${signup.userId}::text||':'||recipient.id::text,'admin_signup_alert',${JSON.stringify(payload)}::jsonb
+   FROM unnest(${ids}::uuid[]) AS recipient(id) WHERE recipient.id<>${signup.userId}::uuid
+   ON CONFLICT(event_key) DO NOTHING RETURNING id`;
+  return inserted.length;
+}
+// Kept for operational callers; stable event keys make retries safe.
+export async function queueAdminSignupAlerts(sql,signup){return enqueue(sql,signup,await eligibleRecipients(sql));}
 
-// Queued for the existing email worker; never awaited inside the sign-up
-// transaction. Returns the number of alerts queued.
-export async function queueAdminSignupAlerts(sql, signup) {
-  const ids = adminSignupAlertRecipientIds();
-  if (!ids.length) return 0;
-  const recipients = await sql`SELECT id FROM app_users
-   WHERE id=ANY(${ids}::uuid[]) AND email_verified_at IS NOT NULL AND mfa_secret IS NOT NULL
-    AND access_status='active' AND id<>${signup.userId}
-   ORDER BY created_at,id LIMIT 10`;
-  if (!recipients.length) return 0;
-  const payload = adminSignupAlertPayload(signup);
-  let queued = 0;
-  for (const recipient of recipients) {
-    const inserted = await sql`INSERT INTO email_outbox(id,user_id,event_key,type,payload)
-     VALUES(${randomUUID()},${recipient.id},${`admin-signup:${signup.userId}:${recipient.id}`},'admin_signup_alert',${JSON.stringify(payload)}::jsonb)
-     ON CONFLICT(event_key) DO NOTHING RETURNING id`;
-    queued += inserted.length;
+// Jobs were inserted in the signup transaction. Partial failures are safe to
+// retry because every recipient has a deterministic outbox event key.
+export async function reconcileAdminSignupAlerts(sql){
+  const recipients=await eligibleRecipients(sql);if(!recipients.length)return {processed:0,queued:0};
+  const jobs=await sql`SELECT j.notification_id,n.user_id,n.created_at,n.payload,
+   EXISTS(SELECT 1 FROM google_identities g WHERE g.user_id=n.user_id) AS google_linked,
+   EXISTS(SELECT 1 FROM account_legal_acceptances a WHERE a.user_id=n.user_id AND a.source='signup') AS self_signup,
+   EXISTS(SELECT 1 FROM staff_management_events e WHERE e.user_id=n.user_id AND e.action='user.create') AS created_by_staff
+   FROM signup_alert_jobs j JOIN admin_notifications n ON n.id=j.notification_id
+   WHERE j.processed_at IS NULL ORDER BY j.created_at,j.notification_id LIMIT 10`;
+  let processed=0,queued=0;
+  for(const job of jobs){
+    try{
+      queued+=await enqueue(sql,{userId:job.user_id,emailVerified:job.payload?.emailVerified===true,occurredAt:job.created_at,method:job.created_by_staff?'Created by staff':job.google_linked?'Google sign-up':job.self_signup?'Email and password':'Account creation'},recipients);
+      await sql`UPDATE signup_alert_jobs SET processed_at=now() WHERE notification_id=${job.notification_id} AND processed_at IS NULL`;
+      processed++;
+    }catch(error){console.error('Admin sign-up alert deferred',{code:error.code});}
   }
-  return queued;
+  return {processed,queued};
 }

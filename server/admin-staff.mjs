@@ -4,7 +4,7 @@ import {requireCustomerScope} from './admin-customer-management.mjs';
 import {requireAdmin,STAFF_PERMISSIONS} from './admin-roles.mjs';
 import {checkPassword,hashPassword,HttpError} from './core.mjs';
 import {requestAccountLink} from './account-links.mjs';
-import {attemptUserNotifications,emailConfigured} from './notifications.mjs';
+import {attemptUserNotifications,attemptSignupNotifications,emailConfigured} from './notifications.mjs';
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
 const bootstrap=id=>(process.env.SUPER_ADMIN_IDS||'').split(',').map(x=>x.trim()).includes(id);
 export async function staffView(sql,user,search=''){
@@ -49,6 +49,7 @@ export async function manageStaff(sql,user,input,req){
  if(input.operation==='setup.send'&&!emailConfigured())throw new HttpError(503,'Account email delivery is not configured.');
  try{await sql`SELECT admin_manage_staff(${input.requestId}::uuid,${user.id}::uuid,${id}::uuid,${input.operation},${JSON.stringify(data)}::jsonb,${hash})`;}
  catch(error){if(error.code==='23505')throw new HttpError(409,'An account with this email already exists. Search for it instead.');if(error.code==='40001')throw new HttpError(409,'Access or retry details changed. Reload before submitting another change.');if(error.code==='P0002')throw new HttpError(404,'Account not found.');throw error;}
+ if(input.operation==='user.create')await attemptSignupNotifications();
  let emailStatus='not_requested';
  if(input.operation==='user.create'&&input.sendEmail===true||input.operation==='setup.send'){
   const rows=await sql`SELECT id,email,email_verified_at FROM app_users WHERE id=${id}`;

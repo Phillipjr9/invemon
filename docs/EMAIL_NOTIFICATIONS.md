@@ -46,7 +46,7 @@ To regenerate specimens: `npm run emails:preview` (also runs automatically durin
 4. Redeploy. Settings shows **Provider configured** only when the required provider variables exist. This is not proof of DNS verification, inbox placement or provider health.
 5. From a test server account, request a preview and check your actual inbox, spam folder, provider logs and the app status. Test both light/dark and images-disabled clients.
 
-Without the provider variables, no send is attempted; valid events remain queued until they expire. Fictional templates remain viewable. No external accounts, DNS records, environment variables or production databases were configured in this coding session, and no real emails were sent. Automated provider tests use mocked HTTP.
+Without the provider variables, no send is attempted; most events remain queued until they expire. Signup alert jobs are retained for later recovery; see [Administrator sign-up notifications](ADMIN_SIGNUP_NOTIFICATIONS.md). Fictional templates remain viewable. No external accounts, DNS records, environment variables or production databases were configured in this coding session, and no real emails were sent. Automated provider tests use mocked HTTP.
 
 ## Queue and retries
 
@@ -55,7 +55,7 @@ Without the provider variables, no send is attempted; valid events remain queued
 - Initial attempts are awaited within the server action, not fire-and-forget work that a serverless runtime may terminate.
 - Retryable failures back off by 2, 4, 8 and 16 minutes; at most five attempts are made.
 - Non-retryable provider 4xx responses stop retries. 408/409/425/429 may retry.
-- Pending/abandoned processing entries expire after 23 hours, before the normal provider idempotency window lapses. This avoids sending stale security messages or blindly replaying old mail. It is not an absolute exactly-once-delivery guarantee.
+- Pending/abandoned processing entries expire after 23 hours, before the normal provider idempotency window lapses. Signup alerts use 23 hours from their first attempt rather than queue creation; never-attempted signup emails do not expire. This avoids sending stale security messages or blindly replaying old mail. It is not an absolute exactly-once-delivery guarantee.
 - Optional preferences are checked again at send time, so queued messages can be skipped after an opt-out.
 - Provider error bodies, passwords, session tokens, full support messages and portfolio balances are not stored in notification payloads/history.
 
