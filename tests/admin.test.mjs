@@ -457,6 +457,7 @@ test('direct Admin-created accounts use a password and send no mail unless expli
  const {checkPassword}=await import('../server/core.mjs');const created=(await pg.query('SELECT * FROM app_users WHERE id=$1',[id])).rows[0];assert.equal(await checkPassword(initialPassword,created.password_hash),true);assert.equal(created.email_verified_at,null);assert.equal(created.mfa_secret,null);
  assert.equal((await pg.query('SELECT count(*) FROM email_outbox')).rows[0].count,beforeMail);
  assert.equal((await pg.query('SELECT count(*) FROM account_action_tokens WHERE user_id=$1',[id])).rows[0].count,0);
+ assert.equal((await pg.query('SELECT count(*)::int n FROM signup_alert_jobs j JOIN admin_notifications n ON n.id=j.notification_id WHERE n.user_id=$1',[id])).rows[0].n,1);
  const event=(await pg.query('SELECT payload FROM staff_management_events WHERE id=$1',[id])).rows[0].payload;assert.equal(event.sendEmail,false);assert.equal(event.passwordProvided,true);assert.equal(JSON.stringify(event).includes(initialPassword),false);
  assert.equal((await staffOperation('user.create',{...payload,initialPassword:'Different password 123!'})).status,409);
  assert.equal((await staffOperation('user.create',{...payload,sendEmail:true})).status,503,'email opt-in must fail closed without provider configuration');

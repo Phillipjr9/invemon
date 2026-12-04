@@ -4,8 +4,7 @@ import {adminRole,adminPermissions} from '../admin-roles.mjs';
 import {requireLegalAcceptance,legalAcceptanceQueries,policyStatus,acceptCurrentPolicy} from '../legal.mjs';
 import { consumeSecondFactor, mfaConfigured } from '../mfa.mjs';
 import { requestAccountLink, consumeAccountLink } from '../account-links.mjs';
-import { emailConfigured, notificationInsert, notificationBucket, tryNotify, attemptUserNotifications } from '../notifications.mjs';
-import { queueAdminSignupAlerts } from '../admin-notifications.mjs';
+import { emailConfigured, notificationInsert, notificationBucket, tryNotify, attemptUserNotifications, attemptSignupNotifications } from '../notifications.mjs';
 import { attachStaffAccess, db, body, guard, headers, session, account as baseAccount, profile, hashPassword, checkPassword, issueSession, clearSession, rateLimit, audit, sha, randomUUID, HttpError, fail } from '../core.mjs';
 const account=user=>({...baseAccount(user),adminRole:adminRole(user),adminPermissions:adminPermissions(user)});
 export default async function handler(req,res) {
@@ -27,10 +26,8 @@ export default async function handler(req,res) {
    const requiresVerification=emailConfigured();
    if(!requiresVerification)await issueSession(res,id);
    await audit(id,'account.created');await attemptUserNotifications(id);
-   // Queue internal Administrator alerts after the account is committed. Alert
-   // failure must never turn a successful sign-up into an error.
-   try { await queueAdminSignupAlerts(db(),{userId:id,email,profile:data,emailVerified:false,method:'Email and password'}); }
-   catch(error){ console.error('Admin sign-up alert queue failed',{code:error.code}); }
+   // The signup trigger durably recorded a job; delivery failure cannot fail registration.
+   await attemptSignupNotifications();
    // Account creation is already committed: email delivery must not turn it into
    // an apparent failed signup. Profile retains the rate-limited resend action.
    if(requiresVerification) {

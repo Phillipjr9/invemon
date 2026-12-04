@@ -1,6 +1,6 @@
 import { db, randomUUID } from './core.mjs';
 import { renderEmail, EMAIL_TYPES } from './email-templates.mjs';
-import { adminSignupAlertRecipientIds } from './admin-notifications.mjs';
+import { adminSignupAlertRecipientIds, reconcileAdminSignupAlerts } from './admin-notifications.mjs';
 export const DEFAULT_EMAIL_PREFERENCES = { sign_in:false, support_received:true, workspace_saved:false };
 export const OPTIONAL_EMAILS = Object.keys(DEFAULT_EMAIL_PREFERENCES);
 export const emailConfigured = () => !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM && process.env.APP_ORIGIN);
@@ -34,20 +34,26 @@ export async function sendMessage(row) {
  const result=await response.json();if(typeof result.id!=='string'||!result.id)throw new Error('invalid_provider_response');
  return result.id;
 }
-export async function dispatchNotifications({userId=null,limit=3}={}) {
+export async function dispatchNotifications({userId=null,limit=3,signupOnly=false}={}) {
  if(!emailConfigured())return {configured:false,accepted:0,failed:0};
  const sql=db();
- // Do not replay old security alerts or retry after the provider's idempotency window.
- await sql`UPDATE email_outbox SET status='expired',lease_until=NULL WHERE status IN ('pending','processing') AND created_at<now()-interval '23 hours'`;
- const rows=await sql`UPDATE email_outbox SET status='processing',lease_until=now()+interval '2 minutes',attempts=attempts+1
- WHERE id IN (SELECT id FROM email_outbox WHERE (status='pending' OR (status='processing' AND lease_until<now())) AND attempts<5 AND next_attempt_at<=now() AND (${userId}::uuid IS NULL OR user_id=${userId}::uuid) ORDER BY created_at LIMIT ${Math.min(3,Math.max(1,limit))} FOR UPDATE SKIP LOCKED) RETURNING *`;
+ if(userId===null)await reconcileAdminSignupAlerts(sql);
+ // Signup alerts may wait unattempted in a backlog; expire them 23 hours
+ // after their first attempt. Other message types retain their old expiry rule.
+ await sql`UPDATE email_outbox SET status='expired',lease_until=NULL WHERE status IN ('pending','processing') AND
+  ((type='admin_signup_alert' AND first_attempt_at IS NOT NULL AND first_attempt_at<now()-interval '23 hours') OR
+   (type<>'admin_signup_alert' AND created_at<now()-interval '23 hours'))`;
+ const signupEnabled=process.env.ADMIN_SIGNUP_ALERTS_ENABLED!=='false';
+ const rows=await sql`UPDATE email_outbox SET status='processing',lease_until=now()+interval '2 minutes',attempts=attempts+1,first_attempt_at=COALESCE(first_attempt_at,now())
+ WHERE id IN (SELECT id FROM email_outbox WHERE (status='pending' OR (status='processing' AND lease_until<now())) AND attempts<5 AND next_attempt_at<=now() AND (${userId}::uuid IS NULL OR user_id=${userId}::uuid) AND (NOT ${signupOnly} OR type='admin_signup_alert') AND (${signupEnabled} OR type<>'admin_signup_alert') ORDER BY created_at LIMIT ${Math.min(3,Math.max(1,limit))} FOR UPDATE SKIP LOCKED) RETURNING *`;
  const results=await Promise.all(rows.map(async row=>{
   try {
    const users=await sql`SELECT email,email_verified_at,mfa_secret,access_status FROM app_users WHERE id=${row.user_id}`;
    if(!users[0])return 'skipped';
-   // Recheck both the explicit opt-in and current Super Admin role before
+   // Recheck the recipient policy and current Super Admin role before
    // delivering global customer details, as well as the account safeguards.
    if(row.type==='admin_signup_alert') {
+    if(process.env.ADMIN_SIGNUP_ALERTS_ENABLED==='false'){await sql`UPDATE email_outbox SET status='pending',lease_until=NULL,first_attempt_at=CASE WHEN attempts=1 THEN NULL ELSE first_attempt_at END,attempts=GREATEST(attempts-1,0) WHERE id=${row.id}`;return 'deferred';}
     const configured=adminSignupAlertRecipientIds().includes(String(row.user_id).toLowerCase());
     if(!configured||!users[0].email_verified_at||!users[0].mfa_secret||users[0].access_status!=='active') {
      await sql`UPDATE email_outbox SET status='skipped',lease_until=NULL,last_error=NULL WHERE id=${row.id}`;return 'skipped';
@@ -90,4 +96,9 @@ export async function dispatchNotifications({userId=null,limit=3}={}) {
 // Await the bounded attempt: no fire-and-forget work that Vercel could terminate.
 export async function attemptUserNotifications(userId) {
  try { return await dispatchNotifications({userId}); } catch(error) { console.error('Notification dispatch deferred',{code:error.code}); return {configured:emailConfigured(),deferred:true}; }
+}
+
+// Opportunistic bounded delivery; the scheduled worker handles backlog and retries.
+export async function attemptSignupNotifications(){
+ try{return await dispatchNotifications({signupOnly:true});}catch(error){console.error('Admin signup alerts deferred',{code:error.code});return {configured:emailConfigured(),deferred:true};}
 }

@@ -25,7 +25,7 @@ test('opted-in visitors do not load tags while common secret parameters remain i
 test('after consent and sanitized URL, one standard GTM container is started',()=>{
  location.search='';location.hash='#verify';assert.equal(tags.loadOptionalTags(),true);assert.equal(tags.loadOptionalTags(),true);
  assert.equal(appended.length,1);assert.equal(appended[0].id,'invemon-gtm-container');assert.equal(appended[0].async,true);
- assert.equal(appended[0].src,'https://www.googletagmanager.com/gtm.js?id=GTM-TBGP24RM');
+ assert.equal(appended[0].src,'https://www.googletagmanager.com/gtm.js?id=GTM-WT6SZDWL');
  assert.equal(window.dataLayer.length,2);assert.equal(window.dataLayer[0][0],'js');assert.ok(window.dataLayer[0][1] instanceof Date);
  assert.equal(window.dataLayer[1].event,'gtm.js');assert.equal(typeof window.dataLayer[1]['gtm.start'],'number');
  assert.equal(tags.optionalTagsStarted(),true);

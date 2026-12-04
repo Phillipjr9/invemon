@@ -51,6 +51,7 @@ test('signup requires consent; creates a verified linked account with no usable 
  assert.equal((await pg.query("SELECT count(*)::int AS n FROM promotion_rewards WHERE kind='signup' AND user_id=$1 AND amount_cents=100000",[userId])).rows[0].n,1);
  assert.equal((await pg.query('SELECT * FROM account_legal_acceptances WHERE user_id=$1',[userId])).rows.length,1);
  assert.equal((await pg.query('SELECT * FROM google_identities WHERE user_id=$1',[userId])).rows[0].subject,'google-subject-1');
+ assert.equal((await pg.query('SELECT count(*)::int n FROM signup_alert_jobs j JOIN admin_notifications n ON n.id=j.notification_id WHERE n.user_id=$1 AND j.processed_at IS NULL',[userId])).rows[0].n,1);
  assert.equal((await login(c,credential,{mode:'signup',...policies})).status,401);
 });
 test('Google login uses subject, never auto-links an existing email or invents accounts during login',async()=>{

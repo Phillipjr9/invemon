@@ -14,7 +14,7 @@ try{
  assert.equal(requests.length,0);assert.equal(await panel.count(),0);
  await page.getByRole('button',{name:'Privacy choices'}).click();
  await panel.getByRole('button',{name:'Allow optional tags'}).click();
- await page.waitForFunction(()=>window.__mockGtmLoaded===true);assert.equal(requests.length,1);
+ await page.waitForFunction(()=>window.__mockGtmLoaded===true);assert.equal(requests.length,1);assert.equal(new URL(requests[0]).searchParams.get('id'),'GTM-WT6SZDWL');
  await page.evaluate(()=>{window.location.hash='admin';});await page.waitForURL('**/#admin');assert.equal(requests.length,1);
  const other=await context.newPage();await other.goto(`${base}/#privacy`);await other.waitForFunction(()=>window.__mockGtmLoaded===true);
  const reloaded=page.waitForEvent('load');await other.getByRole('button',{name:'Privacy choices'}).click();await other.getByRole('button',{name:'Reject optional tags'}).click();await reloaded;
@@ -26,7 +26,7 @@ try{
  const authContext=await browser.newContext();let secretRequests=0;
  await authContext.addInitScript(()=>localStorage.setItem('invemon-optional-tags-v1','allowed'));
  await authContext.route('**/api/**',route=>route.fulfill({json:{account:null}}));
- await authContext.route('**/www.googletagmanager.com/**',async route=>{secretRequests++;assert.equal(new URL(route.request().url()).searchParams.get('id'),'GTM-TBGP24RM');assert.equal(new URL(route.request().frame().url()).hash,'#reset');return route.fulfill({status:200,contentType:'text/javascript',body:''});});
+ await authContext.route('**/www.googletagmanager.com/**',async route=>{secretRequests++;assert.equal(new URL(route.request().url()).searchParams.get('id'),'GTM-WT6SZDWL');assert.equal(new URL(route.request().frame().url()).hash,'#reset');return route.fulfill({status:200,contentType:'text/javascript',body:''});});
  const authPage=await authContext.newPage();await authPage.goto(`${base}/#reset?token=example-secret`);
  await authPage.waitForFunction(()=>location.hash==='#reset');await authPage.waitForFunction(()=>!!document.getElementById('invemon-gtm-container'));
  assert.equal(secretRequests,1);await authContext.close();
