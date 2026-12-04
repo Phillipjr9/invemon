@@ -25,9 +25,20 @@ test('opted-in visitors do not load tags while common secret parameters remain i
 test('after consent and sanitized URL, one standard GTM container is started',()=>{
  location.search='';location.hash='#verify';assert.equal(tags.loadOptionalTags(),true);assert.equal(tags.loadOptionalTags(),true);
  assert.equal(appended.length,1);assert.equal(appended[0].id,'invemon-gtm-container');assert.equal(appended[0].async,true);
- assert.equal(appended[0].src,'https://www.googletagmanager.com/gtm.js?id=GTM-MM8MZZ75');
+ assert.equal(appended[0].src,'https://www.googletagmanager.com/gtm.js?id=GTM-TBGP24RM');
  assert.equal(window.dataLayer.length,2);assert.equal(window.dataLayer[0][0],'js');assert.ok(window.dataLayer[0][1] instanceof Date);
  assert.equal(window.dataLayer[1].event,'gtm.js');assert.equal(typeof window.dataLayer[1]['gtm.start'],'number');
  assert.equal(tags.optionalTagsStarted(),true);
  assert.equal(tags.saveOptionalTagChoice('rejected'),true);assert.equal(tags.loadOptionalTags(),false);assert.equal(tags.optionalTagsStarted(),true,'UI must reload after withdrawal even if the tag removes its script element');
+});
+test('no static document loads a tag container before consent',async()=>{
+ // Consent is enforced in the SPA loader; a hard-coded script tag or inline
+ // gtag call in the served HTML would bypass it entirely.
+ const {readFileSync}=await import('node:fs');
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ assert.doesNotMatch(html,/googletagmanager|google-analytics|gtag\(|AW-\d|G-[A-Z0-9]{6,}/i,'index.html must not load tracking before consent');
+ for(const file of ['public/robots.txt','public/sitemap.xml']){
+  const text=readFileSync(new URL(`../${file}`,import.meta.url),'utf8');
+  assert.match(text,/www\.invenmon\.com/i,`${file} must use the production Vercel domain`);
+ }
 });

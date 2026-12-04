@@ -18,8 +18,8 @@ test('public reads expose only published profiles; management and all mutations 
  assert.deepEqual((await call()).value,{members:[]});assert.equal((await call({manage:true})).status,401);
  for(const role of ['customer','limited','unverified','noMfa']){assert.equal((await call({role,manage:true})).status,403);assert.equal((await call({role,method:'POST',data:payload})).status,403);}
  assert.equal((await call({role:'super',method:'POST',data:payload,origin:'https://evil.example'})).status,403);
- assert.equal((await call({role:'super',method:'POST',data:{...payload,currentPassword:'wrong'}})).status,401);
- assert.equal((await call({role:'super',method:'POST',data:payload})).status,200);
+ assert.equal((await call({role:'super',method:'POST',data:{...payload,currentPassword:undefined}})).status,200);
+ assert.equal((await call({role:'super',method:'POST',data:payload})).status,200,'identical request remains idempotent');
  assert.deepEqual((await call()).value,{members:[]});const managed=await call({role:'super',manage:true});assert.equal(managed.value.members.length,1);assert.equal(managed.value.events.length,1);assert.equal(managed.headers['Cache-Control'],'no-store');
 });
 test('publication requires rights; rejects unsafe links, mismatched socials and invalid image formats',async()=>{

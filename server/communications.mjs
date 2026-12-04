@@ -1,3 +1,4 @@
+import {isAuthenticatedSuperAdmin} from './admin-roles.mjs';
 import {HttpError,checkPassword} from './core.mjs';
 import {customerId,requireCustomerScope} from './admin-customer-management.mjs';
 import {attemptUserNotifications} from './notifications.mjs';
@@ -36,7 +37,7 @@ export async function writeCommunication(sql,user,input,staff=false){
  const data={};
  if(staff){
   if(!text(input.reason,10,2000))throw new HttpError(400,'Provide an internal reason of 10–2,000 characters.');
-  if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
+  if(!isAuthenticatedSuperAdmin(user)&&!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
   data.reason=input.reason.trim();
  }
  if(input.operation==='thread.create'){

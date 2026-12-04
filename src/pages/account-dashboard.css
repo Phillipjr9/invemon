@@ -26,3 +26,5 @@
  :root[data-theme=dark] .account-dashboard :is(.db-muted,.portfolio-note,.portfolio-metrics span,.portfolio-metrics small){color:#c1d0ba}
 }
 @media(max-width:360px){.account-dashboard .db-top-header-inner{padding-inline:10px}.account-dashboard .db-top-header-inner .iv-wordmark{font-size:21px}.account-service-disclosure summary span{display:block;margin-left:16px}}
+/* The shared mobile rules hide secondary ghost actions, but log out must stay visible. */
+.db-editorial.account-dashboard .db-subbar-actions > .db-btn.account-logout{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}

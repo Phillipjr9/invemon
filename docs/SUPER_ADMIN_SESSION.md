@@ -1,0 +1,5 @@
+# Super Admin session authorization
+
+A Super Admin with a verified email, enrolled authenticator and MFA-verified session can perform authorized administrative operations without re-entering their password on each action. The server determines the role and session state; hiding prompts in the UI does not grant access. Origin checks, role restrictions, audit records, operational feature flags, required evidence, revisions and explicit confirmations remain in force. Limited Admins and support staff still have their existing password checks. Customer self-service, account password/MFA management, sign-in and passwords set for new accounts are unchanged.
+
+**Risk:** an attacker with an active Super Admin session can now perform sensitive operations, including reviewing withdrawals, revealing payout details, managing staff and adjusting balances when enabled, without knowing the password again. Protect devices and session cookies, use MFA at sign-in, revoke sessions promptly after suspected compromise and restrict Super Admin access. These changes do not constitute independent payment verification or a maker/checker approval control.

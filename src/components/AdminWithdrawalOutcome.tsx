@@ -1,3 +1,4 @@
+import AdminPasswordGate from './AdminPasswordGate';
 import {useState} from 'react';
 import {api} from '../services/api';
 import PasswordInput from './PasswordInput';
@@ -25,7 +26,7 @@ export default function AdminWithdrawalOutcome({id,sent,completed,failureReason,
    {!failureReason&&!sent&&<p>Only the assigned operator may report an unsent failure. Do not use this if the transfer might have been sent.</p>}
    {current==='record-failed'&&<label>Reason visible to customer<input required minLength={4} maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
    {(current!=='record-failed'||unsent)&&<label>{current==='record-refund'?'External return evidence reference':unsent?'Evidence that no transfer was sent':'Completion evidence reference'}<input required minLength={4} maxLength={200} autoComplete="off" value={evidence} onChange={e=>setEvidence(e.target.value)}/></label>}
-   <p>{message}</p><label>Current password<PasswordInput required autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
+   <p>{message}</p><AdminPasswordGate><label>Current password<PasswordInput required autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label></AdminPasswordGate>
    <button className="db-btn" disabled={busy||!enabled||(!sent&&preparedBy!==actorId)}>{current==='record-refund'?'Record return and restore balance':current==='record-completed'?'Record completion':'Record unsuccessful withdrawal'}</button>
   </form>
  </section>;

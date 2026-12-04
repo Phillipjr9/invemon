@@ -26,7 +26,7 @@ try{
  const authContext=await browser.newContext();let secretRequests=0;
  await authContext.addInitScript(()=>localStorage.setItem('invemon-optional-tags-v1','allowed'));
  await authContext.route('**/api/**',route=>route.fulfill({json:{account:null}}));
- await authContext.route('**/www.googletagmanager.com/**',async route=>{secretRequests++;assert.equal(new URL(route.request().url()).searchParams.get('id'),'GTM-MM8MZZ75');assert.equal(new URL(route.request().frame().url()).hash,'#reset');return route.fulfill({status:200,contentType:'text/javascript',body:''});});
+ await authContext.route('**/www.googletagmanager.com/**',async route=>{secretRequests++;assert.equal(new URL(route.request().url()).searchParams.get('id'),'GTM-TBGP24RM');assert.equal(new URL(route.request().frame().url()).hash,'#reset');return route.fulfill({status:200,contentType:'text/javascript',body:''});});
  const authPage=await authContext.newPage();await authPage.goto(`${base}/#reset?token=example-secret`);
  await authPage.waitForFunction(()=>location.hash==='#reset');await authPage.waitForFunction(()=>!!document.getElementById('invemon-gtm-container'));
  assert.equal(secretRequests,1);await authContext.close();

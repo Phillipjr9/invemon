@@ -46,3 +46,9 @@
 @media(max-width:600px){.admin-footer-top{flex-direction:column;gap:8px}.admin-footer-top nav{gap:0 18px}.admin-footer-bottom{flex-direction:column;gap:8px}.admin-console .admin-main>.admin-footer{padding-top:24px;margin-top:24px}}
 @media(min-width:1001px){.admin-console .admin-mobile-workspace{display:none}.admin-console .admin-sidebar nav .admin-group-toggle>.admin-group-title{font-size:12px;line-height:1.5}.admin-console .admin-overview-grid>.admin-safety-card{align-self:start}.admin-console .admin-workspace-group .admin-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(min-width:1001px) and (max-width:1200px){.admin-console .admin-workspace-group .admin-shortcuts{grid-template-columns:1fr}}
+/* Keep sign-out visible in every Admin workspace and at narrow widths. */
+.admin-console .admin-logout{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:8px 12px;border:1px solid var(--ad-border);border-radius:5px;background:var(--ad-card);color:var(--ad-text);font-size:12px;white-space:nowrap;cursor:pointer}
+.admin-console .admin-logout:hover{background:var(--ad-input)}
+.admin-console .admin-logout:disabled{opacity:.6;cursor:wait}
+.admin-console .admin-topbar{display:flex;flex-wrap:wrap;gap:8px}
+.admin-console .admin-topbar-right{flex-wrap:wrap;min-width:0}

@@ -1,3 +1,4 @@
+import AdminPasswordGate from './AdminPasswordGate';
 import {useEffect,useRef,useState} from 'react';
 import {api} from '../services/api';
 import PasswordInput from './PasswordInput';
@@ -41,8 +42,8 @@ export default function AdminTeam({onDirtyChange}:{onDirtyChange:(dirty:boolean)
  <label className="team-checkbox"><input aria-label="Confirm team affiliation and publishing rights" type="checkbox" required={draft.published} checked={rights} onChange={e=>setRights(e.target.checked)}/>I confirm this is a genuine Invemon team member and we have permission to publish their profile, photograph and links.</label>
  <label>Change reason<textarea aria-label="Team change reason" value={reason} minLength={5} maxLength={500} required onChange={e=>setReason(e.target.value)}/></label>
  </fieldset>
- <label>Current password<PasswordInput aria-label="Team management current password" autoComplete="current-password" value={password} required disabled={busy} onChange={e=>setPassword(e.target.value)}/></label>
- {locked&&<p>Profile fields are locked for a safe retry of this request. Re-enter your password to retry. To reconcile a conflict, refresh the directory and reopen the current member.</p>}
+ <AdminPasswordGate><label>Current password<PasswordInput aria-label="Team management current password" autoComplete="current-password" value={password} required disabled={busy} onChange={e=>setPassword(e.target.value)}/></label></AdminPasswordGate>
+ {locked&&<p>Profile fields are locked for a safe retry of this request. Retry the same request. To reconcile a conflict, refresh the directory and reopen the current member.</p>}
  <button type="submit" className="db-btn" disabled={busy||loading}>{busy?'Saving…':locked?'Retry team save':'Save team profile'}</button>
  </form>
  <h3>Card preview</h3><article className="people-card team-admin-preview"><PersonPortrait name={draft.name||'Team member'} image={draft.image}/><div className="people-card-copy"><h3>{draft.name||'Team member'}</h3><p className="people-role">{draft.role||'Invemon role'}</p><p className="people-bio">{draft.bio||'Your team member’s biography appears here.'}</p><PersonLinks name={draft.name} links={draft.links}/><small className="people-credit">Photo: {draft.imageCredit||'Add photo credit'}</small></div></article>

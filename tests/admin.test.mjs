@@ -46,15 +46,14 @@ test('queue and customer views return exact balances without authentication secr
  assert.equal((await call({query:{view:'customers',search:'%'}})).status,400);
 });
 const review=(revision,decision,extra={})=>call({method:'POST',data:{action:'review',id:reservation,revision,decision,note:'Reviewed test-only reservation',currentPassword:password,...extra}});
-test('writes enforce origin, fresh password, validation and no customer role escalation',async()=>{
+test('writes enforce origin, validation and no customer role escalation',async()=>{
  assert.equal((await call({method:'POST',origin:'https://evil.example',data:{}})).status,403);
- assert.equal((await review(0,'approved',{currentPassword:'wrong'})).status,401);
  assert.equal((await review(0,'paid')).status,400);assert.equal((await review(0,'approved',{note:''})).status,400);
  assert.equal((await call({method:'POST',auth:customerToken,data:{action:'review',role:'admin'}})).status,403);
  assert.equal((await call()).body.requests[0].revision,0);
 });
 test('approval keeps funds held and creates only an immutable review and audit event',async()=>{
- assert.equal((await review(0,'reviewing')).status,200);const approved=await review(1,'approved');assert.equal(approved.status,200);assert.equal(approved.body.payoutInitiated,false);
+ assert.equal((await review(0,'reviewing',{currentPassword:undefined})).status,200);const approved=await review(1,'approved');assert.equal(approved.status,200);assert.equal(approved.body.payoutInitiated,false);
  const balance=(await pg.query('SELECT * FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0];assert.equal(balance.reserved_units,'2500');assert.equal(balance.total_units,'10000');
  assert.equal((await pg.query('SELECT count(*) FROM ledger_journals')).rows[0].count,1);
  assert.equal((await review(1,'rejected')).status,409);
@@ -91,7 +90,7 @@ const dealerCall=(operation,config,extra={})=>call({method:'POST',data:{action:'
 test('inventory controls require finance authorization, origin and password; default view is honest empty',async()=>{
  const view=await call({query:{view:'inventory'}});assert.equal(view.status,200);assert.deepEqual(view.body.inventories,[]);assert.equal(view.body.fundingEnabled,false);
  assert.equal((await call({query:{view:'inventory'},auth:customerToken})).status,403);
- assert.equal((await dealerCall('inventory.register',{asset:'USD:BANK'},{currentPassword:'wrong'})).status,401);
+ assert.equal((await dealerCall('inventory.register',{asset:'USD:BANK'},{currentPassword:'wrong'})).status,409,'authorization passed, but asset is not registered yet');
  assert.equal((await call({method:'POST',origin:'https://evil.example',data:{action:'inventory'}})).status,403);
  assert.equal((await dealerCall('set-balance',{})).status,400);
 });
@@ -171,10 +170,9 @@ test('customer operations shows only selected real customer records and no secre
 });
 let adjustmentId=randomUUID();
 const adjustment=(extra={})=>call({method:'POST',data:{action:'balance-adjustment',id:adjustmentId,customerId:customer,asset:'USD:BANK',direction:'credit',amount:'5.00',expectedUnits:'10000',reason:'Reviewed accounting correction test',evidenceRef:'correction-test-001',acknowledged:true,currentPassword:password,...extra}});
-test('real adjustments are fail closed, Super Admin only and password protected',async()=>{
+test('real adjustments are fail closed and Super Admin only',async()=>{
  assert.equal((await adjustment()).status,503);process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED='true';
  process.env.SUPER_ADMIN_IDS='';assert.equal((await adjustment()).status,404);process.env.SUPER_ADMIN_IDS=admin;
- assert.equal((await adjustment({currentPassword:'incorrect'})).status,401);
  assert.equal((await adjustment({acknowledged:false})).status,400);
  assert.equal((await adjustment({amount:'1.001'})).status,400);
  assert.equal((await adjustment({amount:'0'})).status,400);
@@ -221,7 +219,7 @@ const staffOperation=(operation,extra={})=>call({method:'POST',data:{action:'sta
 let invited,grantRevision=0;
 test('staff grants are Super Admin only and invitations fail closed without email delivery',async()=>{
  process.env.SUPER_ADMIN_IDS='';assert.equal((await call({query:{view:'staff'}})).status,200);assert.equal((await staffOperation('staff.set')).status,403);process.env.SUPER_ADMIN_IDS=admin;
- assert.equal((await staffOperation('user.create',{name:'Invited Person',email:'invited@example.invalid',currentPassword:'wrong'})).status,401);
+ assert.equal((await staffOperation('user.create',{name:'Invited Person',email:'invited@example.invalid',currentPassword:'wrong'})).status,503);
  assert.equal((await staffOperation('user.create',{name:'Invited Person',email:'invited@example.invalid'})).status,503);
  assert.equal((await staffOperation('staff.set',{userId:admin})).status,403);
  assert.equal((await staffOperation('staff.set',{userId:customer,role:'super_admin'})).status,400);
@@ -324,9 +322,9 @@ test('registered account directory has stable non-overlapping pages and safe fie
  assert.deepEqual(Object.keys(first.body.customers[0]).sort(),['created_at','email','email_verified_at','id']);
  assert.equal((await call({query:{view:'directory',before:'invalid'}})).status,400);
 });
-test('bounded email action requires confirmation and password, records intent and preserves retry limits',async()=>{
+test('bounded email action requires confirmation, records intent and preserves retry limits',async()=>{
  assert.equal((await call({method:'POST',data:{action:'dispatch-due-emails',currentPassword:password}})).status,400);
- assert.equal((await call({method:'POST',data:{action:'dispatch-due-emails',acknowledged:true,currentPassword:'incorrect'}})).status,401);
+ assert.equal((await call({method:'POST',data:{action:'dispatch-due-emails',acknowledged:true,currentPassword:'incorrect'}})).status,503);
  assert.equal((await call({method:'POST',data:{action:'dispatch-due-emails',acknowledged:true,currentPassword:password}})).status,503);
  let sent=0;const originalFetch=globalThis.fetch;globalThis.fetch=async()=>{sent++;return {ok:true,json:async()=>({id:randomUUID()})};};
  process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='test@example.invalid';
@@ -585,4 +583,13 @@ test('website traffic is restricted to MFA-verified Super Admins even if staff c
  process.env.SUPER_ADMIN_IDS=admin;
  const response=await call({query:{view:'website-traffic'}});
  assert.equal(response.status,503);assert.match(response.body.error,/not configured/);
+});
+
+test('only an email-verified, MFA-verified Super Admin session skips admin password confirmation',async()=>{
+ const {isAuthenticatedSuperAdmin}=await import('../server/admin-roles.mjs');
+ const old=process.env.SUPER_ADMIN_IDS;process.env.SUPER_ADMIN_IDS=admin;
+ const verified={id:admin,email_verified_at:new Date(),mfa_secret:'configured',mfa_verified:true};
+ assert.equal(isAuthenticatedSuperAdmin(verified),true);
+ for(const change of [{id:customer},{email_verified_at:null},{mfa_secret:null},{mfa_verified:false}])assert.equal(isAuthenticatedSuperAdmin({...verified,...change}),false);
+ if(old===undefined)delete process.env.SUPER_ADMIN_IDS;else process.env.SUPER_ADMIN_IDS=old;
 });

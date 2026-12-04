@@ -1,6 +1,6 @@
 # Manual external withdrawal recording and outcomes (migrations 035–036)
 
-This implementation is **disabled by default and is not a production-readiness certification**. It cannot initiate a bank wire, ACH, or blockchain transaction and cannot verify that money was sent or received. A customer's promotional balance is not a ledger balance and cannot be withdrawn. `WITHDRAWALS_ENABLED=true` separately enables customer requests; `MANUAL_WITHDRAWAL_PAYOUTS_ENABLED=true` enables preparation and send recording; `MANUAL_WITHDRAWAL_OUTCOMES_ENABLED=true` separately enables Super Admin outcome and return recording. All flags require a reviewed rollout and must never be enabled merely to test production.
+This implementation is **disabled by default and is not a production-readiness certification**. It cannot initiate a bank wire, ACH, or blockchain transaction and cannot verify that money was sent or received. Approved promotional bonuses are credited to the customer's USD ledger balance and, once approved (signup) or when credited (referral), are withdrawable through the same reviewed flow; pending signup bonuses are excluded from the available balance. `WITHDRAWALS_ENABLED=true` separately enables customer requests; `MANUAL_WITHDRAWAL_PAYOUTS_ENABLED=true` enables preparation and send recording; `MANUAL_WITHDRAWAL_OUTCOMES_ENABLED=true` separately enables Super Admin outcome and return recording. All flags require a reviewed rollout and must never be enabled merely to test production.
 
 ## Flow
 

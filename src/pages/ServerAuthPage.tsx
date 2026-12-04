@@ -28,13 +28,23 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
  const [country,setCountry] = useState(COUNTRIES[0]);
  const [busy, setBusy] = useState(false), [error, setError] = useState('');
  const [recover, setRecover] = useState(false), [notice, setNotice] = useState('');
+ // Set after signup when the server requires email verification before sign-in.
+ const [verifying,setVerifying]=useState(''),[pendingPassword,setPendingPassword]=useState(''),[resendBusy,setResendBusy]=useState(false);
  const [mfaRequired, setMfaRequired] = useState(false);
  // The server rechecks the password with the second factor; retain it only in memory.
  const pendingLogin=useRef<{email:string;password:string}|null>(null);
  const submit = async (event: FormEvent<HTMLFormElement>) => {
   event.preventDefault(); if (busy) return;
   const data = Object.fromEntries(new FormData(event.currentTarget)); setBusy(true); setError('');
-  try { if (recover) { await accountAction('request-reset', {email:data.email}); setNotice('If an eligible account exists and delivery succeeds, a reset link will arrive shortly. Check spam too.'); return; } const result = await accountAction(register ? 'register' : 'login', register ? {...data,policyVersion:policies.version,termsAccepted:data.termsAccepted==='on',privacyAcknowledged:data.privacyAcknowledged==='on',riskAcknowledged:data.riskAcknowledged==='on',adultConfirmed:data.adultConfirmed==='on'} : data); if (result.mfaRequired && !register && !recover) { pendingLogin.current={email:String(data.email),password:String(data.password)}; setMfaRequired(true); setNotice(''); return; } if (!result.account) throw new Error('No account returned. Try again.'); onComplete(result.account); }
+  try { if (recover) { await accountAction('request-reset', {email:data.email}); setNotice('If an eligible account exists and delivery succeeds, a reset link will arrive shortly. Check spam too.'); return; }
+   const result = await accountAction(register ? 'register' : 'login', register ? {...data,policyVersion:policies.version,termsAccepted:data.termsAccepted==='on',privacyAcknowledged:data.privacyAcknowledged==='on',riskAcknowledged:data.riskAcknowledged==='on',adultConfirmed:data.adultConfirmed==='on'} : data);
+   if (result.mfaRequired && !register && !recover) { pendingLogin.current={email:String(data.email),password:String(data.password)}; setMfaRequired(true); setNotice(''); return; }
+   // With email delivery configured the server deliberately issues no session
+   // until the address is verified. Signing the visitor in here would only
+   // produce a dashboard that fails every authenticated request.
+   if (register && result.requiresVerification) { setVerifying(String(data.email||'')); setPendingPassword(String(data.password||'')); setNotice(''); return; }
+   if (!result.account) throw new Error('No account returned. Try again.');
+   onComplete(result.account); }
   catch (err) { setError(err instanceof Error ? err.message : 'Unable to sign in.'); } finally { setBusy(false); }
  };
  const submitMfa = async (event: FormEvent<HTMLFormElement>) => {
@@ -54,11 +64,17 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
   <header className="login-panel-top"><button type="button" onClick={onBack} aria-label="Back to website"><Wordmark light /></button></header>
   <div className="login-editorial-copy"><span className="login-editorial-kicker">A LONGER-TERM PERSPECTIVE</span><h2>Great things<br />are built<br /><em>over time.</em></h2><p>Your own space to explore a more considered approach.</p></div>
  </aside><main className="login-main"><div className="login-form-wrap"><section className="login-section">
-  <span className="login-welcome">{register ? 'YOUR NEXT CHAPTER' : 'WELCOME BACK'}</span><h1>{mfaRequired ? 'Verify your identity' : recover ? 'Recover your account' : register ? 'Create your account' : 'Sign in to Invemon'}</h1>
+  <span className="login-welcome">{register ? 'YOUR NEXT CHAPTER' : 'WELCOME BACK'}</span><h1>{verifying ? 'Check your inbox' : mfaRequired ? 'Verify your identity' : recover ? 'Recover your account' : register ? 'Create your account' : 'Sign in to Invemon'}</h1>
   <p className="login-lede">{mfaRequired ? 'Enter your authenticator code or one unused recovery code to finish signing in.' : 'Secure account access. Funding and internal crypto trading depend on enabled services, eligibility and available inventory. Registration does not open a brokerage account.'}</p>
   {error && <p className="login-alert is-error" role="alert">{error}</p>}
   {notice && <p role="status" className="login-alert">{notice}</p>}
-  {mfaRequired ? <>
+  {verifying ? <>
+   <p className="login-lede">Your account was created. We sent a single-use verification link to <strong>{verifying}</strong>. Open it to activate sign-in, then return here and log in. Delivery depends on the configured email provider, so check spam before requesting another link.</p>
+   <p><small>Any bonus credited at signup appears in your portfolio once you sign in. Withdrawals always require a verified email, MFA and manual review.</small></p>
+   <button className="login-primary" type="button" disabled={resendBusy} onClick={async()=>{setResendBusy(true);setError('');setNotice('');try{await accountAction('login',{email:verifying,password:pendingPassword});}catch(err){setError(err instanceof Error?err.message:'Sign-in is not available until the email is verified.');}finally{setResendBusy(false);}}}>Continue to sign in</button>
+   <button className="login-back" type="button" disabled={resendBusy} onClick={async()=>{setResendBusy(true);setError('');setNotice('');try{await accountAction('request-reset',{email:verifying});setNotice('If the account is eligible and delivery succeeds, a fresh link will arrive shortly.');}catch{setError('Unable to request another link. Try again later.');}finally{setResendBusy(false);}}}>Resend verification email</button>
+   <button className="login-back" type="button" onClick={()=>{setVerifying('');setPendingPassword('');setNotice('');onSwitch();}}>Go to sign in</button>
+  </> : mfaRequired ? <>
    <form className="login-form" onSubmit={submitMfa}>
     <div className="login-field"><label htmlFor="server-mfa">Authenticator or recovery code</label><input id="server-mfa" name="code" autoComplete="one-time-code" maxLength={40} required spellCheck={false} autoCapitalize="none" autoFocus /></div>
     <button className="login-primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : 'Verify and sign in'}</button>
@@ -71,7 +87,7 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
    {!recover && <div className="login-field"><label htmlFor="server-password">Password</label><PasswordInput id="server-password" name="password" required minLength={register ? 8 : 1} maxLength={128} autoComplete={register ? 'new-password' : 'current-password'} />{register && <small>8–128 characters. Use a unique password.</small>}</div>}
    {register && <><div className="login-field"><label htmlFor="server-country">Country of residence</label><select id="server-country" name="country" value={country} onChange={e=>setCountry(e.target.value)}>{COUNTRIES.map(country => <option key={country}>{country}</option>)}</select></div>
     <SignupAddressFields onCountryChange={setCountry}/>
-    <div className="login-field"><label htmlFor="server-referral">Referral code (optional)</label><input id="server-referral" name="referralCode" maxLength={36} autoComplete="off" spellCheck={false}/><small>Rewards, if enabled, are promotional only and subject to administrator approval.</small></div>
+    <div className="login-field"><label htmlFor="server-referral">Referral code (optional)</label><input id="server-referral" name="referralCode" maxLength={36} autoComplete="off" spellCheck={false}/><small>Referral rewards are credited after the invited person's first verified deposit.</small></div>
     <div className="login-field"><label htmlFor="server-risk">Investment risk profile</label><select id="server-risk" name="risk" defaultValue="Balanced">{RISK_BLUEPRINTS.map(risk => <option key={risk.id}>{risk.id}</option>)}</select></div>
     <div className="login-field"><label htmlFor="server-monthly">Monthly investment target (USD)</label><input id="server-monthly" name="monthlyAmount" type="number" min="0" max="1000000" step="1" defaultValue="250" required /></div>
     <fieldset className="signup-legal" disabled={busy}><legend>Account policies · version {policies.version}</legend><p>Read the linked policies before choosing. Links open in a new tab so your signup stays here.</p><label><input type="checkbox" name="termsAccepted" required/><span>I agree to the <a href="#terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and <a href="#funding-conditions" target="_blank" rel="noopener noreferrer">Funding &amp; Withdrawal Conditions</a>.</span></label><label><input type="checkbox" name="privacyAcknowledged" required/><span>I acknowledge the <a href="#privacy" target="_blank" rel="noopener noreferrer">Privacy Notice</a>. This is not marketing consent.</span></label><label><input type="checkbox" name="riskAcknowledged" required/><span>I have read the <a href="#risk" target="_blank" rel="noopener noreferrer">Risk Disclosure</a> and understand I can lose the full amount committed.</span></label><label><input type="checkbox" name="adultConfirmed" required/><span>I confirm I am at least 18 and have legal capacity to enter this agreement.</span></label><p>Internal crypto trades are not blockchain transfers. Withdrawals are manual; approval is not payment. No returns, insurance or reserve backing are guaranteed by signup.</p></fieldset></>}

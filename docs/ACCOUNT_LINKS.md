@@ -13,7 +13,8 @@
 
 - Sign-in → Forgot your password → enter email. The response is identical for existing and absent accounts and does not promise delivery.
 - Email link → enter/confirm a 12–128 character password → POST consumes token and changes password atomically, revoking existing sessions. It does not mark the email verified or automatically sign in.
-- Settings → Send email verification link → open link → explicitly confirm verification. Merely fetching the URL does not consume the link (important for mail scanners).
+- With email delivery configured, a new signup receives a verification link and **no session**: the sign-up screen shows a “check your inbox” step instead of entering the dashboard, and password sign-in fails with 403 until the address is verified. Without email delivery the account is signed in immediately.
+- Settings → Send email verification link (signed-in session required) → open link → explicitly confirm verification. Merely fetching the URL does not consume the link (important for mail scanners).
 - Tokens are 32 cryptographically random bytes, single use, expire in 30 minutes, and are stored only as SHA-256 hashes. A new link replaces the previous one for that purpose.
 - Raw tokens exist only in memory, the provider message, and the user's link. URL fragments keep tokens out of server request URLs. The link page removes the fragment token from browser history. Do not add third-party analytics/scripts to this page.
 - Link messages are direct sends, not outbox jobs: this avoids persisting plaintext bearer tokens. Failed provider sends invalidate that token; users must request a new one. Provider acceptance is not inbox delivery.

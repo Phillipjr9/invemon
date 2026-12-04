@@ -16,3 +16,6 @@ export function requireAdmin(user,{superOnly=false,permission=null}={}){
  if(permission&&role!=='super_admin'&&!adminPermissions(user).includes(permission))throw new HttpError(403,'Your staff permissions do not allow this operation.');
  return role;
 }
+
+// Only a verified, MFA-authenticated Super Admin may skip per-action password prompts.
+export const isAuthenticatedSuperAdmin=user=>adminRole(user)==='super_admin'&&Boolean(user.email_verified_at&&user.mfa_secret&&user.mfa_verified);

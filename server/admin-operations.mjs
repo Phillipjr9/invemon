@@ -1,3 +1,4 @@
+import {isAuthenticatedSuperAdmin} from './admin-roles.mjs';
 import {liveDepositsEnabled} from './funding.mjs';
 import {destinationEncryptionConfigured} from './withdrawals.mjs';
 import {executionAdapters} from './execution-adapters.mjs';
@@ -72,7 +73,7 @@ export async function adminOperationsView(sql,user,view,query={}){
 export async function dispatchAdminEmailBatch(sql,user,input){
  requireAdmin(user,{superOnly:true});
  if(input.acknowledged!==true)throw new HttpError(400,'Acknowledge the bounded email delivery attempt.');
- if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
+ if(!isAuthenticatedSuperAdmin(user)&&!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
  if(!emailConfigured())throw new HttpError(503,'Email delivery is not configured.');
  // Persist intent before side effects. Existing worker leases, consent, age,
  // backoff, attempt caps and provider idempotency remain authoritative.
