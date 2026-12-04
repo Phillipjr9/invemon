@@ -1,1 +1,1 @@
-export default function ContactLinks(){return <nav className="legal-links" aria-label="Contact Invemon"><a href="https://www.invenmon.com">www.invenmon.com</a><a href="mailto:support@invenmon.com">Support: support@invenmon.com</a></nav>;}
+export default function ContactLinks(){return <nav className="legal-links" aria-label="Contact Invemon"><a href="https://www.invemon.com">www.invemon.com</a><a href="mailto:support@invemon.com">Support: support@invemon.com</a></nav>;}

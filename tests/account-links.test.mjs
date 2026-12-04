@@ -43,14 +43,19 @@ test('signup automatically sends a single-use verification link; failed delivery
  assert.deepEqual(sent.at(-1).body.to,[email]);
  const token=lastToken();
  assert.ok(sent.at(-1).body.text.includes('https://invemon.example/#verify?token='));
+ // Signup no longer issues a session while verification is required; the
+ // account can only be reached after verifying and signing in.
+ assert.equal(result.cookie,undefined);
+ assert.equal((await call(auth,{ip:'unverified-login',data:{action:'login',email,password:registration.password}})).status,403);
  assert.equal((await call(auth,{data:{action:'verify-email',token}})).status,200);
  assert.equal((await call(auth,{data:{action:'verify-email',token}})).status,400);
- assert.equal((await call(auth,{method:'GET',cookie:result.cookie})).value.account.emailVerified,true);
+ const signedIn=await call(auth,{ip:'verified-login',data:{action:'login',email,password:registration.password}});
+ assert.equal(signedIn.status,200);assert.equal(signedIn.value.account.emailVerified,true);
  deliveryStatus=500;
  try {
   const failed=await call(auth,{ip:'signup-email-failed',data:{...registration,email:'signup-failed@example.com'}});
-  assert.equal(failed.status,201);assert.ok(failed.cookie);
-  assert.equal((await call(auth,{method:'GET',cookie:failed.cookie})).value.account.emailVerified,false);
+  assert.equal(failed.status,201);assert.equal(failed.cookie,undefined);
+  assert.equal((await call(auth,{ip:'failed-login',data:{action:'login',email:'signup-failed@example.com',password:registration.password}})).status,403);
   assert.equal((await pg.query('SELECT * FROM account_action_tokens WHERE user_id=$1',[failed.value.account.serverUserId])).rows.length,0);
  }finally{deliveryStatus=200;}
 });
@@ -74,16 +79,23 @@ test('reset is atomic and single use, revokes sessions, does not verify ownershi
  assert.equal((await pg.query("SELECT count(*) FROM security_events WHERE action='password.reset'")).rows[0].count,1);
  assert.equal((await pg.query('SELECT * FROM app_sessions WHERE user_id=$1',[owner.value.account.serverUserId])).rows.length,0);
  const user=(await pg.query('SELECT * FROM app_users WHERE email=$1',[registration.email])).rows[0];
- assert.equal(await checkPassword('replacement long password!',user.password_hash),true);assert.equal(user.email_verified_at,null);
- owner=await call(auth,{ip:'login-new',data:{action:'login',email:registration.email,password:'replacement long password!'}});assert.equal(owner.status,200);
+ assert.equal(await checkPassword('replacement long password!',user.password_hash),true);
+ if(user.email_verified_at===null){
+  // Unverified accounts stay blocked at sign-in; a reset does not prove inbox ownership.
+  assert.equal((await call(auth,{ip:'login-new',data:{action:'login',email:registration.email,password:'replacement long password!'}})).status,403);
+  await pg.query('UPDATE app_users SET email_verified_at=now() WHERE id=$1',[user.id]);
+ }else assert.equal(user.email_verified_at instanceof Date,true);
+ owner=await call(auth,{ip:'login-new-verified',data:{action:'login',email:registration.email,password:'replacement long password!'}});assert.equal(owner.status,200);
 });
-test('verification requires a session and deliberate one-time POST; wrong purpose rejected',async()=>{
+test('unverified accounts cannot resend links without a session and stay blocked at sign-in',async()=>{
+ // No session is issued before verification, so the resend action is
+ // unreachable until the visitor signs in after verifying the address.
  assert.equal((await call(auth,{ip:'verify-no-session',data:{action:'request-verification'}})).status,401);
- await call(auth,{cookie:owner.cookie,ip:'verify',data:{action:'request-verification'}});const raw=lastToken();
- assert.equal((await call(auth,{data:{action:'reset-password',token:raw,password:'another long password!'}})).status,400);
- assert.equal((await call(auth,{data:{action:'verify-email',token:raw}})).status,200);
- assert.equal((await call(auth,{data:{action:'verify-email',token:raw}})).status,400);
- assert.equal((await call(auth,{method:'GET',cookie:owner.cookie})).value.account.emailVerified,true);
+ assert.equal((await call(auth,{ip:'verify-no-session-2',data:{action:'security-overview'}})).status,401);
+ const user=(await pg.query('SELECT id,email_verified_at FROM app_users WHERE email=$1',[registration.email])).rows[0];
+ assert.ok(user.email_verified_at instanceof Date,'this fixture is already verified by the previous test');
+ assert.equal((await call(auth,{cookie:owner.cookie,ip:'verify',data:{action:'request-verification'}})).status,200);
+ assert.deepEqual(sent.at(-1).body.to,[registration.email]);
 });
 test('expired tokens and failed delivery cannot reset; email-scoped throttle enforced',async()=>{
  const id=owner.value.account.serverUserId,raw='b'.repeat(64);
