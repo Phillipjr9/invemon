@@ -23,12 +23,18 @@ export async function promotionOverview(sql,user){
  const [code]=await sql`SELECT code FROM promotion_codes WHERE user_id=${user.id}`;
  const rewards=await sql`SELECT r.id,r.kind,r.amount_cents::text AS amount_cents,r.created_at,coalesce(d.decision,'pending') AS status,
   (c.reward_id IS NOT NULL) AS credited,
-  (r.kind='signup' AND d.reward_id IS NULL AND c.reward_id IS NOT NULL) AS locked
+  (v.reward_id IS NOT NULL) AS reversed,
+  (r.kind='signup' AND d.reward_id IS NULL AND c.reward_id IS NOT NULL AND v.reward_id IS NULL) AS locked
   FROM promotion_rewards r LEFT JOIN promotion_decisions d ON d.reward_id=r.id
-  LEFT JOIN promotion_reward_credits c ON c.reward_id=r.id WHERE r.user_id=${user.id} ORDER BY r.created_at DESC,r.id DESC LIMIT 100`;
- const [balance]=await sql`SELECT coalesce(sum(r.amount_cents),0)::text AS cents FROM promotion_rewards r JOIN promotion_decisions d ON d.reward_id=r.id AND d.decision='approved' WHERE r.user_id=${user.id}`;
- const [locked]=await sql`SELECT coalesce(sum(c.units),0)::text AS cents FROM promotion_reward_credits c JOIN promotion_rewards r ON r.id=c.reward_id LEFT JOIN promotion_decisions d ON d.reward_id=r.id WHERE c.user_id=${user.id} AND r.kind='signup' AND d.reward_id IS NULL`;
- const [withdrawable]=await sql`SELECT coalesce(sum(c.units),0)::text AS cents FROM promotion_reward_credits c JOIN promotion_rewards r ON r.id=c.reward_id JOIN promotion_decisions d ON d.reward_id=r.id AND d.decision='approved' WHERE c.user_id=${user.id}`;
+  LEFT JOIN promotion_reward_credits c ON c.reward_id=r.id
+  LEFT JOIN promotion_reward_reversals v ON v.reward_id=r.id WHERE r.user_id=${user.id} ORDER BY r.created_at DESC,r.id DESC LIMIT 100`;
+ // A clawed-back referral keeps its immutable 'approved' decision, so totals
+ // must subtract recorded reversals rather than trust the decision alone.
+ const [balance]=await sql`SELECT coalesce(sum(CASE WHEN v.reward_id IS NULL THEN r.amount_cents ELSE 0 END),0)::text AS cents
+  FROM promotion_rewards r JOIN promotion_decisions d ON d.reward_id=r.id AND d.decision='approved'
+  LEFT JOIN promotion_reward_reversals v ON v.reward_id=r.id WHERE r.user_id=${user.id}`;
+ const [locked]=await sql`SELECT coalesce(sum(c.units),0)::text AS cents FROM promotion_reward_credits c JOIN promotion_rewards r ON r.id=c.reward_id LEFT JOIN promotion_decisions d ON d.reward_id=r.id LEFT JOIN promotion_reward_reversals v ON v.reward_id=r.id WHERE c.user_id=${user.id} AND r.kind='signup' AND d.reward_id IS NULL AND v.reward_id IS NULL`;
+ const [withdrawable]=await sql`SELECT coalesce(sum(c.units),0)::text AS cents FROM promotion_reward_credits c JOIN promotion_rewards r ON r.id=c.reward_id JOIN promotion_decisions d ON d.reward_id=r.id AND d.decision='approved' LEFT JOIN promotion_reward_reversals v ON v.reward_id=r.id WHERE c.user_id=${user.id} AND v.reward_id IS NULL`;
  return {settings,code:code?.code||null,rewards,balanceCents:balance.cents,lockedCents:locked.cents,withdrawableCents:withdrawable.cents,limit:100,notice:'Bonuses are credited to your USD portfolio balance. The sign-up bonus stays locked until a Super Admin approves it; referral bonuses are withdrawable as soon as they are credited. Withdrawals still require verified email, MFA and manual review.'};
 }
 export async function createPromotionCode(sql,user){
@@ -47,9 +53,10 @@ export async function promotionAdminView(sql,user,query={}){
  const rewards=await sql`SELECT r.id,r.kind,r.amount_cents::text AS amount_cents,r.created_at,r.subject_id,r.user_id,u.email,r.funding_id,
   f.provider_status,f.credited_journal_id,(u.email_verified_at IS NOT NULL) AS email_verified,u.access_status,
   coalesce(d.decision,'pending') AS status,d.actor_id,d.created_at AS decided_at,
-  (c.reward_id IS NOT NULL) AS credited,(r.kind='signup' AND d.reward_id IS NULL AND c.reward_id IS NOT NULL) AS locked
+  (c.reward_id IS NOT NULL) AS credited,(v.reward_id IS NOT NULL) AS reversed,(r.kind='signup' AND d.reward_id IS NULL AND c.reward_id IS NOT NULL AND v.reward_id IS NULL) AS locked
   FROM promotion_rewards r JOIN app_users u ON u.id=r.user_id LEFT JOIN funding_requests f ON f.id=r.funding_id
   LEFT JOIN promotion_decisions d ON d.reward_id=r.id LEFT JOIN promotion_reward_credits c ON c.reward_id=r.id
+  LEFT JOIN promotion_reward_reversals v ON v.reward_id=r.id
   WHERE (${status}='all' OR coalesce(d.decision,'pending')=${status})
   AND (${term}='' OR strpos(lower(u.email),lower(${term}))>0 OR strpos(lower(r.id::text),lower(${term}))>0 OR strpos(lower(r.user_id::text),lower(${term}))>0 OR strpos(lower(r.subject_id::text),lower(${term}))>0)
   AND (${before}::uuid IS NULL OR (r.created_at,r.id)<(SELECT c.created_at,c.id FROM promotion_rewards c WHERE c.id=${before}::uuid))

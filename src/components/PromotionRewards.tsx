@@ -2,11 +2,12 @@ import {useCallback,useEffect,useState} from 'react';
 import {api} from '../services/api';
 import {useLiveRefresh} from '../hooks/useLiveRefresh';
 
-type Reward={id:string;kind:string;amount_cents:string;created_at:string;status:string;credited?:boolean;locked?:boolean};
+type Reward={id:string;kind:string;amount_cents:string;created_at:string;status:string;credited?:boolean;locked?:boolean;reversed?:boolean};
 type Data={settings:{signup_enabled:boolean;referral_enabled:boolean;signup_amount_cents:string;referral_amount_cents:string};code:string|null;balanceCents:string;lockedCents?:string;withdrawableCents?:string;rewards:Reward[];notice:string;limit:number};
 const money=(cents:string)=>{try{const n=BigInt(cents);return `$${(n/100n).toLocaleString('en-US')}.${(n%100n).toString().padStart(2,'0')}`;}catch{return 'Unavailable';}};
 const label=(kind:string)=>kind==='signup'?'Sign-up bonus':kind==='referrer'?'Referral — referrer':'Referral — new user';
 const state=(reward:Reward)=>{
+ if(reward.reversed)return 'credited then reversed';
  if(reward.status==='rejected')return 'not approved';
  if(reward.locked)return 'credited · locked until Super Admin approval';
  if(reward.status==='approved')return reward.credited?'credited · withdrawable':'approved';

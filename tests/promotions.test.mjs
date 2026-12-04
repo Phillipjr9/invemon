@@ -141,6 +141,20 @@ test('refunded deposits block new sign-off and allow clawing back a credited ref
  assert.equal((await pg.query('SELECT count(*)::int n FROM promotion_reward_reversals')).rows[0].n,1);
  assert.equal((await pg.query('SELECT actor_id,reason FROM promotion_reward_reversals WHERE reward_id=$1',[reward.id])).rows[0].actor_id,admin);
  assert.equal((await decide(reward.id,'rejected')).status,409,'reversal cannot repeat');
+ // The immutable approval decision must not keep reporting a clawed-back
+ // bonus as withdrawable in either the customer or admin view.
+ const inviteeToken='f'.repeat(64);
+ await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true) ON CONFLICT DO NOTHING",[sha(inviteeToken),invitee]);
+ const after6=await call(account,{query:{view:'promotions'},token:inviteeToken});
+ // The invitee's approved $1,000 signup bonus remains withdrawable; only the
+ // clawed-back $250 referral credit must disappear from both totals.
+ assert.equal(after6.body.withdrawableCents,'100000','a reversed referral credit is no longer withdrawable');
+ assert.equal(after6.body.balanceCents,'100000');
+ assert.equal(after6.body.rewards.find(r=>r.id===reward.id).reversed,true);
+ const referrer6=await call(account,{query:{view:'promotions'},token:refToken});
+ assert.equal(referrer6.body.withdrawableCents,'25000','the other party\'s credit is unaffected');
+ const adminView=await call(adminRoute,{query:{view:'promotions',status:'approved',search:''}});
+ assert.equal(adminView.body.rewards.find(r=>r.id===reward.id).reversed,true);
  assert.equal((await config(3,false,false)).status,200);
  const newUser=await register('disabled-promo@example.invalid');assert.equal(newUser.status,201);
  assert.equal((await pg.query('SELECT count(*)::int n FROM promotion_rewards WHERE user_id=$1',[newUser.body.account.serverUserId])).rows[0].n,0);
