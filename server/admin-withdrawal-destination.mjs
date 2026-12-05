@@ -1,4 +1,3 @@
-import {isAuthenticatedSuperAdmin} from './admin-roles.mjs';
 import {HttpError,checkPassword,randomUUID} from './core.mjs';
 import {requireAdmin} from './admin-roles.mjs';
 import {decryptDestination,destinationEncryptionConfigured} from './withdrawals.mjs';
@@ -7,7 +6,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export async function revealWithdrawalDestination(sql,user,input){
  const role=requireAdmin(user,{permission:'withdrawals'});
  if(typeof input.id!=='string'||!uuid.test(input.id))throw new HttpError(400,'Invalid withdrawal ID.');
- if(!isAuthenticatedSuperAdmin(user)&&!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
+ if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
  if(!destinationEncryptionConfigured())throw new HttpError(503,'Destination encryption is unavailable.');
  // Scope and audit insertion happen in one statement. No plaintext is persisted in the audit.
  const rows=await sql`WITH allowed AS (

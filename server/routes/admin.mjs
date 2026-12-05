@@ -1,4 +1,3 @@
-import {isAuthenticatedSuperAdmin} from '../admin-roles.mjs';
 import {revealWithdrawalDestination} from '../admin-withdrawal-destination.mjs';
 import {websiteTraffic} from '../website-traffic.mjs';
 import {manualPayout} from '../admin-withdrawal-payouts.mjs';
@@ -120,7 +119,7 @@ export default async function handler(req,res){
   if(input.action==='review')requireAdmin(user,{superOnly:true});
   if(input.action!=='review')throw new HttpError(400,'Unsupported admin action.');
   if(typeof input.id!=='string'||!uuid.test(input.id)||!Number.isInteger(input.revision)||input.revision<0||!['reviewing','approved','rejected'].includes(input.decision)||typeof input.note!=='string'||input.note.trim().length<1||input.note.length>2000)throw new HttpError(400,'Provide a request, revision, decision and a note of 1–2,000 characters.');
-  if(!isAuthenticatedSuperAdmin(user)&&!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password for this admin action.');
+  if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password for this admin action.');
   try{
    const result=await sql`SELECT admin_review_withdrawal(${randomUUID()}::uuid,${input.id}::uuid,${user.id}::uuid,${input.revision},${input.decision},${input.note.trim()}) AS revision`;
    try{

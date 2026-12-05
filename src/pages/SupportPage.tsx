@@ -1,3 +1,4 @@
+import SecureCorrespondence from '../components/SecureCorrespondence';
 import AdminPasswordGate,{SuperAdminContext} from '../components/AdminPasswordGate';
 import {useContext,useEffect,useState,type FormEvent} from 'react';
 import PasswordInput from '../components/PasswordInput';
@@ -20,7 +21,8 @@ export default function SupportPage({signedIn,onBack,onLogin,isAdmin=false}:{sig
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[refreshError,setRefreshError]=useState('');
  const [draft,setDraft]=useState(''),[subject,setSubject]=useState(''),[firstMessage,setFirstMessage]=useState(''),[phoneDirty,setPhoneDirty]=useState(false);
  const [visibility,setVisibility]=useState('public'),[password,setPassword]=useState(''),[nextStatus,setNextStatus]=useState('open');
- const dirty=Boolean(draft||subject||firstMessage||password||phoneDirty);
+ const [secureDirty,setSecureDirty]=useState(false);
+ const dirty=Boolean(draft||subject||firstMessage||password||phoneDirty||secureDirty);
  const mayLeave=()=>!dirty||window.confirm('Discard your unsent changes?');
  useEffect(()=>{const warn=(event:BeforeUnloadEvent)=>{if(dirty){event.preventDefault();event.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
  useEffect(()=>{
@@ -51,6 +53,7 @@ export default function SupportPage({signedIn,onBack,onLogin,isAdmin=false}:{sig
   <div className="support-intro"><span className="support-eyebrow">INVEMON MESSAGES</span><h1>{staff?'Customer conversations.':'Let’s talk.'}</h1><p>{staff?'Private customer conversations. Access is restricted to authorized staff.':'Send the Invemon team a message about your account, payments, or any other question. Your conversations are available to your account and authorized team members.'}</p><p>Never send passwords, identity documents, card numbers, wallet keys, or seed phrases. This is not an emergency channel or investment advice.</p></div>
   {!signedIn?<section className="support-panel"><h2>Sign in to send a message</h2><p>Conversations are available in your account.</p><button className="db-btn" onClick={onLogin}>Sign in</button></section>:<>
    <ChatContactNumbers onDirtyChange={setPhoneDirty}/>
+   <SecureCorrespondence onDirtyChange={setSecureDirty}/>
    {error&&<p className="support-error" role="alert">{error} <button className="db-btn" disabled={busy} onClick={()=>{setError('');setReload(v=>v+1);}}>Refresh conversations</button></p>}
    {refreshError&&<p className="support-error" role="status">{refreshError}</p>}{notice&&<p className="support-notice" role="status">{notice}</p>}
    <div className="support-layout"><aside className="support-panel"><div className="support-panel-heading"><h2>{staff?'Customer conversations':'Your conversations'}</h2><button className="db-btn" disabled={busy||loading} onClick={()=>setReload(v=>v+1)}>Refresh</button></div>

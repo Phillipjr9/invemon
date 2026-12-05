@@ -102,15 +102,17 @@ test('manual payouts: approval, Super Admin access, unique attestation, exact le
  const {default:admin}=await import('../server/routes/admin.mjs');
  async function adminCall(data,auth=otherToken){let status=200,body;await admin({method:'POST',body:data,headers:{cookie:`__Host-invemon-session=${auth}`,origin:'https://invemon.example','content-type':'application/json','x-forwarded-for':`198.51.100.${++calls}`}},{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;}});return{status,body};}
  const run=(operation,id,more={},auth=otherToken)=>adminCall({action:'manual-withdrawal-payout',operation,id,currentPassword:password,...more},auth);
+ async function operationCounts(){let status=200,result;await admin({method:'GET',query:{view:'operations'},headers:{cookie:`__Host-invemon-session=${otherToken}`,origin:'https://invemon.example','x-forwarded-for':`198.51.100.${++calls}`}},{setHeader(){},status(n){status=n;return this;},json(v){result=v;return this;}});assert.equal(status,200);return result.counts;}
+ const initialCounts=await operationCounts();
  const wire=(await call({...bank,kind:'wire',label:'Wire destination'})).body.id;
  const req=(await request(randomUUID(),{id:wire,amount:'12.50'})).body.id;manualWireId=req;
  assert.equal((await run('prepare',req,{confirm:true})).status,503);
  process.env.MANUAL_WITHDRAWAL_PAYOUTS_ENABLED='true';
  assert.equal((await run('prepare',req,{confirm:true},token)).status,403);
- assert.equal((await run('prepare',req,{confirm:true,currentPassword:'wrong'})).status,409,'pending remains ineligible without password checks');
+ assert.equal((await run('prepare',req,{confirm:true,currentPassword:'wrong'})).status,401,'a Super Admin must reauthenticate before payout operations');
  assert.equal((await run('prepare',req,{confirm:true})).status,409,'pending cannot be sent');
  await pg.query('SELECT admin_review_withdrawal($1,$2,$3,0,$4,$5)',[randomUUID(),req,other,'approved','Reviewed']);
- const prepared=await run('prepare',req,{confirm:true});assert.equal(prepared.status,200);assert.equal(prepared.body.destination.kind,'wire');assert.equal(prepared.body.destination.details.account,bank.account);assert.ok(prepared.body.counterparts.some(a=>a.id===custody));
+ const prepared=await run('prepare',req,{confirm:true});assert.equal(prepared.status,200);const preparedCounts=await operationCounts();assert.equal(preparedCounts.prepared_unsent,initialCounts.prepared_unsent+1);assert.equal(preparedCounts.sent_unconfirmed,initialCounts.sent_unconfirmed);assert.equal(prepared.body.destination.kind,'wire');assert.equal(prepared.body.destination.details.account,bank.account);assert.ok(prepared.body.counterparts.some(a=>a.id===custody));
  assert.equal((await pg.query('SELECT count(*)::int n FROM withdrawal_payout_accesses WHERE withdrawal_id=$1',[req])).rows[0].n,1);
  await assert.rejects(pg.query('SELECT admin_review_withdrawal($1,$2,$3,1,$4,$5)',[randomUUID(),req,other,'rejected','Late rejection']),/blocked/);
  assert.equal((await call({action:'cancel',id:req,currentPassword:password})).status,409);
@@ -120,6 +122,7 @@ test('manual payouts: approval, Super Admin access, unique attestation, exact le
  assert.equal((await run('record-sent',req,{confirm:true,transferReference:'wire-ref-001',counterpartId:custody})).status,500);
  await pg.exec('DROP TRIGGER fail_payout_mail ON email_outbox');assert.deepEqual((await pg.query('SELECT total_units,reserved_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0],before);
  assert.equal((await run('record-sent',req,{confirm:true,transferReference:'wire-ref-001',counterpartId:custody})).status,200);
+ const sentCounts=await operationCounts();assert.equal(sentCounts.prepared_unsent,initialCounts.prepared_unsent);assert.equal(sentCounts.sent_unconfirmed,initialCounts.sent_unconfirmed+1);
  assert.equal((await run('record-sent',req,{confirm:true,transferReference:'wire-ref-001',counterpartId:custody})).status,200,'identical retry is idempotent');
  assert.equal((await run('record-sent',req,{confirm:true,transferReference:'different-ref',counterpartId:custody})).status,409);
  assert.equal((await run('prepare',req,{confirm:true})).status,409,'a recorded payout cannot disclose the destination again');
@@ -177,7 +180,8 @@ test('completion requires authorized attestation and queues an owner-only confir
  process.env.MANUAL_WITHDRAWAL_OUTCOMES_ENABLED='true';
  assert.equal((await outcome('record-completed',manualWireId,{evidenceReference:'completion-001'},token)).status,403);
  assert.equal((await outcome('record-completed',manualWireId,{evidenceReference:'x'})).status,400);
- const result=await outcome('record-completed',manualWireId,{evidenceReference:'completion-001',currentPassword:undefined});assert.equal(result.status,200);assert.equal(result.body.independentlyVerified,false);
+ assert.equal((await outcome('record-completed',manualWireId,{evidenceReference:'completion-001',currentPassword:undefined})).status,401);
+ const result=await outcome('record-completed',manualWireId,{evidenceReference:'completion-001'});assert.equal(result.status,200);assert.equal(result.body.independentlyVerified,false);
  assert.equal((await outcome('record-completed',manualWireId,{evidenceReference:'completion-001'})).status,200);
  assert.equal((await outcome('record-completed',manualWireId,{evidenceReference:'other-001'})).status,409);
  const messages=(await pg.query("SELECT user_id,payload FROM email_outbox WHERE type='withdrawal_completed' AND payload->>'reference'=$1",[manualWireId])).rows;assert.equal(messages.length,1);assert.equal(messages[0].user_id,user);assert.ok(!JSON.stringify(messages).includes('completion-001'));
@@ -317,7 +321,7 @@ test('full withdrawal destination access is password protected, scoped, audited,
  const bankRequest=(await pg.query("SELECT w.id FROM withdrawal_requests w JOIN withdrawal_destinations d ON d.id=w.destination_id WHERE w.user_id=$1 AND d.kind='wire' LIMIT 1",[user])).rows[0].id;
  const cryptoRequest=(await pg.query("SELECT w.id FROM withdrawal_requests w JOIN withdrawal_destinations d ON d.id=w.destination_id WHERE w.user_id=$1 AND d.kind='crypto' LIMIT 1",[user])).rows[0].id;
  assert.equal((await reveal(bankRequest,token)).status,403,'ordinary user cannot reveal');
- assert.equal((await reveal(bankRequest,staffToken,'wrong')).status,401);
+ assert.equal((await reveal(bankRequest,staffToken,'wrong')).status,401);assert.equal((await reveal(bankRequest,otherToken,'wrong')).status,401,'Super Admin destination disclosure requires password');
  assert.equal((await reveal(bankRequest)).status,404,'unassigned customer is not visible');
  await pg.query('INSERT INTO customer_admin_assignments(user_id,owner_id) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET owner_id=excluded.owner_id',[user,staff]);
  await pg.query("UPDATE staff_access SET permissions='[]' WHERE user_id=$1",[staff]);assert.equal((await reveal(bankRequest)).status,403,'withdrawal permission is required');

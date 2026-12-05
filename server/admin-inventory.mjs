@@ -1,4 +1,3 @@
-import {isAuthenticatedSuperAdmin} from './admin-roles.mjs';
 import {requireAdmin} from './admin-roles.mjs';
 import {checkPassword,HttpError,randomUUID} from './core.mjs';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -22,7 +21,7 @@ export async function inventoryChange(sql,user,input){
  }else if(input.operation==='inventory.register'){
   id=randomUUID();if(typeof data.asset!=='string'||data.asset.length>80)throw new HttpError(400,'Select an approved asset.');
  }else if(!uuid.test(id||'')||typeof data.reference!=='string'||!data.reference.trim()||data.reference.length>200)throw new HttpError(400,'Select inventory and provide an evidence reference of 1–200 characters.');
- if(!isAuthenticatedSuperAdmin(user)&&!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password for this inventory action.');
+ if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password for this inventory action.');
  try{
   await sql`SELECT admin_dealer_change(${randomUUID()}::uuid,${user.id}::uuid,${input.operation},${id}::uuid,${revision},${input.note.trim()},${JSON.stringify(data)}::jsonb)`;
  }catch(e){

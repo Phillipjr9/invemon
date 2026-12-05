@@ -10,7 +10,7 @@ try{
  await page.route('**/api/admin**',async r=>{
   if(r.request().method()==='POST'){const input=r.request().postDataJSON();writes.push(input);assert.equal(input.action,'dispatch-due-emails');return r.fulfill({json:{accepted:1,failed:0,notice:'Attempted due messages.'}});}
   const query=new URL(r.request().url()).searchParams,view=query.get('view');
-  if(view==='operations')return r.fulfill({json:{asOf:now,counts:{customers:42,pending_email:2,failed_email:1},schema:{missingTables:[],missingColumns:[],missingFunctions:[],missingTriggers:[]},configuration:{email:true,balanceAdjustments:false},supportAccess:false}});
+  if(view==='operations')return r.fulfill({json:{asOf:now,counts:{customers:42,pending_email:2,failed_email:1,sent_unconfirmed:3,prepared_over_24h:2,negative_available_accounts:1},schema:{missingTables:[],missingColumns:[],missingFunctions:[],missingTriggers:[]},configuration:{email:true,balanceAdjustments:false},supportAccess:false}});
   if(view==='deliveries')return r.fulfill({json:{messages:[{id,user_id:id,email:'customer@example.invalid',type:'admin_balance_adjusted',status:query.get('status')||'pending',attempts:1,last_error:null,created_at:now,accepted_at:null,next_attempt_at:now}]}});
   if(view==='audit'){auditQueries.push(Object.fromEntries(query));if(failAudit)return r.fulfill({status:503,json:{error:'Audit temporarily unavailable'}});return r.fulfill({json:{events:[{id:query.get('before')?later:id,created_at:now,source:'security',action:query.get('before')?'older audit item':'<script>never execute</script>',actor_id:id,subject_id:null}],nextCursor:query.get('before')?null:'browser-cursor'}});}
   if(view==='directory')return r.fulfill({json:{customers:[{id:query.get('before')?later:id,email:query.get('before')?'second@example.invalid':'first@example.invalid',created_at:now,email_verified_at:null}],nextCursor:query.get('before')?null:id}});
@@ -23,6 +23,7 @@ try{
  const nav=page.getByRole('navigation',{name:'Administration',exact:true});
  await selectAdminTool(page,'System operations');
  const system=page.getByRole('region',{name:'System operations',exact:true});await system.getByText('42',{exact:true}).waitFor();await system.getByText(/does not have support-desk permission/).waitFor();
+ await system.getByText('Recorded sends with no completion or failure attestation',{exact:true}).waitFor();await system.getByText('Prepared payouts unresolved for over 24 hours',{exact:true}).waitFor();await system.getByText('Accounts with negative available ledger balance',{exact:true}).waitFor();await system.getByText(/A zero count does not verify transfers or reserves/).waitFor();
  await system.getByText(/authorized Super Admins can record manual payout outcomes/).waitFor();await system.getByText(/not independent payment or return verification/).waitFor();
  await selectAdminTool(page,'Email delivery');
  const email=page.getByRole('region',{name:'Email delivery monitor',exact:true});await email.getByText('customer@example.invalid · Pending',{exact:true}).waitFor();

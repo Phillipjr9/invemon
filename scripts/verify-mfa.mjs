@@ -19,7 +19,7 @@ try{
  await page.getByLabel('Authenticator or recovery code').fill('wrong');await page.getByRole('button',{name:'Verify and sign in',exact:true}).click();await page.getByRole('alert').filter({hasText:'Invalid authenticator code'}).waitFor();assert.equal(signed,false);
  await page.getByRole('button',{name:'Back to sign in'}).click();await page.getByLabel('Email address',{exact:true}).fill(account.email);await page.getByLabel('Password',{exact:true}).fill('long test password!');await page.getByRole('button',{name:'Log in',exact:true}).click();
  await page.getByLabel('Authenticator or recovery code').fill('123456');assert.equal(signed,false);
- await page.getByRole('button',{name:'Verify and sign in',exact:true}).click();assert.deepEqual(calls.filter(call=>call.action==='login').at(-1),{action:'login',email:account.email,password:'long test password!',code:'123456'});await page.getByRole('heading',{name:'Holdings summary unavailable'}).waitFor();
+ await page.getByRole('button',{name:'Verify and sign in',exact:true}).click();assert.deepEqual(calls.filter(call=>call.action==='login').at(-1),{action:'login',email:account.email,password:'long test password!',code:'123456'});await page.getByRole('region',{name:'Portfolio summary'}).waitFor();
  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Security',exact:true}).click();await page.getByText('Authenticator & recovery codes',{exact:true}).click();
  await page.getByLabel('Confirm password',{exact:true}).fill('long test password!');await page.getByRole('button',{name:'Set up authenticator',exact:true}).click();
  await page.getByAltText('Authenticator enrollment QR code containing your private setup key').waitFor();

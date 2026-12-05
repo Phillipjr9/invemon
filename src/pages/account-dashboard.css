@@ -28,3 +28,23 @@
 @media(max-width:360px){.account-dashboard .db-top-header-inner{padding-inline:10px}.account-dashboard .db-top-header-inner .iv-wordmark{font-size:21px}.account-service-disclosure summary span{display:block;margin-left:16px}}
 /* The shared mobile rules hide secondary ghost actions, but log out must stay visible. */
 .db-editorial.account-dashboard .db-subbar-actions > .db-btn.account-logout{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+
+/* A concise ledger snapshot replaces empty chart space without suggesting performance. */
+.account-overview-assets{margin-top:8px;padding-top:24px;border-top:1px solid var(--db-line)}
+.account-overview-assets-head{display:flex;justify-content:space-between;align-items:end;gap:16px;margin-bottom:16px}
+.account-overview-eyebrow{font-size:11px;letter-spacing:1.5px;color:#607658}
+.account-dashboard .account-overview-assets-head h2{font-size:20px;line-height:1.3;margin:6px 0 0}
+.account-overview-assets-head button{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:#315b3d;font-size:13px;white-space:nowrap}
+.account-overview-assets ul{list-style:none;margin:0;padding:0}
+.account-overview-assets li{display:flex;align-items:center;gap:12px;min-width:0;padding:14px 0;border-bottom:1px solid var(--db-line)}
+.account-asset-mark{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#edf2e5;color:#4d704e;flex:none}
+.account-asset-name{display:grid;gap:3px;min-width:0;flex:1}.account-asset-name strong{font-size:14px;overflow-wrap:anywhere}.account-asset-name small{color:#63735e;font-size:12px}
+.account-asset-units{font-size:15px;font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere;max-width:55%}
+.account-overview-assets>p{font-size:14px;line-height:1.6;color:#52634e;margin:12px 0}
+.account-overview-assets .account-overview-assets-note{font-size:12px;line-height:1.6;margin:18px 0 0;max-width:490px}
+:root[data-theme=dark] .account-overview-assets-head button,:root[data-theme=dark] .account-overview-eyebrow,:root[data-theme=dark] .account-asset-name small,:root[data-theme=dark] .account-overview-assets>p{color:#c1d0ba}
+:root[data-theme=dark] .account-asset-mark{background:#2e4432;color:#d1e1c9}
+@media(max-width:600px){.account-overview-assets{padding-top:18px}.account-dashboard .account-overview-assets-head h2{font-size:18px}.account-overview-assets li{padding:12px 0}.account-asset-mark{width:36px;height:36px}}
+@media(hover:none){.account-dashboard .db-navbtn:not(.active):hover{background:transparent;color:#435b3f}:root[data-theme=dark] .account-dashboard .db-navbtn:not(.active):hover{color:#c1d0ba}}
+.account-mobile-deposit{display:none}
+@media(max-width:600px){.account-dashboard .account-mobile-deposit{display:inline-flex;align-items:center;gap:7px;min-height:44px;color:#315b3d;font-size:14px;font-weight:600;text-decoration:none}.account-dashboard .db-subbar{flex-wrap:wrap}.account-dashboard .db-subbar>div:first-child{flex-basis:100%}:root[data-theme=dark] .account-dashboard .account-mobile-deposit{color:#cfdfc6}}

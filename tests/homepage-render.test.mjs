@@ -20,6 +20,7 @@ test('admin password prompts remain visible to limited staff but not Super Admin
  const {default:Gate,SuperAdminContext}=module.exports;
  const render=value=>renderToString(React.createElement(SuperAdminContext.Provider,{value},React.createElement(Gate,null,React.createElement('input',{type:'password'}))));
  assert.match(render(false),/password/);assert.doesNotMatch(render(true),/password/);
+ const required=renderToString(React.createElement(SuperAdminContext.Provider,{value:true},React.createElement(Gate,{required:true},React.createElement('input',{type:'password'}))));assert.match(required,/password/);
 });
 
 test('homepage navigation background follows the page theme without a tinted overlay',async()=>{
