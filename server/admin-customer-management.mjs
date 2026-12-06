@@ -1,4 +1,3 @@
-import {isAuthenticatedSuperAdmin} from './admin-roles.mjs';
 import {requireAdmin,adminRole} from './admin-roles.mjs';
 import {HttpError,checkPassword} from './core.mjs';
 import {attemptUserNotifications} from './notifications.mjs';
@@ -27,7 +26,7 @@ export async function manageCustomer(sql,user,input){
  const target=(await sql`SELECT u.id,u.profile,s.active FROM app_users u LEFT JOIN staff_access s ON s.user_id=u.id WHERE u.id=${input.customerId}`)[0];
  if(!target)throw new HttpError(404,'Customer not found.');
  if(target.active||adminRole({id:target.id,staff_access:target.active===false?{active:false}:null})||target.id===user.id)throw new HttpError(403,'Use staff management for staff accounts. Self-access changes are not allowed.');
- if(!isAuthenticatedSuperAdmin(user)&&!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
+ if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
  const data={reason:input.reason.trim(),revision:input.revision};
  if(input.operation==='profile.update'){
   if(typeof input.name!=='string'||input.name.trim().length<2||input.name.length>100||!input.expectedProfile||typeof input.expectedProfile!=='object')throw new HttpError(400,'Provide a name of 2–100 characters and the loaded profile.');

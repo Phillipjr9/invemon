@@ -2,7 +2,7 @@
 
 ## Scope and conditions
 
-Bonuses are credited to the customer's **USD ledger account** (`customer_liability`, the same account that funds the portfolio and withdrawals). They are real ledger balances with an equal balancing entry to a promotion clearing account, so total customer liabilities always equal the bonus funding side. They are not transfers from an external provider: no bank, card or chain settlement is claimed or implied.
+Bonuses are credited to the customer's **USD ledger account** (`customer_liability`, the same account that funds the portfolio and withdrawals). They are real ledger balances with an equal balancing entry to a promotion clearing account, so total customer liabilities always equal the bonus funding side. They are not transfers from an external provider: no bank, card or chain settlement is claimed or implied. The clearing entry does not prove backing; independent funding and abuse controls are required before offering withdrawable bonuses.
 
 Both programs are **enabled by default**: $1,000 signup bonus and $250 referral bonus **per participant** (the referrer and the invited person each get $250). A verified, MFA-session Super Admin can turn either program off or on and edit both amounts in **Promotional rewards** with their password; settings changes are revision-checked and audited. The allowed range is $0.01–$1,000,000.00 for both amounts (migration 041 raised the former $150 referral cap). Amounts use exact cents. Changes apply to future qualifying events and never rewrite an existing reward.
 

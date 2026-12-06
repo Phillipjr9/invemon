@@ -26,6 +26,7 @@ export type HeaderNotice = {
   section: DashboardSection;
   action: string;
   task?: 'deposit';
+  destination?: 'support';
 };
 
 export type CommandItem = {

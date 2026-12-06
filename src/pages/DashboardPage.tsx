@@ -1441,6 +1441,14 @@ export default function DashboardPage({
             { label: 'Cash reserve', value: total ? `${((state.cash / total) * 100).toFixed(1)}%` : '0%', note: `${CASH_APY}% sweep APY` },
           ],
         };
+      case 'rewards':
+        return {
+          eyebrow: 'PROMOTIONAL REWARDS',
+          value: 'Unavailable in demo',
+          description: 'Rewards are available only to eligible server accounts.',
+          pills: [],
+          metrics: [],
+        };
       case 'settings':
         return {
           eyebrow: 'INVESTOR ACCOUNT & PREFERENCES',
@@ -2286,6 +2294,7 @@ export default function DashboardPage({
     activity,
     insights,
     settings,
+    rewards: <section className="db-card"><h2>Promotional rewards</h2><p>Rewards are available only to eligible server accounts.</p></section>,
   };
   const title = SECTIONS.find(s => s.id === section)?.label ?? 'Overview';
   const inspectedQuote = inspectedSymbol ? lookupQuote(inspectedSymbol, state.holdings, state.watchlist) : undefined;

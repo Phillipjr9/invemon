@@ -1,4 +1,3 @@
-import {isAuthenticatedSuperAdmin} from './admin-roles.mjs';
 import {HttpError,checkPassword} from './core.mjs';
 import {requireAdmin} from './admin-roles.mjs';
 import {decryptDestination,destinationEncryptionConfigured} from './withdrawals.mjs';
@@ -9,7 +8,7 @@ export async function manualPayout(sql,user,input){
  const outcome=['record-completed','record-failed','record-refund'].includes(input.operation);
  if(outcome ? process.env.MANUAL_WITHDRAWAL_OUTCOMES_ENABLED!=='true' : process.env.MANUAL_WITHDRAWAL_PAYOUTS_ENABLED!=='true')throw new HttpError(503,'This withdrawal operation is not enabled.');
  if(typeof input.id!=='string'||!uuid.test(input.id))throw new HttpError(400,'Invalid withdrawal ID.');
- if(!isAuthenticatedSuperAdmin(user)&&!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
+ if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
  if(input.operation==='prepare'){
   if(!destinationEncryptionConfigured())throw new HttpError(503,'Destination encryption is unavailable.');
   if(input.confirm!==true)throw new HttpError(400,'Confirm that you will handle this transfer externally.');

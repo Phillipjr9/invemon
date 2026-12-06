@@ -53,7 +53,7 @@ test('writes enforce origin, validation and no customer role escalation',async()
  assert.equal((await call()).body.requests[0].revision,0);
 });
 test('approval keeps funds held and creates only an immutable review and audit event',async()=>{
- assert.equal((await review(0,'reviewing',{currentPassword:undefined})).status,200);const approved=await review(1,'approved');assert.equal(approved.status,200);assert.equal(approved.body.payoutInitiated,false);
+ assert.equal((await review(0,'reviewing',{currentPassword:undefined})).status,401);assert.equal((await review(0,'reviewing',{currentPassword:'wrong'})).status,401);assert.equal((await review(0,'reviewing')).status,200);const approved=await review(1,'approved');assert.equal(approved.status,200);assert.equal(approved.body.payoutInitiated,false);
  const balance=(await pg.query('SELECT * FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0];assert.equal(balance.reserved_units,'2500');assert.equal(balance.total_units,'10000');
  assert.equal((await pg.query('SELECT count(*) FROM ledger_journals')).rows[0].count,1);
  assert.equal((await review(1,'rejected')).status,409);
@@ -90,7 +90,8 @@ const dealerCall=(operation,config,extra={})=>call({method:'POST',data:{action:'
 test('inventory controls require finance authorization, origin and password; default view is honest empty',async()=>{
  const view=await call({query:{view:'inventory'}});assert.equal(view.status,200);assert.deepEqual(view.body.inventories,[]);assert.equal(view.body.fundingEnabled,false);
  assert.equal((await call({query:{view:'inventory'},auth:customerToken})).status,403);
- assert.equal((await dealerCall('inventory.register',{asset:'USD:BANK'},{currentPassword:'wrong'})).status,409,'authorization passed, but asset is not registered yet');
+ assert.equal((await dealerCall('inventory.register',{asset:'USD:BANK'},{currentPassword:'wrong'})).status,401);
+ assert.equal((await dealerCall('inventory.register',{asset:'USD:BANK'})).status,409,'asset is not registered yet');
  assert.equal((await call({method:'POST',origin:'https://evil.example',data:{action:'inventory'}})).status,403);
  assert.equal((await dealerCall('set-balance',{})).status,400);
 });
@@ -173,6 +174,7 @@ const adjustment=(extra={})=>call({method:'POST',data:{action:'balance-adjustmen
 test('real adjustments are fail closed and Super Admin only',async()=>{
  assert.equal((await adjustment()).status,503);process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED='true';
  process.env.SUPER_ADMIN_IDS='';assert.equal((await adjustment()).status,404);process.env.SUPER_ADMIN_IDS=admin;
+ assert.equal((await adjustment({currentPassword:'wrong'})).status,401);assert.equal((await adjustment({currentPassword:undefined})).status,401);
  assert.equal((await adjustment({acknowledged:false})).status,400);
  assert.equal((await adjustment({amount:'1.001'})).status,400);
  assert.equal((await adjustment({amount:'0'})).status,400);
@@ -219,7 +221,7 @@ const staffOperation=(operation,extra={})=>call({method:'POST',data:{action:'sta
 let invited,grantRevision=0;
 test('staff grants are Super Admin only and invitations fail closed without email delivery',async()=>{
  process.env.SUPER_ADMIN_IDS='';assert.equal((await call({query:{view:'staff'}})).status,200);assert.equal((await staffOperation('staff.set')).status,403);process.env.SUPER_ADMIN_IDS=admin;
- assert.equal((await staffOperation('user.create',{name:'Invited Person',email:'invited@example.invalid',currentPassword:'wrong'})).status,503);
+ assert.equal((await staffOperation('user.create',{name:'Invited Person',email:'invited@example.invalid',currentPassword:'wrong'})).status,401);
  assert.equal((await staffOperation('user.create',{name:'Invited Person',email:'invited@example.invalid'})).status,503);
  assert.equal((await staffOperation('staff.set',{userId:admin})).status,403);
  assert.equal((await staffOperation('staff.set',{userId:customer,role:'super_admin'})).status,400);
@@ -303,6 +305,9 @@ test('system status, delivery monitor and consolidated audit expose safe bounded
  assert.equal(operations.body.counts.expired_email,(await pg.query("SELECT count(*)::int n FROM email_outbox WHERE status='expired'")).rows[0].n);
  assert.equal(operations.body.counts.pending_rewards,(await pg.query('SELECT count(*)::int n FROM promotion_rewards r WHERE NOT EXISTS(SELECT 1 FROM promotion_decisions d WHERE d.reward_id=r.id)')).rows[0].n);
  assert.equal(operations.body.counts.returns_pending,(await pg.query('SELECT count(*)::int n FROM withdrawal_payout_failures f WHERE NOT f.unsent AND NOT EXISTS(SELECT 1 FROM withdrawal_payout_refunds r WHERE r.withdrawal_id=f.withdrawal_id)')).rows[0].n);
+ assert.equal(operations.body.counts.sent_unconfirmed,(await pg.query('SELECT count(*)::int n FROM withdrawal_payout_records s WHERE NOT EXISTS(SELECT 1 FROM withdrawal_payout_completions c WHERE c.withdrawal_id=s.withdrawal_id) AND NOT EXISTS(SELECT 1 FROM withdrawal_payout_failures f WHERE f.withdrawal_id=s.withdrawal_id)')).rows[0].n);
+ assert.equal(operations.body.counts.prepared_over_24h,(await pg.query("SELECT count(*)::int n FROM withdrawal_payout_preparations p WHERE p.created_at<now()-interval '24 hours' AND NOT EXISTS(SELECT 1 FROM withdrawal_payout_records s WHERE s.withdrawal_id=p.withdrawal_id) AND NOT EXISTS(SELECT 1 FROM withdrawal_payout_failures f WHERE f.withdrawal_id=p.withdrawal_id)")).rows[0].n);
+ assert.equal(operations.body.counts.negative_available_accounts,(await pg.query('SELECT count(*)::int n FROM ledger_spendable_balances WHERE available_units::numeric<0')).rows[0].n);
  assert.ok(Number.isInteger(operations.body.counts.pending_withdrawals));assert.ok(Number.isInteger(operations.body.counts.refunded_credits));assert.ok(Number.isInteger(operations.body.counts.prepared_unsent));
  assert.ok(Object.values(operations.body.schema).every(v=>v.length===0));
  const deliveries=await call({query:{view:'deliveries'}});assert.equal(deliveries.status,200);assert.ok(deliveries.body.messages.length<=100);
@@ -324,7 +329,7 @@ test('registered account directory has stable non-overlapping pages and safe fie
 });
 test('bounded email action requires confirmation, records intent and preserves retry limits',async()=>{
  assert.equal((await call({method:'POST',data:{action:'dispatch-due-emails',currentPassword:password}})).status,400);
- assert.equal((await call({method:'POST',data:{action:'dispatch-due-emails',acknowledged:true,currentPassword:'incorrect'}})).status,503);
+ assert.equal((await call({method:'POST',data:{action:'dispatch-due-emails',acknowledged:true,currentPassword:'incorrect'}})).status,401);
  assert.equal((await call({method:'POST',data:{action:'dispatch-due-emails',acknowledged:true,currentPassword:password}})).status,503);
  let sent=0;const originalFetch=globalThis.fetch;globalThis.fetch=async()=>{sent++;return {ok:true,json:async()=>({id:randomUUID()})};};
  process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='test@example.invalid';

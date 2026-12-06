@@ -1,4 +1,3 @@
-import {isAuthenticatedSuperAdmin} from './admin-roles.mjs';
 import {HttpError,checkPassword} from './core.mjs';
 import {requireAdmin} from './admin-roles.mjs';
 import {attemptUserNotifications} from './notifications.mjs';
@@ -36,7 +35,7 @@ export async function promotionOverview(sql,user){
   LEFT JOIN promotion_reward_reversals v ON v.reward_id=r.id WHERE r.user_id=${user.id}`;
  const [locked]=await sql`SELECT coalesce(sum(c.units),0)::text AS cents FROM promotion_reward_credits c JOIN promotion_rewards r ON r.id=c.reward_id LEFT JOIN promotion_decisions d ON d.reward_id=r.id LEFT JOIN promotion_reward_reversals v ON v.reward_id=r.id WHERE c.user_id=${user.id} AND r.kind='signup' AND d.reward_id IS NULL AND v.reward_id IS NULL`;
  const [withdrawable]=await sql`SELECT coalesce(sum(c.units),0)::text AS cents FROM promotion_reward_credits c JOIN promotion_rewards r ON r.id=c.reward_id JOIN promotion_decisions d ON d.reward_id=r.id AND d.decision='approved' LEFT JOIN promotion_reward_reversals v ON v.reward_id=r.id WHERE c.user_id=${user.id} AND v.reward_id IS NULL`;
- return {settings,code:code?.code||null,rewards,balanceCents:balance.cents,lockedCents:locked.cents,withdrawableCents:withdrawable.cents,limit:100,notice:'Bonuses are credited to your USD portfolio balance. The sign-up bonus stays locked until a Super Admin approves it; referral bonuses are withdrawable as soon as they are credited. Withdrawals still require verified email, MFA and manual review.'};
+ return {settings,code:code?.code||null,rewards,balanceCents:balance.cents,lockedCents:locked.cents,withdrawableCents:withdrawable.cents,limit:100,notice:'Bonuses are credited to your USD portfolio balance. The sign-up bonus remains locked until its review is complete; referral bonuses are withdrawable as soon as they are credited. Withdrawals still require verified email, MFA and manual review.'};
 }
 export async function createPromotionCode(sql,user){
  const [settings]=await sql`SELECT referral_enabled FROM promotion_settings WHERE singleton=true`;
@@ -67,7 +66,7 @@ export async function promotionAdminView(sql,user,query={}){
 }
 export async function managePromotion(sql,user,input){
  requireAdmin(user,{superOnly:true});
- if(!isAuthenticatedSuperAdmin(user)&&!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
+ if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
  if(input.operation==='configure'){
   if(typeof input.signupEnabled!=='boolean'||typeof input.referralEnabled!=='boolean'||!Number.isInteger(input.revision)||input.revision<1)throw new HttpError(400,'Invalid promotion settings.');
   const signupCents=amountCents(input.signupAmount,100000000,'Sign-up reward');

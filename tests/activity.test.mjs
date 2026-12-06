@@ -105,3 +105,13 @@ test('support updates appear only to their owner and exclude private messages',a
  assert.ok(item);assert.equal(item.destination,'support');assert.equal(item.reference,ticket);assert.ok(!JSON.stringify(events).includes('PRIVATE-'));assert.ok(!events.some(e=>e.id===`support:${internalId}`));
  assert.equal((await call({auth:otherToken,data:{action:'read',id:item.id}})).status,404);assert.equal((await call({data:{action:'read',id:item.id}})).status,200);
 });
+test('transaction feed excludes messages and account updates before pagination',async()=>{
+ const first=(await call({url:'/api/activity?category=transactions'})).body;
+ assert.ok(first.entries.length);assert.ok(first.entries.every(e=>e.kind==='accounting'||e.kind.startsWith('withdrawal_')));
+ assert.ok(first.nextCursor);
+ const second=(await call({url:`/api/activity?category=transactions&before=${encodeURIComponent(first.nextCursor)}`})).body;
+ assert.ok(second.entries.every(e=>e.kind==='accounting'||e.kind.startsWith('withdrawal_')));
+ const ids=[...first.entries,...second.entries].map(e=>e.id);assert.equal(ids.length,new Set(ids).size);
+ assert.deepEqual((await call({auth:otherToken,url:'/api/activity?category=transactions'})).body.entries,[]);
+ assert.equal((await call({url:'/api/activity?view=inbox&category=transactions'})).status,400);
+});

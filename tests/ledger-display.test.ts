@@ -17,5 +17,14 @@ test('balance responses fail closed before overview BigInt arithmetic',async()=>
  const {isLedgerBalances}=await import('../src/utils/ledger-display');
  assert.equal(isLedgerBalances([]),true);
  assert.equal(isLedgerBalances([{asset:'USD:BANK',units:'900719925474099300',decimals:2,reservedUnits:'0',unreservedUnits:'900719925474099300'}]),true);
- for(const invalid of [null,{},[{asset:'USD:BANK',units:'not money',decimals:2}],[{asset:'USD:BANK',units:'1',decimals:99}],[{asset:'USD:BANK',units:'1',decimals:2,reservedUnits:'bad'}]])assert.equal(isLedgerBalances(invalid),false);
+ for(const invalid of [null,{},[{asset:'USD:BANK',units:'not money',decimals:2}],[{asset:'USD:BANK',units:'1',decimals:99}],[{asset:'USD',units:'1',decimals:8}],[{asset:'USD:BANK',units:'1',decimals:2,reservedUnits:'bad'}]])assert.equal(isLedgerBalances(invalid),false);
+});
+
+test('USD overview combines recorded USD face values without treating other assets as cash',async()=>{
+ const {summarizeUsdLedger,isUsdLedgerBalance}=await import('../src/utils/ledger-display');
+ const balances=[{asset:'USD',units:'100000',reservedUnits:'0',unreservedUnits:'0',decimals:2},{asset:'USD:BANK',units:'12345',reservedUnits:'2345',unreservedUnits:'10000',decimals:2},{asset:'BTC:BITCOIN',units:'100',reservedUnits:'0',unreservedUnits:'100',decimals:8}];
+ assert.deepEqual(summarizeUsdLedger(balances),{total:112345n,reserved:2345n,unreserved:10000n});
+ assert.equal(isUsdLedgerBalance({asset:'USD',units:'1',decimals:8}),false);
+ assert.deepEqual(summarizeUsdLedger([{asset:'USD',units:'1',decimals:2}]),{total:1n,reserved:undefined,unreserved:undefined});
+ assert.deepEqual(summarizeUsdLedger([]),{total:0n,reserved:0n,unreserved:0n});
 });

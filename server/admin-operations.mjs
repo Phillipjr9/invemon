@@ -1,4 +1,3 @@
-import {isAuthenticatedSuperAdmin} from './admin-roles.mjs';
 import {liveDepositsEnabled} from './funding.mjs';
 import {destinationEncryptionConfigured} from './withdrawals.mjs';
 import {executionAdapters} from './execution-adapters.mjs';
@@ -30,7 +29,10 @@ export async function adminOperationsView(sql,user,view,query={}){
    (SELECT count(*)::int FROM promotion_rewards r WHERE NOT EXISTS(SELECT 1 FROM promotion_decisions d WHERE d.reward_id=r.id)) AS pending_rewards,
    (SELECT count(*)::int FROM fund_reservation_states r LEFT JOIN LATERAL(SELECT decision FROM admin_review_events e WHERE e.reservation_id=r.id ORDER BY revision DESC LIMIT 1)d ON true WHERE r.purpose='withdrawal' AND r.state='held' AND coalesce(d.decision,'pending') IN ('pending','reviewing')) AS pending_withdrawals,
    (SELECT count(*)::int FROM withdrawal_payout_preparations p WHERE NOT EXISTS(SELECT 1 FROM withdrawal_payout_records s WHERE s.withdrawal_id=p.withdrawal_id) AND NOT EXISTS(SELECT 1 FROM withdrawal_payout_failures f WHERE f.withdrawal_id=p.withdrawal_id)) AS prepared_unsent,
-   (SELECT count(*)::int FROM withdrawal_payout_failures f WHERE NOT f.unsent AND NOT EXISTS(SELECT 1 FROM withdrawal_payout_refunds r WHERE r.withdrawal_id=f.withdrawal_id)) AS returns_pending`;
+   (SELECT count(*)::int FROM withdrawal_payout_failures f WHERE NOT f.unsent AND NOT EXISTS(SELECT 1 FROM withdrawal_payout_refunds r WHERE r.withdrawal_id=f.withdrawal_id)) AS returns_pending,
+   (SELECT count(*)::int FROM withdrawal_payout_records s WHERE NOT EXISTS(SELECT 1 FROM withdrawal_payout_completions c WHERE c.withdrawal_id=s.withdrawal_id) AND NOT EXISTS(SELECT 1 FROM withdrawal_payout_failures f WHERE f.withdrawal_id=s.withdrawal_id)) AS sent_unconfirmed,
+   (SELECT count(*)::int FROM withdrawal_payout_preparations p WHERE p.created_at<now()-interval '24 hours' AND NOT EXISTS(SELECT 1 FROM withdrawal_payout_records s WHERE s.withdrawal_id=p.withdrawal_id) AND NOT EXISTS(SELECT 1 FROM withdrawal_payout_failures f WHERE f.withdrawal_id=p.withdrawal_id)) AS prepared_over_24h,
+   (SELECT count(*)::int FROM ledger_spendable_balances WHERE available_units::numeric<0) AS negative_available_accounts`;
   const enabled=name=>process.env[name]==='true';
   return {asOf:new Date().toISOString(),counts:counts[0],schema,configuration:{email:emailConfigured(),emailWorker:!!process.env.CRON_SECRET&&process.env.CRON_SECRET.length>=32,balanceAdjustments:enabled('ADMIN_BALANCE_ADJUSTMENTS_ENABLED'),internalTrading:enabled('INTERNAL_TRADING_ENABLED'),liveDeposits:liveDepositsEnabled(),withdrawalSubmission:enabled('WITHDRAWALS_ENABLED')&&destinationEncryptionConfigured(),manualPayoutRecording:enabled('MANUAL_WITHDRAWAL_PAYOUTS_ENABLED')&&destinationEncryptionConfigured(),manualPayoutOutcomes:enabled('MANUAL_WITHDRAWAL_OUTCOMES_ENABLED'),executionAdapters:Object.keys(executionAdapters).length>0,maintenanceWrites:enabled('MAINTENANCE_WRITES_ENABLED')},supportAccess:(process.env.SUPPORT_AGENT_IDS||'').split(',').map(v=>v.trim()).includes(user.id)};
  }
@@ -74,7 +76,7 @@ export async function adminOperationsView(sql,user,view,query={}){
 export async function dispatchAdminEmailBatch(sql,user,input){
  requireAdmin(user,{superOnly:true});
  if(input.acknowledged!==true)throw new HttpError(400,'Acknowledge the bounded email delivery attempt.');
- if(!isAuthenticatedSuperAdmin(user)&&!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
+ if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
  if(!emailConfigured())throw new HttpError(503,'Email delivery is not configured.');
  // Persist intent before side effects. Existing worker leases, consent, age,
  // backoff, attempt caps and provider idempotency remain authoritative.

@@ -13,6 +13,7 @@ process.env.DATABASE_URL='postgresql://test-only';process.env.APP_ORIGIN='https:
 const {hashPassword,sha}=await import('../server/core.mjs');
 const {default:account}=await import('../server/routes/account.mjs');
 const {default:adminRoute}=await import('../server/routes/admin.mjs');
+const {default:activity}=await import('../server/routes/activity.mjs');
 const {POLICY_VERSION}=await import('../server/legal.mjs');
 const password='correct test password only!',hash=await hashPassword(password),admin=randomUUID(),referrer=randomUUID(),staff=randomUUID();
 const adminToken='a'.repeat(64),refToken='b'.repeat(64),staffToken='c'.repeat(64);
@@ -23,7 +24,7 @@ for(const [id,email,token] of [[admin,'super@example.invalid',adminToken],[refer
 }
 await pg.query("INSERT INTO staff_access(user_id,active,permissions,revision,updated_by) VALUES($1,true,'[\"customers\"]',1,$2)",[staff,admin]);
 let seq=0;
-async function call(handler,{method='GET',query={},data,token=adminToken}={}){let status=200,body;await handler({method,query,body:data,headers:{origin:process.env.APP_ORIGIN,'content-type':'application/json','x-forwarded-for':`test-${++seq}`,cookie:token?`__Host-invemon-session=${token}`:''}},{setHeader(){},status(n){status=n;return this;},json(x){body=x;return this;}});return{status,body};}
+async function call(handler,{method='GET',query={},data,token=adminToken,url}={}){let status=200,body;await handler({method,query,url,body:data,headers:{origin:process.env.APP_ORIGIN,'content-type':'application/json','x-forwarded-for':`test-${++seq}`,cookie:token?`__Host-invemon-session=${token}`:''}},{setHeader(){},status(n){status=n;return this;},json(x){body=x;return this;}});return{status,body};}
 const config=(revision,signupEnabled,referralEnabled,token=adminToken,signupAmount='1000.00',referralAmount='250.00')=>call(adminRoute,{method:'POST',token,data:{action:'promotion',operation:'configure',revision,signupEnabled,referralEnabled,signupAmount,referralAmount,currentPassword:password}});
 const decide=(id,decision='approved',token=adminToken)=>call(adminRoute,{method:'POST',token,data:{action:'promotion',operation:'decide',id,decision,note:'Reviewed eligibility',currentPassword:password}});
 const register=(email,referralCode='')=>call(account,{method:'POST',token:'',data:{action:'register',email,password,name:'New User',country:'United States',policyVersion:POLICY_VERSION,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,referralCode}});
@@ -36,6 +37,7 @@ test('programs start active at $1,000 / $250 with Super Admin control and revisi
  assert.equal(view.body.settings.signup_enabled,true);assert.equal(view.body.settings.referral_enabled,true);
  assert.equal(view.body.settings.signup_amount_cents,'100000');assert.equal(view.body.settings.referral_amount_cents,'25000');
  assert.equal((await config(1,true,true,staffToken)).status,403);
+ assert.equal((await call(adminRoute,{method:'POST',data:{action:'promotion',operation:'configure',revision:1,signupEnabled:false,referralEnabled:false,signupAmount:'1000.00',referralAmount:'250.00',currentPassword:'wrong'}})).status,401);
  assert.equal((await config(1,false,false)).status,200);
  assert.equal((await config(1,true,true)).status,409);
  const settings=(await pg.query('SELECT signup_enabled,referral_enabled FROM promotion_settings')).rows[0];
@@ -59,6 +61,8 @@ test('verified referrer obtains stable code and invalid attribution rolls back r
  const credit=(await pg.query('SELECT r.reward_id,r.journal_id,j.posting_key FROM promotion_reward_credits r JOIN ledger_journals j ON j.id=r.journal_id WHERE r.user_id=$1',[invitee])).rows;
  assert.equal(credit.length,1,'signup bonus posts one ledger credit to the portfolio');
  assert.equal(credit[0].posting_key,`promotion-credit:${signup[0].id}`);
+ const activityToken='e'.repeat(64);await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[sha(activityToken),invitee]);
+ for(const url of ['/api/activity?category=transactions','/api/activity?view=inbox']){const result=await call(activity,{token:activityToken,url});assert.equal(result.status,200);const item=result.body.entries.find(e=>e.title==='Promotional bonus credited');assert.ok(item);assert.match(item.description,/review is complete/);assert.doesNotMatch(item.description,/admin/i);}
  assert.equal((await pg.query('SELECT count(*)::int n FROM fund_reservations WHERE user_id=$1',[invitee])).rows[0].n,0,'no reservation row is created for the bonus');
 });
 
