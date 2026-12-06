@@ -15,6 +15,7 @@ import AccountDashboard from './pages/AccountDashboard';
 import HomePage from './pages/HomePage';
 import ServerAuthPage from './pages/ServerAuthPage';
 import { SERVER_ACCOUNTS, api, accountAction } from './services/api';
+import { Analytics } from '@vercel/analytics/react';
 
 type View = 'policies' | 'home' | 'admin-login' | 'signup' | 'login' | 'dashboard' | 'emails' | 'reset' | 'verify' | 'support' | 'funding' | 'admin' | 'withdrawals' | 'terms' | 'privacy' | 'risk' | 'funding-conditions';
 const getView = (): View => {
@@ -88,5 +89,6 @@ export default function App() {
       navigate('support');return true;
     }}/>}
     <PrivacyChoices />
+    <Analytics />
   </SuperAdminContext.Provider>;
 }
