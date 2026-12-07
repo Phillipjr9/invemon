@@ -4,14 +4,14 @@ import assert from 'node:assert/strict';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[],writes=[];
- page.on('pageerror',e=>errors.push(e.message));let role='super_admin',conflict=true;let accessGate=null;
+ page.on('pageerror',e=>errors.push(e.message));let role='super_admin',conflict=true,unconfirmed=false;let accessGate=null;
  const id='22222222-2222-4222-8222-222222222222';
  await page.route('**/api/account',r=>r.fulfill({json:{account:{serverUserId:id,name:'Staff browser test',email:'staff@example.invalid',emailVerified:true,mfaEnabled:true,adminRole:role}}}));
  await page.route('**/api/admin**',async r=>{
   if(r.request().method()==='POST'){
    const input=r.request().postDataJSON();writes.push(input);assert.equal(input.action,'staff-management');assert.equal(input.currentPassword,'test password');
    if(conflict)return r.fulfill({status:409,json:{error:'Access changed. Review the latest revision.'}});
-   return r.fulfill({json:{id,saved:true,emailStatus:input.operation==='user.create'?'requested':'not_requested'}});
+   return r.fulfill({json:{id,saved:true,emailStatus:unconfirmed?'retry_required':input.operation==='user.create'?'requested':'not_requested'}});
   }
   const view=new URL(r.request().url()).searchParams.get('view');
   if(view==='analytics')return r.fulfill({json:{rows:[],days:30,timezone:'UTC',asOf:new Date().toISOString()}});
@@ -36,6 +36,7 @@ try{
  await form.getByLabel('Account operation',{exact:true}).selectOption('invite.email');
  await form.getByLabel('New account name',{exact:true}).fill('Invited Team Member');await form.getByLabel('New account email',{exact:true}).fill('staff-invitation@example.invalid');await form.getByLabel('Account role',{exact:true}).selectOption('admin');await form.getByRole('checkbox',{name:/Customer records/}).check();await form.getByLabel('Account management reason',{exact:true}).fill('Invite a restricted team member');await form.getByLabel('Confirm management password',{exact:true}).fill('test password');
  await form.getByRole('button',{name:'Send invitation',exact:true}).click();await workspace.getByRole('status').filter({hasText:'provider acceptance does not confirm inbox delivery'}).waitFor();assert.equal(writes.at(-1).sendEmail,true);assert.equal(writes.at(-1).role,'admin');assert.deepEqual(writes.at(-1).permissions,['customers']);assert.equal(writes.at(-1).initialPassword,'');
+ await form.getByLabel('Account operation',{exact:true}).selectOption('setup.send');await form.getByText(/Sending new links replaces earlier setup/).waitFor();await form.getByLabel('Managed account',{exact:true}).selectOption(id);await form.getByLabel('Account management reason',{exact:true}).fill('Help recipient recover account access');await form.getByLabel('Confirm management password',{exact:true}).fill('test password');unconfirmed=true;await form.getByRole('button',{name:'Save account operation',exact:true}).click();await workspace.getByRole('status').filter({hasText:'one or more email requests were unconfirmed'}).waitFor();await workspace.getByText(/a new request replaces earlier links/).waitFor();unconfirmed=false;
  for(const theme of ['light','dark'])for(const width of [320,390,768,1440]){await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${theme} ${width}px staff overflow`);}
  await page.screenshot({path:'.playwright/admin-staff-management.png',fullPage:true});
  role='admin';let releaseAccess;accessGate=new Promise(resolve=>{releaseAccess=resolve;});await page.reload();

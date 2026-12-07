@@ -19,7 +19,7 @@
 - Tokens are 32 cryptographically random bytes, single use, expire in 30 minutes, and are stored only as SHA-256 hashes. A new link replaces the previous one for that purpose.
 - Raw tokens exist only in memory, the provider message, and the user's link. URL fragments keep tokens out of server request URLs. The link page removes the fragment token from browser history. Do not add third-party analytics/scripts to this page.
 - Best-effort security audit records whether a direct link send was provider-accepted or unconfirmed, without storing token, address, URL or provider response. These records are not proof of inbox delivery and can be missing if auditing fails.
-- Link messages are direct sends, not outbox jobs: this avoids persisting plaintext bearer tokens. Failed provider sends invalidate that token; users must request a new one. Provider acceptance is not inbox delivery.
+- Link messages are direct sends, not outbox jobs: this avoids persisting plaintext bearer tokens. If a send is unconfirmed (including a rejection, malformed response or timeout), its hash remains valid until consumption, replacement or expiry: the provider may still have sent the link. Only a hash is retained and no automatic retry occurs. A later request replaces the earlier link even if the later send is unconfirmed. Provider acceptance is not inbox delivery.
 - Per-IP and per-email quotas apply in addition to general account throttles. No fake codes or client-only verification are used for server accounts.
 
 ## Limitations / operational review

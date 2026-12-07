@@ -14,12 +14,14 @@ export async function requestAccountLink(req, purpose, email, user, options = {}
  const rows = purpose === 'verify' && user ? [user] : await sql`SELECT id,email,email_verified_at FROM app_users WHERE email=${normalized}`;
  const target = rows[0];
  if (!target || (purpose === 'verify' && target.email_verified_at)) return {accepted:false};
+ // Validate configuration before replacing an outstanding link.
+ let origin;
+ try { origin = new URL(process.env.APP_ORIGIN).origin; } catch { throw new HttpError(503,'Account origin is invalid.'); }
+ if (process.env.NODE_ENV === 'production' && !origin.startsWith('https://')) throw new HttpError(503,'Secure account origin is required.');
  const raw = randomBytes(32).toString('hex'), digest = sha(raw);
  await sql`INSERT INTO account_action_tokens(user_id,purpose,token_hash,expires_at)
  VALUES (${target.id},${purpose},${digest},now()+interval '30 minutes')
  ON CONFLICT(user_id,purpose) DO UPDATE SET token_hash=EXCLUDED.token_hash,expires_at=EXCLUDED.expires_at,created_at=now()`;
- const origin = new URL(process.env.APP_ORIGIN).origin;
- if (process.env.NODE_ENV === 'production' && !origin.startsWith('https://')) throw new HttpError(503,'Secure account origin is required.');
  // Best effort metadata only: never persist token, address, URL or provider body.
  const recordOutcome=async outcome=>{try{await audit(target.id,`account.link.${purpose}.${outcome}`);}catch{console.error('Account link outcome audit unavailable');}};
  const template = purpose === 'reset' && options.invitation === true ? 'invite_setup' : purpose;
@@ -34,7 +36,10 @@ export async function requestAccountLink(req, purpose, email, user, options = {}
   await recordOutcome('provider_accepted');
   return {accepted:true};
  } catch {
-  await sql`DELETE FROM account_action_tokens WHERE token_hash=${digest}`;
+  // An error or timeout does not establish that the provider failed to send.
+  // Retain only the hash until expiry so a possibly delivered link remains usable.
+  // Never restore or recreate a token here: another request may have replaced
+  // or consumed it while this send was in flight.
   // Keep the same public response for registered/unregistered addresses or a provider failure.
   console.error('Account link email failed');
   await recordOutcome('unconfirmed');
