@@ -22,7 +22,7 @@ try{
   return route.fulfill({json:{}});
  });
  await page.route('https://accounts.google.com/gsi/client',r=>r.fulfill({contentType:'application/javascript',body:"window.google.accounts={id:{initialize(){},renderButton(el){el.textContent='Sign-in loaded after Maps';}}};"}));
- const base=process.env.SERVER_TEST_BASE_URL||'http://localhost:5187';await page.goto(`${base}/#signup`);
+ const base=process.env.SERVER_TEST_BASE_URL||'http://localhost:5187';await page.goto(`${base}/#signup`);await page.getByRole('button',{name:'Reject optional tags'}).click();
  await page.getByRole('button',{name:'Choose test address'}).waitFor();
  assert.equal(await page.evaluate(()=>window.addressImports),1);
  assert.equal(await page.getByRole('button',{name:/Google address search/}).count(),0);
@@ -44,5 +44,24 @@ try{
  await page.locator('mock-address-search').evaluate(element=>element.dispatchEvent(new Event('gmp-error')));await page.getByRole('status').filter({hasText:'Continue entering your address manually'}).waitFor();assert.equal(await page.getByLabel('Street address',{exact:true}).inputValue(),'123 Search Street');
  await page.close();
  const fallback=await browser.newPage();await fallback.route('**/api/account',r=>r.fulfill({json:{account:null,capabilities:{googleAuth:false}}}));await fallback.route('https://maps.googleapis.com/**',r=>r.abort());await fallback.goto(`${base}/#signup`);await fallback.getByRole('status').filter({hasText:'Please enter your address manually'}).waitFor();await fallback.getByLabel('Street address',{exact:true}).fill('123 Manual Street');assert.equal(await fallback.getByLabel('Street address',{exact:true}).inputValue(),'123 Manual Street');
- assert.deepEqual(errors,[]);console.log('PASS: inline Places address field, editable selection, signup payload, Google sign-in after Maps, manual fallback and 320–1440px themes (Google/HTTP mocked).');
+ await fallback.close();
+ // A visitor who starts typing before Google loads keeps their text and can
+ // deliberately switch back to the search widget once it becomes ready.
+ const delayed=await browser.newPage();
+ await delayed.addInitScript(()=>{
+  class DelayedAddressSearch extends HTMLElement{
+   constructor(){super();this.input=document.createElement('input');this.input.setAttribute('aria-label','Delayed address search');this.appendChild(this.input);}
+   get value(){return this.input.value;} set value(v){this.input.value=v;}
+  }
+  customElements.define('delayed-address-search',DelayedAddressSearch);
+  window.google={maps:{importLibrary:()=>new Promise(resolve=>{window.resolveDelayedPlaces=()=>resolve({PlaceAutocompleteElement:DelayedAddressSearch});})}};
+ });
+ await delayed.route('**/api/account',r=>r.fulfill({json:{account:null,capabilities:{googleAuth:false}}}));
+ await delayed.goto(`${base}/#signup`);await delayed.getByRole('button',{name:'Reject optional tags'}).click();
+ await delayed.getByLabel('Street address',{exact:true}).fill('123 Saved Street');await delayed.getByLabel('City / town',{exact:true}).fill('Newark');
+ await delayed.evaluate(()=>window.resolveDelayedPlaces());
+ await delayed.getByRole('button',{name:'Use address search'}).waitFor();assert.equal(await delayed.getByLabel('Street address',{exact:true}).inputValue(),'123 Saved Street');
+ await delayed.getByRole('button',{name:'Use address search'}).click();assert.equal(await delayed.getByLabel('Delayed address search').inputValue(),'123 Saved Street');assert.equal(await delayed.getByLabel('City / town',{exact:true}).inputValue(),'Newark');
+ await delayed.getByRole('button',{name:'Enter address manually'}).click();assert.equal(await delayed.getByLabel('Street address',{exact:true}).inputValue(),'123 Saved Street');await delayed.close();
+ assert.deepEqual(errors,[]);console.log('PASS: inline Places address field, editable selection, delayed-load recovery, signup payload, Google sign-in after Maps, manual fallback and 320–1440px themes (Google/HTTP mocked).');
 }finally{await browser.close();}
