@@ -8,7 +8,7 @@ This document describes the current branch, not verified production state. No pr
 - Security audit records best-effort provider acceptance or unconfirmed outcomes for account links without storing the token, address, URL or provider response. These events are not guaranteed and do not prove delivery. Direct security emails are not part of the durable outbox or the delivery monitor.
 - Staff accounts and management events have separately paginated, scoped lists. Search applies to accounts, while event history remains actor-scoped for limited staff. Customer-management histories elsewhere still have limits.
 - Consolidated audit includes selected payout and destination-access attestations, reward decisions/reversals/settings, team changes and contact-setting changes. Microsecond-accurate cursors prevent pagination skips. It remains a selected metadata view; exports cover loaded records only and are not a complete audit or financial statement.
-- The old finance-role document is marked historical, and the link, staff and audit documentation now describe these changes.
+- The old finance-role document is marked historical, the Admin rewards heading no longer incorrectly describes all rewards as non-withdrawable, and the link, staff and audit documentation describe these changes.
 
 ## Still open — do not mistake for completed work
 
