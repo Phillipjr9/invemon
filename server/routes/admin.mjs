@@ -24,7 +24,7 @@ export default async function handler(req,res){
    if(view==='website-traffic'){requireAdmin(user,{superOnly:true});return res.status(200).json(await websiteTraffic());}
    if(view==='communications')return res.status(200).json(await communicationView(sql,user,req.query,true));
    if(view==='customer-management')return res.status(200).json(await customerManagementView(sql,user,req.query?.id));
-   if(['operations','deliveries','audit','directory'].includes(view))return res.status(200).json(await adminOperationsView(sql,user,view,req.query));
+   if(['operations','deliveries','audit','directory','ledger'].includes(view))return res.status(200).json(await adminOperationsView(sql,user,view,req.query));
    if(view==='staff')return res.status(200).json(await staffView(sql,user,req.query?.search||'',req.query?.usersBefore??null,req.query?.eventsBefore??null));
    if(view==='signups')return res.status(200).json(await adminSignupNotificationsView(sql,user,req.query));
    if(view==='promotions')return res.status(200).json(await promotionAdminView(sql,user,req.query));

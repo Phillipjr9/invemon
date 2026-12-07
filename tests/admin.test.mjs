@@ -614,3 +614,23 @@ test('staff account and event pages preserve ties and limited-admin ownership sc
  assert.equal((await call({auth:managerToken,query:{view:'staff',usersBefore:'bad'}})).status,400);
  const superFirst=await call({query:{view:'staff',search:'staffpage-'}}),superNext=await call({query:{view:'staff',search:'staffpage-',usersBefore:superFirst.body.usersNextCursor}});assert.equal(superFirst.body.users.length,100);assert.equal(superNext.body.users.length,5);
 });
+
+test('Super Admin ledger browser returns exact complete journals with scoped search and keyset pagination',async()=>{
+ const asset='TEST:LEDGER',liability=randomUUID(),business=randomUUID(),manager=randomUUID(),managerToken=createHash('sha256').update(randomUUID()).digest('hex');
+ await pg.query('INSERT INTO ledger_assets(code,decimals) VALUES ($1,2)',[asset]);
+ await pg.query("INSERT INTO ledger_accounts(id,asset,kind,user_id) VALUES($1,$2,'customer_liability',$3),($4,$2,'custody',NULL)",[liability,asset,customer,business]);
+ await pg.exec('BEGIN');
+ for(let n=0;n<35;n++)await pg.query('SELECT ledger_post($1,$2,$3,$4::jsonb,NULL)',[randomUUID(),`ledger-browser-key-${n}`,`private-evidence-${n}`,JSON.stringify([{accountId:liability,asset,units:'-900719925474099312345'},{accountId:business,asset,units:'900719925474099312345'}])]);
+ await pg.exec('COMMIT');
+ const first=await call({query:{view:'ledger',search:asset}});assert.equal(first.status,200);assert.equal(first.body.journals.length,30);assert.ok(first.body.nextCursor);
+ for(const journal of first.body.journals){assert.equal(journal.entries.length,2);assert.equal(journal.entries[0].units,'-900719925474099312345');assert.equal(journal.entries[1].units,'900719925474099312345');assert.equal(journal.payload,undefined);assert.equal(journal.evidence_ref,undefined);}
+ const second=await call({query:{view:'ledger',search:asset,before:first.body.nextCursor}});assert.equal(second.status,200);assert.equal(second.body.journals.length,5);assert.equal(second.body.nextCursor,null);assert.equal(new Set([...first.body.journals,...second.body.journals].map(j=>j.id)).size,35);assert.equal(new Set([...first.body.journals,...second.body.journals].map(j=>String(j.created_at))).size,1);
+ const byId=await call({query:{view:'ledger',search:first.body.journals[0].id}});assert.equal(byId.body.journals.length,1);assert.equal(byId.body.journals[0].entries.length,2);
+ const byCustomer=await call({query:{view:'ledger',search:customer}});assert.ok(byCustomer.body.journals.some(j=>j.id===first.body.journals[0].id));assert.equal(byCustomer.body.journals.find(j=>j.id===first.body.journals[0].id).entries.length,2);
+ const unknownCursor=await call({query:{view:'ledger',search:asset,before:randomUUID()}});assert.equal(unknownCursor.status,200);assert.deepEqual(unknownCursor.body.journals,[]);
+ assert.equal((await call({query:{view:'ledger',before:'invalid'}})).status,400);
+ await pg.query("INSERT INTO app_users(id,email,password_hash,email_verified_at,mfa_secret) VALUES($1,'ledger-limited@example.invalid',$2,now(),'test')",[manager,await hashPassword(password)]);
+ await pg.query("INSERT INTO staff_access(user_id,active,permissions,revision,updated_by) VALUES($1,true,'[\"customers\",\"analytics\"]',1,$2)",[manager,admin]);
+ await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(managerToken).digest('hex'),manager]);
+ assert.equal((await call({auth:managerToken,query:{view:'ledger',search:asset}})).status,403);assert.equal((await call({auth:null,query:{view:'ledger'}})).status,401);
+});

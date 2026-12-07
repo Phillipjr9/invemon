@@ -13,6 +13,21 @@ export async function adminOperationsView(sql,user,view,query={}){
   const rows=await sql`SELECT id,email,email_verified_at,created_at FROM app_users WHERE (${before}::uuid IS NULL OR id<${before}::uuid) ORDER BY id DESC LIMIT 31`;
   return {customers:rows.slice(0,30),nextCursor:rows.length>30?rows[29].id:null,limit:30};
  }
+ if(view==='ledger'){
+  const search=query.search??'',before=query.before??null;
+  if(typeof search!=='string'||search.length>100||before!==null&&!uuid(before))throw new HttpError(400,'Invalid ledger search or cursor.');
+  const term=search.trim();
+  // Page by journal, not by line, so entries of a balanced journal stay together.
+  // Exclude evidence, payloads and provider references from this browser view.
+  const rows=await sql`SELECT j.id,j.created_at,j.reverses,
+   (SELECT jsonb_agg(jsonb_build_object('line',e.line,'accountId',e.account_id,'kind',a.kind,'userId',a.user_id,'email',u.email,'asset',e.asset,'units',e.units::text,'decimals',asset.decimals) ORDER BY e.line)
+    FROM ledger_entries e JOIN ledger_accounts a ON a.id=e.account_id AND a.asset=e.asset JOIN ledger_assets asset ON asset.code=e.asset LEFT JOIN app_users u ON u.id=a.user_id WHERE e.journal_id=j.id) AS entries
+   FROM ledger_journals j
+   WHERE (${term}='' OR strpos(lower(j.id::text),lower(${term}))>0 OR EXISTS(SELECT 1 FROM ledger_entries e JOIN ledger_accounts a ON a.id=e.account_id AND a.asset=e.asset LEFT JOIN app_users u ON u.id=a.user_id WHERE e.journal_id=j.id AND (strpos(lower(e.asset),lower(${term}))>0 OR strpos(lower(a.id::text),lower(${term}))>0 OR strpos(lower(coalesce(a.user_id::text,'')),lower(${term}))>0 OR strpos(lower(coalesce(u.email,'')),lower(${term}))>0)))
+   AND (${before}::uuid IS NULL OR (j.created_at,j.id)<(SELECT c.created_at,c.id FROM ledger_journals c WHERE c.id=${before}::uuid))
+   ORDER BY j.created_at DESC,j.id DESC LIMIT 31`;
+  const journals=rows.slice(0,30);return {journals,nextCursor:rows.length>30?journals[29].id:null,limit:30};
+ }
  if(view==='operations'){
   const schema=await schemaReadiness(sql);
   const counts=await sql`SELECT (SELECT count(*)::int FROM app_users) AS customers,
