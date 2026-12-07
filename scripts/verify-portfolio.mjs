@@ -22,8 +22,7 @@ try{
  mode='complete';await page.getByRole('button',{name:'Refresh portfolio',exact:true}).click();await page.getByText('Estimated portfolio value',{exact:true}).waitFor();assert.equal(await page.getByText('Total value unavailable',{exact:true}).count(),0);
  for(const theme of ['light','dark'])for(const width of [320,768,1440]){await page.setViewportSize({width,height:1000});await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
  await page.setViewportSize({width:390,height:844});await page.reload();await page.getByRole('heading',{name:'Holdings',exact:true}).waitFor();
- assert.equal(await page.locator('.account-service-disclosure').getAttribute('open'),null);assert.equal(await page.locator('.account-service-links').isVisible(),false);
- await page.locator('.account-service-disclosure summary').click();await page.getByRole('button',{name:'Refresh availability',exact:true}).waitFor();await page.locator('.account-service-disclosure summary').click();
+ assert.equal(await page.getByRole('region',{name:'Account service availability'}).count(),0);
  assert.ok(await page.getByRole('region',{name:'Portfolio overview',exact:true}).evaluate(e=>e.getBoundingClientRect().top<350));
  assert.equal(await page.locator('.theme-toggle').isVisible(),false);
  assert.equal(await page.locator('.portfolio-table-scroll table').evaluate(e=>e.getBoundingClientRect().width<=innerWidth-32),true);

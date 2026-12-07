@@ -67,6 +67,10 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
   finally {resetCaptcha();setBusy(false);}
  };
  const cancelMfa=()=>{pendingLogin.current=null;setMfaRequired(false);setError('');setNotice('');};
+ const captchaChallenge=<>
+  {captcha.status==='enabled'&&captcha.siteKey&&<TurnstileChallenge ref={challengeRef} siteKey={captcha.siteKey} onToken={setCaptchaToken}/>}
+  {captcha.status==='unavailable'&&<p role="alert">Bot verification is unavailable. Please try again later.</p>}
+ </>;
  return <div className="login-shell server-auth"><aside className="login-panel editorial-panel">
   <img className="login-editorial-photo" src="/assets/new-york-flatiron.jpg" alt="New York’s Flatiron Building, looking upward" />
   <header className="login-panel-top"><button type="button" onClick={onBack} aria-label="Back to website"><Wordmark light /></button></header>
@@ -76,8 +80,6 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
   <p className="login-lede">{mfaRequired ? 'Enter your authenticator code or one unused recovery code to finish signing in.' : 'Secure account access. Funding and internal crypto trading depend on enabled services, eligibility and available inventory. Registration does not open a brokerage account.'}</p>
   {error && <p className="login-alert is-error" role="alert">{error}</p>}
   {notice && <p role="status" className="login-alert">{notice}</p>}
-  {!verifying&&!recover&&captcha.status==='enabled'&&captcha.siteKey&&<TurnstileChallenge ref={challengeRef} siteKey={captcha.siteKey} onToken={setCaptchaToken}/>}
-  {!verifying&&!recover&&captcha.status==='unavailable'&&<p role="alert">Bot verification is unavailable. Please try again later.</p>}
   {verifying ? <>
    <p className="login-lede">Your account was created. We sent a single-use verification link to <strong>{verifying}</strong>. Open it to activate sign-in, then return here and log in. Delivery depends on the configured email provider, so check spam before requesting another link.</p>
    <p><small>Any bonus credited at signup appears in your portfolio once you sign in. Withdrawals always require a verified email, MFA and manual review.</small></p>
@@ -86,6 +88,7 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
   </> : mfaRequired ? <>
    <form className="login-form" onSubmit={submitMfa}>
     <div className="login-field"><label htmlFor="server-mfa">Authenticator or recovery code</label><input id="server-mfa" name="code" autoComplete="one-time-code" maxLength={40} required spellCheck={false} autoCapitalize="none" autoFocus /></div>
+    {captchaChallenge}
     <button className="login-primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : 'Verify and sign in'}</button>
    </form>
    <button className="login-back" type="button" disabled={busy} onClick={cancelMfa}>Back to sign in</button>
@@ -103,6 +106,7 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
    <button className="login-primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : recover ? 'Send reset link' : register ? 'Create account' : 'Log in'}</button>
   </form>
   {!recover&&<GoogleSignIn key={register?'signup':'login'} register={register} busy={busy} setBusy={setBusy} signupData={googleSignupData} getCaptcha={getCaptcha} resetCaptcha={resetCaptcha} onComplete={onComplete}/>}
+  {!recover&&captchaChallenge}
   {!register && <button className="login-back" type="button" disabled={busy} onClick={() => { setRecover(!recover); setMfaRequired(false); setError(''); setNotice(''); }}>{recover ? 'Return to password sign-in' : 'Forgot your password?'}</button>}
   <button className="login-back" type="button" disabled={busy} onClick={onSwitch}>{register ? 'Already registered? Sign in' : 'New to Invemon? Create an account'}</button>
   </>}

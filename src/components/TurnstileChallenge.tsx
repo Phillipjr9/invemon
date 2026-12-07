@@ -32,5 +32,5 @@ export default forwardRef<ChallengeHandle,Props>(function TurnstileChallenge({si
   }).catch(err=>{if(active)setError(err instanceof Error?err.message:'Bot verification unavailable.');});
   return()=>{active=false;if(widget.current&&window.turnstile)window.turnstile.remove(widget.current);widget.current=undefined;callback.current('');};
  },[siteKey]);
- return <div className="login-field"><div ref={target}/>{error&&<p role="alert">{error} Reload the page to retry.</p>}<small>Bot verification is provided by Cloudflare and is required for sign-in and sign-up.</small></div>;
+ return <div className="login-field"><div ref={target}/>{error&&<p role="alert">{error} Reload the page to retry.</p>}</div>;
 });
