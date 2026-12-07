@@ -104,6 +104,21 @@ test('audit filters and keyset pages return safe searchable metadata only',async
  assert.equal((await call(adminHandler,{user:otherManager,query:{view:'audit'}})).status,403);
 });
 
+test('audit preserves sub-millisecond boundaries and includes reward decisions and reversals without private notes',async()=>{
+ const marker='audit.precision.boundary';
+ for(let n=0;n<105;n++)await pg.query("INSERT INTO security_events(id,user_id,action,created_at) VALUES($1,$2,$3,'2026-01-01T00:00:00Z'::timestamptz+($4*interval '1 microsecond'))",[randomUUID(),superAdmin,marker,n]);
+ const read=query=>call(adminHandler,{user:superAdmin,query:{view:'audit',...query}});
+ const first=await read({source:'security',search:marker}),second=await read({source:'security',search:marker,before:first.body.nextCursor});
+ assert.equal(first.body.events.length,100);assert.equal(second.body.events.length,5);assert.equal(new Set([...first.body.events,...second.body.events].map(e=>e.id)).size,105);
+ const reward=randomUUID();await pg.query("INSERT INTO promotion_rewards(id,kind,subject_id,user_id,amount_cents) VALUES($1,'signup',$2,$2,1)",[reward,other]);
+ await pg.query("INSERT INTO promotion_decisions(reward_id,actor_id,decision,note,created_at) VALUES($1,$2,'approved','private decision note','2026-01-01T00:00:01.123456Z')",[reward,superAdmin]);
+ await pg.query("INSERT INTO promotion_reward_reversals(reward_id,actor_id,reason,created_at) VALUES($1,$2,'private reversal reason','2026-01-01T00:00:01.123456Z')",[reward,superAdmin]);
+ const decisions=await read({source:'reward_decision'}),reversals=await read({source:'reward_reversal'});
+ assert.ok(decisions.body.events.some(e=>e.id===reward&&e.action==='reward.approved'));assert.ok(reversals.body.events.some(e=>e.id===reward&&e.action==='reward.reversed'));assert.doesNotMatch(JSON.stringify([decisions.body,reversals.body]),/private decision note|private reversal reason/);
+ for(const source of ['payout_prepared','payout_access','payout_sent','payout_completed','payout_failed','payout_refunded','destination_access','reward_settings','team','contact_settings'])assert.equal((await read({source})).status,200,source);
+ const invalid=Buffer.from(JSON.stringify({id:reward,source:'reward_decision',created_at:'2026-02-30T00:00:00.123456Z'})).toString('base64url');assert.equal((await read({before:invalid})).status,400);
+});
+
 test('conversation directory pages are stable and customer-scoped',async()=>{
  for(let n=0;n<105;n++)await pg.query("INSERT INTO communication_threads(id,user_id,subject,created_at) VALUES($1,$2,$3,now()+($4*interval '1 minute'))",[randomUUID(),customer,`Past conversation ${n}`,n]);
  await pg.query("INSERT INTO communication_threads(id,user_id,subject) VALUES($1,$2,'Other private conversation')",[randomUUID(),other]);

@@ -59,6 +59,17 @@ test('signup automatically sends a single-use verification link; failed delivery
   assert.equal((await pg.query('SELECT * FROM account_action_tokens WHERE user_id=$1',[failed.value.account.serverUserId])).rows.length,0);
  }finally{deliveryStatus=200;}
 });
+test('public verification resend is generic, sends only verification, and recovers an unverified account',async()=>{
+ const email='signup-failed@example.com';await pg.exec('DELETE FROM app_rate_limits');
+ const before=sent.length;
+ const result=await call(auth,{ip:'resend-known',data:{action:'request-verification-email',email}});
+ assert.equal(result.status,200);assert.equal(sent.length,before+1);assert.equal(sent.at(-1).body.subject,'Verify your Invemon email');assert.deepEqual(sent.at(-1).body.to,[email]);
+ const token=lastToken();const account=(await pg.query('SELECT id FROM app_users WHERE email=$1',[email])).rows[0];const metadata=(await pg.query("SELECT action FROM security_events WHERE user_id=$1 AND action LIKE 'account.link.verify.%'",[account.id])).rows;assert.ok(metadata.some(e=>e.action==='account.link.verify.provider_accepted'));assert.ok(metadata.some(e=>e.action==='account.link.verify.unconfirmed'));assert.equal(JSON.stringify(metadata).includes(token),false);assert.equal((await call(auth,{data:{action:'verify-email',token}})).status,200);
+ assert.equal((await call(auth,{ip:'resend-login',data:{action:'login',email,password:registration.password}})).status,200);
+ const afterLogin=sent.length;const verified=await call(auth,{ip:'resend-verified',data:{action:'request-verification-email',email}}), unknown=await call(auth,{ip:'resend-unknown',data:{action:'request-verification-email',email:'nobody@example.com'}});
+ assert.deepEqual(verified.value,unknown.value);assert.equal(sent.length,afterLogin);
+ assert.equal((await call(auth,{origin:'https://evil.example',data:{action:'request-verification-email',email}})).status,403);
+});
 test('reset response is generic, origin protected; only hashes stored; new links supersede old',async()=>{
  assert.equal((await call(auth,{origin:'https://evil.example',data:{action:'request-reset',email:registration.email}})).status,403);
  const known=await call(auth,{ip:'2',data:{action:'request-reset',email:registration.email}});const old=lastToken();
@@ -87,7 +98,7 @@ test('reset is atomic and single use, revokes sessions, does not verify ownershi
  }else assert.equal(user.email_verified_at instanceof Date,true);
  owner=await call(auth,{ip:'login-new-verified',data:{action:'login',email:registration.email,password:'replacement long password!'}});assert.equal(owner.status,200);
 });
-test('unverified accounts cannot resend links without a session and stay blocked at sign-in',async()=>{
+test('authenticated verification action requires a session and verified accounts do not receive another link',async()=>{
  // No session is issued before verification, so the resend action is
  // unreachable until the visitor signs in after verifying the address.
  assert.equal((await call(auth,{ip:'verify-no-session',data:{action:'request-verification'}})).status,401);

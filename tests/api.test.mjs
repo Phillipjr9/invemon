@@ -153,6 +153,7 @@ test('Turnstile protects password login, registration and Google challenge with 
   assert.equal((await call(auth,{ip:'captcha-replay',data:{action:'login',email:'turnstile@example.invalid',password:registration.password,turnstileToken:'registration-token'}})).status,400);
   const logged=await call(auth,{ip:'captcha-login',data:{action:'login',email:'turnstile@example.invalid',password:registration.password,turnstileToken:'login-token'}});assert.equal(logged.status,200);assert.ok(logged.cookie);
   assert.equal((await call(auth,{ip:'captcha-mfa',data:{action:'login',email:'turnstile@example.invalid',password:registration.password,code:'123456'}})).status,400);
+  assert.equal((await call(auth,{ip:'captcha-resend',data:{action:'request-verification-email',email:'no@example.invalid'}})).status,400);
   const google=await call(auth,{ip:'captcha-google',data:{action:'google-challenge',turnstileToken:'google-token'}});assert.equal(google.status,200);assert.ok(google.value.nonce);
   delete process.env.TURNSTILE_SECRET_KEY;assert.equal((await call(auth,{method:'GET'})).value.capabilities.turnstile.status,'unavailable');assert.equal((await call(auth,{ip:'captcha-misconfig',data:{action:'login'}})).status,503);
   assert.ok(calls>=7);

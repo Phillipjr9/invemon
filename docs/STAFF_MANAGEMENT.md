@@ -1,6 +1,6 @@
 # Users & staff management
 
-Super Admin → Users & staff provides customer invitations, limited-admin invitations, assignment, permission editing, revocation, setup-link resend, account search and immutable management history. Only the latest 100 matching accounts and 100 management events are returned. Search by email fragment or exact UUID for older accounts.
+Super Admin → Users & staff provides customer invitations, limited-admin invitations, assignment, permission editing, revocation, setup-link resend, account search and immutable management history. Accounts and management events load in separate pages of 100; use the load-older buttons or search by email fragment or exact UUID.
 
 ## Account creation
 

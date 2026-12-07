@@ -600,3 +600,17 @@ test('only an email-verified, MFA-verified Super Admin session skips admin passw
  for(const change of [{id:customer},{email_verified_at:null},{mfa_secret:null},{mfa_verified:false}])assert.equal(isAuthenticatedSuperAdmin({...verified,...change}),false);
  if(old===undefined)delete process.env.SUPER_ADMIN_IDS;else process.env.SUPER_ADMIN_IDS=old;
 });
+
+test('staff account and event pages preserve ties and limited-admin ownership scope',async()=>{
+ const manager=randomUUID(),managerToken=createHash('sha256').update(randomUUID()).digest('hex'),outsider=randomUUID();
+ await pg.query("INSERT INTO app_users(id,email,password_hash,email_verified_at,mfa_secret) VALUES($1,'pagination-manager@example.invalid',$2,now(),'test'),($3,'pagination-outsider@example.invalid',$2,now(),'test')",[manager,await hashPassword(password),outsider]);
+ await pg.query("INSERT INTO staff_access(user_id,active,permissions,revision,updated_by) VALUES($1,true,'[\"customers\"]',1,$2)",[manager,admin]);
+ await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(managerToken).digest('hex'),manager]);
+ await pg.query("INSERT INTO app_users(id,email,password_hash,created_at) SELECT gen_random_uuid(),'staffpage-'||n||'@example.invalid','unused','2026-01-01T00:00:00Z' FROM generate_series(1,105) n");
+ await pg.query("INSERT INTO staff_management_events(id,actor_id,user_id,action,payload,created_at) SELECT gen_random_uuid(),$1,id,'user.create','{\"reason\":\"pagination test\",\"sendEmail\":false}'::jsonb,'2026-01-01T00:00:00Z' FROM app_users WHERE email LIKE 'staffpage-%@example.invalid'",[manager]);
+ const first=await call({auth:managerToken,query:{view:'staff',search:'staffpage-'}});assert.equal(first.status,200);assert.equal(first.body.users.length,100);assert.ok(first.body.usersNextCursor);assert.equal(first.body.events.length,100);assert.ok(first.body.eventsNextCursor);
+ const next=await call({auth:managerToken,query:{view:'staff',search:'staffpage-',usersBefore:first.body.usersNextCursor,eventsBefore:first.body.eventsNextCursor}});assert.equal(next.status,200);assert.equal(next.body.users.length,5);assert.equal(next.body.events.length,5);assert.equal(new Set([...first.body.users,...next.body.users].map(x=>x.id)).size,105);assert.equal(new Set([...first.body.events,...next.body.events].map(x=>x.id)).size,105);
+ assert.deepEqual((await call({auth:managerToken,query:{view:'staff',search:'staffpage-',usersBefore:outsider}})).body.users,[]);
+ assert.equal((await call({auth:managerToken,query:{view:'staff',usersBefore:'bad'}})).status,400);
+ const superFirst=await call({query:{view:'staff',search:'staffpage-'}}),superNext=await call({query:{view:'staff',search:'staffpage-',usersBefore:superFirst.body.usersNextCursor}});assert.equal(superFirst.body.users.length,100);assert.equal(superNext.body.users.length,5);
+});

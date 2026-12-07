@@ -45,15 +45,17 @@ export async function adminOperationsView(sql,user,view,query={}){
   return {messages:page,nextCursor:messages.length>100?page[page.length-1].id:null,limit:100,configured:emailConfigured()};
  }
  if(view==='audit'){
-  const sources=['security','staff','customer','balance','withdrawal','inventory','communication'];
+  const sources=['security','staff','customer','balance','withdrawal','inventory','communication','payout_prepared','payout_access','payout_sent','payout_completed','payout_failed','payout_refunded','destination_access','reward_decision','reward_reversal','reward_settings','team','contact_settings'];
   const source=query.source||'',search=query.search||'',actor=query.actor||'',from=query.from||'',to=query.to||'';
   const validDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&!value.startsWith('0000')&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
   if(typeof source!=='string'||source&&!sources.includes(source)||typeof search!=='string'||search.length>100||typeof actor!=='string'||actor&&!uuid(actor)||typeof from!=='string'||from&&!validDate(from)||typeof to!=='string'||to&&!validDate(to)||from&&to&&from>to)throw new HttpError(400,'Invalid audit filters. Use a source, up to 100 search characters, account UUID and valid UTC dates.');
   let cursor=null;
   if(query.before){
-   try{if(typeof query.before!=='string'||query.before.length>500)throw new Error();cursor=JSON.parse(Buffer.from(query.before,'base64url').toString('utf8'));if(!uuid(cursor.id)||!sources.includes(cursor.source)||typeof cursor.created_at!=='string'||!Number.isFinite(Date.parse(cursor.created_at)))throw new Error();const time=new Date(cursor.created_at);if(time.getUTCFullYear()<1||time.getUTCFullYear()>9999)throw new Error();cursor.created_at=time.toISOString();}catch{throw new HttpError(400,'Invalid audit cursor.');}
+   try{if(typeof query.before!=='string'||query.before.length>500)throw new Error();cursor=JSON.parse(Buffer.from(query.before,'base64url').toString('utf8'));if(!uuid(cursor.id)||!sources.includes(cursor.source)||typeof cursor.created_at!=='string'||!Number.isFinite(Date.parse(cursor.created_at)))throw new Error();const time=new Date(cursor.created_at);if(time.getUTCFullYear()<1||time.getUTCFullYear()>9999||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/.test(cursor.created_at)||time.toISOString().slice(0,19)!==cursor.created_at.slice(0,19))throw new Error();}catch{throw new HttpError(400,'Invalid audit cursor.');}
   }
-  const rows=await sql`SELECT * FROM (
+  // Keep microseconds in the cursor: JavaScript Date rounds to milliseconds,
+  // which would otherwise skip events at a page boundary.
+  const rows=await sql`SELECT events.*,to_char(events.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time FROM (
    SELECT id,created_at,'security'::text AS source,action,user_id AS actor_id,NULL::uuid AS subject_id FROM security_events
    UNION ALL SELECT id,created_at,'staff',action,actor_id,user_id FROM staff_management_events
    UNION ALL SELECT id,created_at,'customer',action,actor_id,user_id FROM customer_management_events
@@ -61,6 +63,18 @@ export async function adminOperationsView(sql,user,view,query={}){
    UNION ALL SELECT id,created_at,'balance','balance.adjustment',actor_id,user_id FROM admin_balance_adjustments
    UNION ALL SELECT id,created_at,'withdrawal',decision,actor_id,reservation_id FROM admin_review_events
    UNION ALL SELECT id,created_at,'inventory',action,actor_id,subject_id FROM dealer_admin_events
+   UNION ALL SELECT withdrawal_id,created_at,'payout_prepared','payout.prepared',actor_id,withdrawal_id FROM withdrawal_payout_preparations
+   UNION ALL SELECT id,created_at,'payout_access','payout.destination_revealed',actor_id,withdrawal_id FROM withdrawal_payout_accesses
+   UNION ALL SELECT withdrawal_id,created_at,'payout_sent','payout.sent_recorded',actor_id,withdrawal_id FROM withdrawal_payout_records
+   UNION ALL SELECT withdrawal_id,created_at,'payout_completed','payout.completion_recorded',actor_id,withdrawal_id FROM withdrawal_payout_completions
+   UNION ALL SELECT withdrawal_id,created_at,'payout_failed','payout.failure_recorded',actor_id,withdrawal_id FROM withdrawal_payout_failures
+   UNION ALL SELECT withdrawal_id,created_at,'payout_refunded','payout.return_recorded',actor_id,withdrawal_id FROM withdrawal_payout_refunds
+   UNION ALL SELECT id,created_at,'destination_access','withdrawal.destination_revealed',actor_id,withdrawal_id FROM withdrawal_destination_review_accesses
+   UNION ALL SELECT reward_id,created_at,'reward_decision','reward.'||decision,actor_id,reward_id FROM promotion_decisions
+   UNION ALL SELECT reward_id,created_at,'reward_reversal','reward.reversed',actor_id,reward_id FROM promotion_reward_reversals
+   UNION ALL SELECT id,created_at,'reward_settings','reward.settings_changed',actor_id,NULL::uuid FROM promotion_setting_events
+   UNION ALL SELECT request_id,created_at,'team','team.profile_changed',actor_id,profile_id FROM homepage_team_events
+   UNION ALL SELECT id,created_at,'contact_settings','contact.settings_changed',actor_id,NULL::uuid FROM chat_contact_events
   ) events WHERE (${source}='' OR source=${source}) AND (${search}='' OR strpos(lower(action),lower(${search}))>0)
    AND (${actor}='' OR actor_id=NULLIF(${actor},'')::uuid)
    AND (${from}='' OR created_at>=NULLIF(${from},'')::date AT TIME ZONE 'UTC')
@@ -68,7 +82,7 @@ export async function adminOperationsView(sql,user,view,query={}){
    AND (${cursor===null} OR (created_at,id,source)<(${cursor?.created_at||null}::timestamptz,${cursor?.id||null}::uuid,${cursor?.source||null}::text))
    ORDER BY created_at DESC,id DESC,source DESC LIMIT 101`;
   const events=rows.slice(0,100),last=events[events.length-1];
-  const nextCursor=rows.length>100?Buffer.from(JSON.stringify({id:last.id,created_at:last.created_at,source:last.source})).toString('base64url'):null;
+  const nextCursor=rows.length>100?Buffer.from(JSON.stringify({id:last.id,created_at:last.cursor_time,source:last.source})).toString('base64url'):null;
   return {events,nextCursor,limit:100,filters:{source,search,actor,from,to},timezone:'UTC'};
  }
  throw new HttpError(400,'Invalid operations view.');

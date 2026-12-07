@@ -15,9 +15,10 @@ export default async function handler(req,res) {
   if(req.method==='GET') { if(req.query?.view==='promotions'){const user=await session(req);await rateLimit(req,`promotions-${user.id}`,60);return res.status(200).json(await promotionOverview(db(),user));} const user=await session(req,false);return res.status(200).json({account:user?account(user):null,capabilities:{emailDelivery:emailConfigured(),mfa:mfaConfigured(),googleAuth:googleConfigured(),turnstile:turnstileConfig()}}); }
   const input=body(req);const action=input.action;
   await rateLimit(req,action==='login'||action==='register'?'auth':'account',action==='login'||action==='register'?15:60);
-  if(action==='login'||action==='register'||action==='google-challenge')await verifyTurnstile(req,input.turnstileToken);
+  if(action==='login'||action==='register'||action==='google-challenge'||action==='request-verification-email')await verifyTurnstile(req,input.turnstileToken);
   if(action==='google-challenge')return res.status(200).json(await googleChallenge(req,res));
   if(action==='google-auth')return res.status(200).json(await googleAuthenticate(req,res,input));
+  if(action==='request-verification-email') { await requestAccountLink(req,'verify',input.email); return res.status(200).json({ok:true,message:'If an eligible account exists and delivery succeeds, a verification link will arrive shortly.'}); }
   if(action==='request-reset') { await requestAccountLink(req,'reset',input.email); return res.status(200).json({ok:true,message:'If an eligible account exists and delivery succeeds, a reset link will arrive shortly.'}); }
   if(action==='reset-password' || action==='verify-email') { const result=await consumeAccountLink(action==='reset-password'?'reset':'verify',input.token,input.password,res);return res.status(200).json(result); }
   if(action==='register') {

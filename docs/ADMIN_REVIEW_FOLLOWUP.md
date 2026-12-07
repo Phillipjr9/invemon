@@ -1,0 +1,23 @@
+# Admin gap review — follow-up
+
+This document describes the current branch, not verified production state. No production configuration, accounts, payments or balances were changed by this follow-up.
+
+## Implemented in this follow-up
+
+- The signup verification-resend button now requests a verification link, not a password reset. The sign-in screen also offers an unauthenticated verification-resend form for invited users and others locked out before verification. Responses are generic; existing IP/email quotas apply, and Turnstile is checked when enabled. Direct provider timing can still differ for known and unknown accounts.
+- Security audit records best-effort provider acceptance or unconfirmed outcomes for account links without storing the token, address, URL or provider response. These events are not guaranteed and do not prove delivery. Direct security emails are not part of the durable outbox or the delivery monitor.
+- Staff accounts and management events have separately paginated, scoped lists. Search applies to accounts, while event history remains actor-scoped for limited staff. Customer-management histories elsewhere still have limits.
+- Consolidated audit includes selected payout and destination-access attestations, reward decisions/reversals/settings, team changes and contact-setting changes. Microsecond-accurate cursors prevent pagination skips. It remains a selected metadata view; exports cover loaded records only and are not a complete audit or financial statement.
+- The old finance-role document is marked historical, and the link, staff and audit documentation now describe these changes.
+
+## Still open — do not mistake for completed work
+
+1. **Invitation reliability:** Direct setup/verification sends have no durable encrypted retry queue or delivery/bounce webhook. A new request replaces the previous token even if its send fails. Provider timeouts can have an uncertain outcome, and accepted is not delivered. An encrypted queue or other safe replacement must be designed with key rotation, expiration, provider idempotency and concurrency/consume-race tests; never persist plaintext bearer links in the existing outbox. Confirm sender domain and test an owned inbox.
+2. **Deposits and payouts:** Deposit exception records are read-only and require an evidence-backed investigation workflow. Payout records are operator attestations, not independently verified bank/chain transfers. Partial returns, fees, mistaken outcome correction, external reconciliation and recovery remain unimplemented. These require provider capabilities, accounting policy, legal review, controlled integration and independent operational verification; do not infer payment or manufacture balances.
+3. **Promotional abuse/backing:** Existing automatic, withdrawable referral rules are unchanged. The clearing ledger is not proof of funding. Identity and self-referral prevention, a qualifying-deposit threshold, funding/liability controls, reversal handling and appeals require an approved policy and implementation. Check actual deployed settings rather than assuming source defaults.
+4. **Email and monitoring:** Signed provider delivery/bounce/complaint events and suppression are not implemented. The repository does not schedule its email worker; an external scheduler may exist but was not verified. Provider configuration presence is not proof of domain verification, delivery or worker execution. Determine the approved scheduler, alert ownership and retention before setup.
+5. **Roles:** Customer permission remains broad; a read-only auditor and finer-grained permissions need a server/database design, migration, compatibility and revocation tests. Existing access is not silently changed.
+6. **Orders:** No external execution adapter is approved. Existing internal crypto uses the real ledger and is separate from external broker execution. Do not add a fictional adapter or show simulated orders as real.
+7. **Records and operations:** Other bounded customer histories, a global searchable ledger, statements, disputes and bulk workflows remain incomplete. The audit view is not a complete export. Backup/PITR availability and an isolated restore drill require provider access and an operational owner. Do not create bulk financial mutation tools without reviewed constraints and audit.
+
+Local checks include the full `npm test` suite, TypeScript, build, and targeted HTTP-mocked browser checks. They do not prove hosted database concurrency, production permissions, external financial settlement, live CAPTCHA verification or email delivery. No production migration is introduced by this follow-up; it assumes the existing current schema.

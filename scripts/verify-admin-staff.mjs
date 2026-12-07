@@ -18,7 +18,7 @@ try{
   if(view==='inventory')return r.fulfill({json:{assets:[],inventories:[],pairs:[],events:[]}});
   if(view==='orders')return r.fulfill({json:{orders:[]}});
   if(view==='deposits')return r.fulfill({json:{deposits:[]}});
-  if(view==='staff')return r.fulfill({json:{users:[{id,email:'customer@example.invalid',name:'Customer',active:null,permissions:null,revision:0,email_verified_at:null,mfa_enabled:false,bootstrap:false,legacyAdmin:false}],events:[],permissions:['customers','deposits','withdrawals','orders','analytics'],emailConfigured:true,limit:100}});
+  if(view==='staff'){const params=new URL(r.request().url()).searchParams,older=!!params.get('usersBefore'),olderEvents=!!params.get('eventsBefore');return r.fulfill({json:{users:[{id:older?'33333333-3333-4333-8333-333333333333':id,email:older?'older@example.invalid':'customer@example.invalid',name:'Customer',active:null,permissions:null,revision:0,email_verified_at:null,mfa_enabled:false,bootstrap:false,legacyAdmin:false}],events:olderEvents?[{id:'44444444-4444-4444-8444-444444444444',actor_id:id,user_id:id,action:'user.create',payload:{reason:'Older test event'},created_at:'2026-01-01T00:00:00Z'}]:[],usersNextCursor:older?null:id,eventsNextCursor:olderEvents?null:id,permissions:['customers','deposits','withdrawals','orders','analytics'],emailConfigured:true,limit:100}});}
   if(accessGate){await accessGate;}
   return r.fulfill({json:{requests:[],role,permissions:role==='super_admin'?['customers','deposits','withdrawals','orders','analytics']:['customers']}});
  });
@@ -26,6 +26,7 @@ try{
  const nav=page.getByRole('navigation',{name:'Administration',exact:true});await selectAdminTool(page,'Users & staff');
  const workspace=page.getByRole('region',{name:'Users and staff management',exact:true});await workspace.getByText('Accounts and access',{exact:true}).waitFor();
  const form=workspace.getByRole('form',{name:'Manage users and staff',exact:true});
+ await workspace.getByRole('button',{name:'Load older accounts'}).click();await workspace.locator('tr').filter({hasText:'older@example.invalid'}).waitFor();await workspace.getByRole('button',{name:'Load older management events'}).click();await workspace.getByText('Older test event',{exact:true}).waitFor();
  await form.getByLabel('New account name',{exact:true}).fill('Invited Customer');await form.getByLabel('New account email',{exact:true}).fill('invite@example.invalid');await form.getByLabel('Account management reason',{exact:true}).fill('Approved account creation for customer');await form.getByLabel('Confirm management password',{exact:true}).fill('test password');if(await form.getByLabel('Initial account password',{exact:true}).count())await form.getByLabel('Initial account password',{exact:true}).fill('Initial account password!');
  assert.equal(await form.getByRole('checkbox',{name:'Send account email and verification link',exact:true}).isChecked(),false);page.on('dialog',d=>d.accept());await form.getByRole('button',{name:'Save account operation',exact:true}).click();await workspace.getByRole('alert').waitFor();
  assert.equal(await form.getByLabel('Confirm management password',{exact:true}).inputValue(),'');assert.equal(await form.getByLabel('New account email',{exact:true}).isDisabled(),true);
