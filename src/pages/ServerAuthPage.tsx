@@ -1,11 +1,12 @@
 import SignupAddressFields from '../components/SignupAddressFields';
 import GoogleSignIn from '../components/GoogleSignIn';
-import {useRef} from 'react';
+import {useEffect,useRef} from 'react';
+import TurnstileChallenge, {type ChallengeHandle} from '../components/TurnstileChallenge';
 import PasswordInput from '../components/PasswordInput';
 import policies from '../../shared/legal-policies.json';
 import './legal-page.css';
 import { useState, type FormEvent } from 'react';
-import { accountAction } from '../services/api';
+import { accountAction,api } from '../services/api';
 import type { InvestmentAccount } from '../components/Dialogs';
 import { COUNTRIES, RISK_BLUEPRINTS } from '../services/auth';
 import { Wordmark } from './HomePage';
@@ -16,6 +17,12 @@ import './login-editorial.css';
 type Props = { register: boolean; onBack: () => void; onSwitch: () => void; onComplete: (account: InvestmentAccount) => void };
 export default function ServerAuthPage({ register, onBack, onSwitch, onComplete }: Props) {
  const formRef=useRef<HTMLFormElement>(null);
+ const challengeRef=useRef<ChallengeHandle>(null);
+ const [captcha,setCaptcha]=useState<{status:'loading'|'disabled'|'enabled'|'unavailable';siteKey?:string}>({status:'loading'});
+ const [captchaToken,setCaptchaToken]=useState('');
+ useEffect(()=>{let active=true;api<{capabilities?:{turnstile?:{status:'disabled'|'enabled'|'unavailable';siteKey?:string}}}>('account').then(result=>{if(active)setCaptcha(result.capabilities?.turnstile||{status:'disabled'});}).catch(()=>{if(active)setCaptcha({status:'unavailable'});});return()=>{active=false;};},[]);
+ const getCaptcha=()=>{if(captcha.status==='disabled')return undefined;if(captcha.status!=='enabled')throw new Error('Bot verification is unavailable. Please try again later.');if(!captchaToken)throw new Error('Complete the bot verification and try again.');return captchaToken;};
+ const resetCaptcha=()=>{setCaptchaToken('');challengeRef.current?.reset();};
  const googleSignupData=()=>{
   if(!formRef.current)throw new Error('Reload signup to continue.');
   const data=Object.fromEntries(new FormData(formRef.current));
@@ -29,7 +36,7 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
  const [busy, setBusy] = useState(false), [error, setError] = useState('');
  const [recover, setRecover] = useState(false), [notice, setNotice] = useState('');
  // Set after signup when the server requires email verification before sign-in.
- const [verifying,setVerifying]=useState(''),[pendingPassword,setPendingPassword]=useState(''),[resendBusy,setResendBusy]=useState(false);
+ const [verifying,setVerifying]=useState(''),[resendBusy,setResendBusy]=useState(false);
  const [mfaRequired, setMfaRequired] = useState(false);
  // The server rechecks the password with the second factor; retain it only in memory.
  const pendingLogin=useRef<{email:string;password:string}|null>(null);
@@ -37,26 +44,27 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
   event.preventDefault(); if (busy) return;
   const data = Object.fromEntries(new FormData(event.currentTarget)); setBusy(true); setError('');
   try { if (recover) { await accountAction('request-reset', {email:data.email}); setNotice('If an eligible account exists and delivery succeeds, a reset link will arrive shortly. Check spam too.'); return; }
-   const result = await accountAction(register ? 'register' : 'login', register ? {...data,policyVersion:policies.version,termsAccepted:data.termsAccepted==='on',privacyAcknowledged:data.privacyAcknowledged==='on',riskAcknowledged:data.riskAcknowledged==='on',adultConfirmed:data.adultConfirmed==='on'} : data);
+   const turnstileToken=getCaptcha();
+   const result = await accountAction(register ? 'register' : 'login', register ? {...data,turnstileToken,policyVersion:policies.version,termsAccepted:data.termsAccepted==='on',privacyAcknowledged:data.privacyAcknowledged==='on',riskAcknowledged:data.riskAcknowledged==='on',adultConfirmed:data.adultConfirmed==='on'} : {...data,turnstileToken});
    if (result.mfaRequired && !register && !recover) { pendingLogin.current={email:String(data.email),password:String(data.password)}; setMfaRequired(true); setNotice(''); return; }
    // With email delivery configured the server deliberately issues no session
    // until the address is verified. Signing the visitor in here would only
    // produce a dashboard that fails every authenticated request.
-   if (register && result.requiresVerification) { setVerifying(String(data.email||'')); setPendingPassword(String(data.password||'')); setNotice(''); return; }
+   if (register && result.requiresVerification) { setVerifying(String(data.email||'')); setNotice(''); return; }
    if (!result.account) throw new Error('No account returned. Try again.');
    onComplete(result.account); }
-  catch (err) { setError(err instanceof Error ? err.message : 'Unable to sign in.'); } finally { setBusy(false); }
+  catch (err) { setError(err instanceof Error ? err.message : 'Unable to sign in.'); } finally { if(!recover)resetCaptcha();setBusy(false); }
  };
  const submitMfa = async (event: FormEvent<HTMLFormElement>) => {
   event.preventDefault(); if(busy || !pendingLogin.current)return;
   const code=String(new FormData(event.currentTarget).get('code')||'');
   setBusy(true);setError('');
   try {
-   const result=await accountAction('login',{...pendingLogin.current,code});
+   const result=await accountAction('login',{...pendingLogin.current,code,turnstileToken:getCaptcha()});
    if(!result.account)throw new Error('Unable to verify the code. Try again.');
    pendingLogin.current=null;onComplete(result.account);
   } catch(err) {setError(err instanceof Error?err.message:'Unable to verify the code.');}
-  finally {setBusy(false);}
+  finally {resetCaptcha();setBusy(false);}
  };
  const cancelMfa=()=>{pendingLogin.current=null;setMfaRequired(false);setError('');setNotice('');};
  return <div className="login-shell server-auth"><aside className="login-panel editorial-panel">
@@ -68,12 +76,13 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
   <p className="login-lede">{mfaRequired ? 'Enter your authenticator code or one unused recovery code to finish signing in.' : 'Secure account access. Funding and internal crypto trading depend on enabled services, eligibility and available inventory. Registration does not open a brokerage account.'}</p>
   {error && <p className="login-alert is-error" role="alert">{error}</p>}
   {notice && <p role="status" className="login-alert">{notice}</p>}
+  {!verifying&&!recover&&captcha.status==='enabled'&&captcha.siteKey&&<TurnstileChallenge ref={challengeRef} siteKey={captcha.siteKey} onToken={setCaptchaToken}/>}
+  {!verifying&&!recover&&captcha.status==='unavailable'&&<p role="alert">Bot verification is unavailable. Please try again later.</p>}
   {verifying ? <>
    <p className="login-lede">Your account was created. We sent a single-use verification link to <strong>{verifying}</strong>. Open it to activate sign-in, then return here and log in. Delivery depends on the configured email provider, so check spam before requesting another link.</p>
    <p><small>Any bonus credited at signup appears in your portfolio once you sign in. Withdrawals always require a verified email, MFA and manual review.</small></p>
-   <button className="login-primary" type="button" disabled={resendBusy} onClick={async()=>{setResendBusy(true);setError('');setNotice('');try{await accountAction('login',{email:verifying,password:pendingPassword});}catch(err){setError(err instanceof Error?err.message:'Sign-in is not available until the email is verified.');}finally{setResendBusy(false);}}}>Continue to sign in</button>
    <button className="login-back" type="button" disabled={resendBusy} onClick={async()=>{setResendBusy(true);setError('');setNotice('');try{await accountAction('request-reset',{email:verifying});setNotice('If the account is eligible and delivery succeeds, a fresh link will arrive shortly.');}catch{setError('Unable to request another link. Try again later.');}finally{setResendBusy(false);}}}>Resend verification email</button>
-   <button className="login-back" type="button" onClick={()=>{setVerifying('');setPendingPassword('');setNotice('');onSwitch();}}>Go to sign in</button>
+   <button className="login-back" type="button" onClick={()=>{setVerifying('');setNotice('');onSwitch();}}>Go to sign in</button>
   </> : mfaRequired ? <>
    <form className="login-form" onSubmit={submitMfa}>
     <div className="login-field"><label htmlFor="server-mfa">Authenticator or recovery code</label><input id="server-mfa" name="code" autoComplete="one-time-code" maxLength={40} required spellCheck={false} autoCapitalize="none" autoFocus /></div>
@@ -93,7 +102,7 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
     <fieldset className="signup-legal" disabled={busy}><legend>Account policies · version {policies.version}</legend><p>Read the linked policies before choosing. Links open in a new tab so your signup stays here.</p><label><input type="checkbox" name="termsAccepted" required/><span>I agree to the <a href="#terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and <a href="#funding-conditions" target="_blank" rel="noopener noreferrer">Funding &amp; Withdrawal Conditions</a>.</span></label><label><input type="checkbox" name="privacyAcknowledged" required/><span>I acknowledge the <a href="#privacy" target="_blank" rel="noopener noreferrer">Privacy Notice</a>. This is not marketing consent.</span></label><label><input type="checkbox" name="riskAcknowledged" required/><span>I have read the <a href="#risk" target="_blank" rel="noopener noreferrer">Risk Disclosure</a> and understand I can lose the full amount committed.</span></label><label><input type="checkbox" name="adultConfirmed" required/><span>I confirm I am at least 18 and have legal capacity to enter this agreement.</span></label><p>Internal crypto trades are not blockchain transfers. Withdrawals are manual; approval is not payment. No returns, insurance or reserve backing are guaranteed by signup.</p></fieldset></>}
    <button className="login-primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : recover ? 'Send reset link' : register ? 'Create account' : 'Log in'}</button>
   </form>
-  {!recover&&<GoogleSignIn key={register?'signup':'login'} register={register} busy={busy} setBusy={setBusy} signupData={googleSignupData} onComplete={onComplete}/>}
+  {!recover&&<GoogleSignIn key={register?'signup':'login'} register={register} busy={busy} setBusy={setBusy} signupData={googleSignupData} getCaptcha={getCaptcha} resetCaptcha={resetCaptcha} onComplete={onComplete}/>}
   {!register && <button className="login-back" type="button" disabled={busy} onClick={() => { setRecover(!recover); setMfaRequired(false); setError(''); setNotice(''); }}>{recover ? 'Return to password sign-in' : 'Forgot your password?'}</button>}
   <button className="login-back" type="button" disabled={busy} onClick={onSwitch}>{register ? 'Already registered? Sign in' : 'New to Invemon? Create an account'}</button>
   </>}

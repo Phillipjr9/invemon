@@ -133,3 +133,31 @@ test('residential address validation rejects partial and invalid addresses befor
  }
  const result=await call(auth,{ip:'address-manual',data:{...registration,email:'flat-address@example.invalid',address:undefined,addressLine1:' 456 Manual Road ',addressCity:'Newark',addressRegion:'NJ',addressPostalCode:'07102'}});assert.equal(result.status,201);assert.equal(result.value.account.address.line1,'456 Manual Road');
 });
+
+test('Turnstile protects password login, registration and Google challenge with server-side verification',async()=>{
+ const originalFetch=globalThis.fetch,originalGoogle=process.env.GOOGLE_CLIENT_ID;
+ process.env.TURNSTILE_ENABLED='true';process.env.TURNSTILE_SITE_KEY='site-public';process.env.TURNSTILE_SECRET_KEY='private-secret';process.env.GOOGLE_CLIENT_ID='test.apps.googleusercontent.com';
+ const used=new Set();let calls=0;
+ globalThis.fetch=async (url,options)=>{
+  assert.equal(url,'https://challenges.cloudflare.com/turnstile/v0/siteverify');const data=JSON.parse(options.body);assert.equal(data.secret,'private-secret');calls++;
+  if(data.response==='outage')throw new Error('network unavailable');
+  const replay=used.has(data.response);used.add(data.response);
+  return {ok:true,json:async()=>({success:!replay&&data.response!=='invalid',action:data.response==='wrong-action'?'other':'auth',hostname:data.response==='wrong-host'?'evil.example':'invemon.example'})};
+ };
+ try{
+  const cfg=await call(auth,{method:'GET'});assert.deepEqual(cfg.value.capabilities.turnstile,{status:'enabled',siteKey:'site-public'});assert.equal(JSON.stringify(cfg.value).includes('private-secret'),false);
+  for(const action of ['login','register','google-challenge'])assert.equal((await call(auth,{ip:`captcha-missing-${action}`,data:{action}})).status,400);
+  for(const token of ['invalid','wrong-action','wrong-host'])assert.equal((await call(auth,{ip:`captcha-${token}`,data:{action:'login',turnstileToken:token}})).status,400);
+  assert.equal((await call(auth,{ip:'captcha-outage',data:{action:'register',turnstileToken:'outage'}})).status,503);
+  const created=await call(auth,{ip:'captcha-register',data:{...registration,email:'turnstile@example.invalid',turnstileToken:'registration-token'}});assert.equal(created.status,201);
+  assert.equal((await call(auth,{ip:'captcha-replay',data:{action:'login',email:'turnstile@example.invalid',password:registration.password,turnstileToken:'registration-token'}})).status,400);
+  const logged=await call(auth,{ip:'captcha-login',data:{action:'login',email:'turnstile@example.invalid',password:registration.password,turnstileToken:'login-token'}});assert.equal(logged.status,200);assert.ok(logged.cookie);
+  assert.equal((await call(auth,{ip:'captcha-mfa',data:{action:'login',email:'turnstile@example.invalid',password:registration.password,code:'123456'}})).status,400);
+  const google=await call(auth,{ip:'captcha-google',data:{action:'google-challenge',turnstileToken:'google-token'}});assert.equal(google.status,200);assert.ok(google.value.nonce);
+  delete process.env.TURNSTILE_SECRET_KEY;assert.equal((await call(auth,{method:'GET'})).value.capabilities.turnstile.status,'unavailable');assert.equal((await call(auth,{ip:'captcha-misconfig',data:{action:'login'}})).status,503);
+  assert.ok(calls>=7);
+ }finally{
+  globalThis.fetch=originalFetch;delete process.env.TURNSTILE_ENABLED;delete process.env.TURNSTILE_SITE_KEY;delete process.env.TURNSTILE_SECRET_KEY;
+  if(originalGoogle===undefined)delete process.env.GOOGLE_CLIENT_ID;else process.env.GOOGLE_CLIENT_ID=originalGoogle;
+ }
+});

@@ -13,8 +13,8 @@ function loadGoogle(){
   script.onload=()=>{if(window.google?.accounts?.id)resolve();else{script.remove();googleScript=undefined;reject(new Error('Google sign-in could not initialize. Use email and password.'));}};script.onerror=()=>{script.remove();googleScript=undefined;reject(new Error('Google could not load. Use email and password or try again.'));};document.head.appendChild(script);
  });return googleScript;
 }
-type Props={register:boolean;busy:boolean;setBusy:(busy:boolean)=>void;signupData:()=>Record<string,unknown>;onComplete:(account:InvestmentAccount)=>void};
-export default function GoogleSignIn({register,busy,setBusy,signupData,onComplete}:Props){
+type Props={register:boolean;busy:boolean;setBusy:(busy:boolean)=>void;signupData:()=>Record<string,unknown>;getCaptcha:()=>string|undefined;resetCaptcha:()=>void;onComplete:(account:InvestmentAccount)=>void};
+export default function GoogleSignIn({register,busy,setBusy,signupData,getCaptcha,resetCaptcha,onComplete}:Props){
  const [enabled,setEnabled]=useState(false),[started,setStarted]=useState(false),[error,setError]=useState(''),[credential,setCredential]=useState(''),[code,setCode]=useState('');
  const target=useRef<HTMLDivElement>(null),active=useRef(true),inFlight=useRef(false);
  const latest=useRef({register,signupData,onComplete,setBusy,busy});latest.current={register,signupData,onComplete,setBusy,busy};
@@ -37,7 +37,9 @@ export default function GoogleSignIn({register,busy,setBusy,signupData,onComplet
   setError('');setCredential('');setCode('');setBusy(true);
   try{
    if(register)signupData();
-   const challenge=await api<{clientId:string;nonce:string}>('account','POST',{action:'google-challenge'});
+   const turnstileToken=getCaptcha();
+   let challenge:{clientId:string;nonce:string};
+   try{challenge=await api<{clientId:string;nonce:string}>('account','POST',{action:'google-challenge',turnstileToken});}finally{resetCaptcha();}
    await loadGoogle();if(!active.current)return;
    if(!window.google||!target.current)throw new Error('Google sign-in is unavailable.');
    target.current.replaceChildren();

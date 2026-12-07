@@ -1,3 +1,4 @@
+import {turnstileConfig,verifyTurnstile} from '../turnstile.mjs';
 import {googleConfigured,googleChallenge,googleAuthenticate} from '../google-auth.mjs';
 import {promotionRegistration,promotionOverview,createPromotionCode} from '../promotions.mjs';
 import {adminRole,adminPermissions} from '../admin-roles.mjs';
@@ -11,9 +12,10 @@ export default async function handler(req,res) {
  headers(res);
  try {
   guard(req,['GET','POST']);
-  if(req.method==='GET') { if(req.query?.view==='promotions'){const user=await session(req);await rateLimit(req,`promotions-${user.id}`,60);return res.status(200).json(await promotionOverview(db(),user));} const user=await session(req,false);return res.status(200).json({account:user?account(user):null,capabilities:{emailDelivery:emailConfigured(),mfa:mfaConfigured(),googleAuth:googleConfigured()}}); }
+  if(req.method==='GET') { if(req.query?.view==='promotions'){const user=await session(req);await rateLimit(req,`promotions-${user.id}`,60);return res.status(200).json(await promotionOverview(db(),user));} const user=await session(req,false);return res.status(200).json({account:user?account(user):null,capabilities:{emailDelivery:emailConfigured(),mfa:mfaConfigured(),googleAuth:googleConfigured(),turnstile:turnstileConfig()}}); }
   const input=body(req);const action=input.action;
   await rateLimit(req,action==='login'||action==='register'?'auth':'account',action==='login'||action==='register'?15:60);
+  if(action==='login'||action==='register'||action==='google-challenge')await verifyTurnstile(req,input.turnstileToken);
   if(action==='google-challenge')return res.status(200).json(await googleChallenge(req,res));
   if(action==='google-auth')return res.status(200).json(await googleAuthenticate(req,res,input));
   if(action==='request-reset') { await requestAccountLink(req,'reset',input.email); return res.status(200).json({ok:true,message:'If an eligible account exists and delivery succeeds, a reset link will arrive shortly.'}); }
