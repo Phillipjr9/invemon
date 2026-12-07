@@ -228,11 +228,12 @@ test('staff grants are Super Admin only and invitations fail closed without emai
  assert.equal((await staffOperation('staff.set',{userId:customer,role:'admin',permissions:['balance-edit']})).status,400);
 });
 test('manual invitations create no money, legal acceptance, email verification or customer sessions',async()=>{
- const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>({id:'test-mail'})});
+ const originalFetch=globalThis.fetch, sent=[];globalThis.fetch=async(url,options)=>{sent.push(JSON.parse(options.body));return {ok:true,json:async()=>({id:'test-mail'})};};
  process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='test@example.invalid';
  try{
   const requestId=randomUUID();const payload={requestId,name:'Invited Person',email:'invited@example.invalid',role:'admin',permissions:['customers']};
   const result=await staffOperation('user.create',payload);assert.equal(result.status,200);assert.equal(result.body.id,requestId);assert.equal(result.body.customerFundsChanged,false);assert.equal(result.body.emailStatus,'requested');invited=requestId;
+  const invite=sent.find(m=>m.subject==='You are invited to set up your Invemon account'),verify=sent.find(m=>m.subject==='Verify your Invemon email');assert.ok(invite&&verify);assert.deepEqual(invite.to,['invited@example.invalid']);assert.match(invite.text,/#reset\?token=[a-f0-9]{64}/);assert.match(verify.text,/#verify\?token=[a-f0-9]{64}/);assert.equal(JSON.stringify(invite).includes(password),false);
   assert.equal((await staffOperation('user.create',payload)).status,200,'same request does not duplicate account');
   assert.equal((await staffOperation('user.create',{...payload,email:'changed@example.invalid'})).status,409);
   const u=(await pg.query('SELECT * FROM app_users WHERE id=$1',[invited])).rows[0];assert.equal(u.email_verified_at,null);assert.equal(u.mfa_secret,null);assert.equal(u.profile.name,'Invited Person');

@@ -52,7 +52,7 @@ export async function manageStaff(sql,user,input,req){
  let emailStatus='not_requested';
  if(input.operation==='user.create'&&input.sendEmail===true||input.operation==='setup.send'){
   const rows=await sql`SELECT id,email,email_verified_at FROM app_users WHERE id=${id}`;
-  try{const reset=input.operation==='user.create'&&data.passwordProvided?{accepted:true}:await requestAccountLink(req,'reset',rows[0].email);const verify=rows[0].email_verified_at?{accepted:true}:await requestAccountLink(req,'verify',rows[0].email,rows[0]);emailStatus=reset?.accepted&&verify?.accepted?'requested':'retry_required';}catch{emailStatus='retry_required';}
+  try{const reset=input.operation==='user.create'&&data.passwordProvided?{accepted:true}:await requestAccountLink(req,'reset',rows[0].email,undefined,{invitation:input.operation==='user.create'});const verify=rows[0].email_verified_at?{accepted:true}:await requestAccountLink(req,'verify',rows[0].email,rows[0]);emailStatus=reset?.accepted&&verify?.accepted?'requested':'retry_required';}catch{emailStatus='retry_required';}
  }
  if(input.operation!=='user.create'||input.sendEmail===true)await attemptUserNotifications(id);
  return {id,saved:true,emailStatus,sessionsRevoked:input.operation==='staff.set',customerFundsChanged:false};

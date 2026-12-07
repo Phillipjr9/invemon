@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { db, sha, HttpError, hashPassword, clearSession, rateLimit } from './core.mjs';
 import { attemptUserNotifications, emailConfigured } from './notifications.mjs';
 
-export async function requestAccountLink(req, purpose, email, user) {
+export async function requestAccountLink(req, purpose, email, user, options = {}) {
  if (!emailConfigured()) throw new HttpError(503,'Account email is not configured. Please contact support.');
  const normalized = String(email || '').trim().toLowerCase();
  if (!/^\S+@\S+\.\S+$/.test(normalized) || normalized.length > 254) throw new HttpError(400,'Enter a valid email address.');
@@ -21,13 +21,13 @@ export async function requestAccountLink(req, purpose, email, user) {
  const origin = new URL(process.env.APP_ORIGIN).origin;
  if (process.env.NODE_ENV === 'production' && !origin.startsWith('https://')) throw new HttpError(503,'Secure account origin is required.');
  const url = `${origin}/#${purpose}?token=${raw}`;
- const subject = purpose === 'reset' ? 'Reset your Invemon password' : 'Verify your Invemon email';
+ const template = purpose === 'reset' && options.invitation === true ? 'invite_setup' : purpose;
  try {
   const response = await fetch('https://api.resend.com/emails', {
    method:'POST', signal:AbortSignal.timeout(8000),
    headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json','Idempotency-Key':`account-link-${digest}`},
-   body:JSON.stringify({from:process.env.EMAIL_FROM,to:[target.email],subject,...(process.env.EMAIL_REPLY_TO?{reply_to:process.env.EMAIL_REPLY_TO}:{}),
-    ...renderEmail(purpose, {token:raw}, origin)}),
+   body:JSON.stringify({from:process.env.EMAIL_FROM,to:[target.email],...(process.env.EMAIL_REPLY_TO?{reply_to:process.env.EMAIL_REPLY_TO}:{}),
+    ...renderEmail(template, {token:raw}, origin)}),
   });
   if (!response.ok || !(await response.json()).id) throw new Error('link_delivery_failed');
   return {accepted:true};

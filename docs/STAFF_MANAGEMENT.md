@@ -4,9 +4,11 @@ Super Admin → Users & staff provides customer invitations, limited-admin invit
 
 ## Account creation
 
-An invitation creates an unverified account with a random, unshared password. The administrator never receives the password, setup token or customer session. Existing reset and verification emails are requested; delivery is not guaranteed. Recipients set a password using the expiring reset link and verify their email with the separate verification link. Staff must enroll an authenticator and sign in with MFA before administration is authorized. Nothing bypasses email verification/MFA, posts money, creates a bank destination or records legal acceptance for the recipient.
+Choose **Invite a user by email** under Super Admin → Users & staff or, for a limited Admin with customer permission, My customer invitations. Enter a name, email and management reason, then confirm and send. Super Admin can choose customer or explicitly permissioned limited Admin; limited Admins can invite customers only. Direct password-based account creation remains a separate choice and does not send mail unless opted in.
 
-Creating accounts requires configured email delivery. If a saved account's setup email request needs retry, use Send setup links on the existing account, rather than creating another account. Email delivery status indicates requested, not confirmed inbox receipt. Setup links use existing rate limits and expiry rules. Repeated manual setup requests can invalidate earlier links.
+An invitation creates an unverified account with a random, unshared password and requests a branded invitation with a single-use password setup link and a separate email verification link. Both expire after 30 minutes; the recipient chooses their own password. An additional account-created notice may be sent. Staff must enroll an authenticator and sign in with MFA before staff access is authorized. No invitation verifies email, accepts policies on the recipient's behalf, posts money, or creates a customer session.
+
+Invitations require the existing configured email service (`RESEND_API_KEY`, `EMAIL_FROM`, and `APP_ORIGIN`), a verified sender domain, and working delivery. Configuration presence or provider acceptance does not confirm inbox delivery. If the account was saved but a link request failed, use **Send setup links** on that existing account rather than creating a duplicate; new requests replace earlier links and are rate limited. Repeating a creation request after an uncertain response can also reissue links. Setup links are direct sends, not durable queued retries; provider acceptance, delivery, bounce and complaint tracking are not the same thing. Test with an owned mailbox before relying on production delivery.
 
 ## Roles and enforcement
 
