@@ -81,6 +81,22 @@ test('transactional emails deliver despite optional opt-outs and use stored reci
  assert.ok(calls.some(c=>JSON.parse(c.options.body).text.includes('Approval is not payment')));
 });
 
+test('worker status is authenticated, bounded, private and best effort',async()=>{
+ await clear();await pg.exec('DELETE FROM email_worker_status');process.env.CRON_SECRET='w'.repeat(48);
+ const auth=`Bearer ${process.env.CRON_SECRET}`;
+ assert.equal((await call(worker,{method:'GET',authorization:'Bearer incorrect'})).status,401);assert.equal((await pg.query('SELECT count(*)::int n FROM email_worker_status')).rows[0].n,0);
+ delete process.env.RESEND_API_KEY;assert.equal((await call(worker,{method:'GET',authorization:auth})).status,200);
+ let status=(await pg.query('SELECT * FROM email_worker_status')).rows[0];assert.equal(status.outcome,'not_configured');assert.equal(status.accepted,0);assert.equal(status.failed,0);
+ process.env.RESEND_API_KEY='test-provider-key';await enqueue('welcome',other);const worked=await call(worker,{method:'POST',authorization:auth});assert.equal(worked.status,200);assert.equal(worked.result.accepted,1);
+ status=(await pg.query('SELECT * FROM email_worker_status')).rows[0];assert.equal(status.outcome,'completed');assert.equal(status.accepted,1);assert.equal(status.failed,0);assert.equal(status.skipped,0);assert.deepEqual(Object.keys(status).sort(),['accepted','completed_at','failed','outcome','singleton','skipped']);assert.equal(JSON.stringify(status).includes(process.env.CRON_SECRET),false);
+ await pg.exec("CREATE FUNCTION fail_worker_dispatch() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'private failure'; END; $$; CREATE TRIGGER fail_worker_dispatch BEFORE UPDATE ON email_outbox FOR EACH STATEMENT EXECUTE FUNCTION fail_worker_dispatch()");
+ try{assert.equal((await call(worker,{method:'GET',authorization:auth})).status,500);}finally{await pg.exec('DROP TRIGGER fail_worker_dispatch ON email_outbox; DROP FUNCTION fail_worker_dispatch()');}
+ status=(await pg.query('SELECT * FROM email_worker_status')).rows[0];assert.equal(status.outcome,'error');assert.equal(status.accepted,null);assert.equal(JSON.stringify(status).includes('private failure'),false);
+ await pg.exec("CREATE FUNCTION fail_worker_metric() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'metric failure'; END; $$; CREATE TRIGGER fail_worker_metric BEFORE INSERT ON email_worker_status FOR EACH STATEMENT EXECUTE FUNCTION fail_worker_metric()");
+ try{await enqueue('welcome',other);const result=await call(worker,{method:'GET',authorization:auth});assert.equal(result.status,200);assert.equal(result.result.accepted,1);}finally{await pg.exec('DROP TRIGGER fail_worker_metric ON email_worker_status; DROP FUNCTION fail_worker_metric()');}
+ assert.equal((await pg.query('SELECT outcome FROM email_worker_status')).rows[0].outcome,'error','metric failure must not claim a new status');
+});
+
 test('retry endpoint requires a strong bearer secret; account deletion cascades email data',async()=>{
  delete process.env.CRON_SECRET;assert.equal((await call(worker,{method:'GET'})).status,503);process.env.CRON_SECRET='x'.repeat(48);assert.equal((await call(worker,{method:'GET',authorization:'Bearer wrong'})).status,401);assert.equal((await call(worker,{method:'GET',authorization:`Bearer ${process.env.CRON_SECRET}`})).status,200);
  await pg.query('DELETE FROM app_users WHERE id=$1',[owner]);assert.equal((await pg.query('SELECT * FROM email_outbox WHERE user_id=$1',[owner])).rows.length,0);assert.equal((await pg.query('SELECT * FROM email_preferences WHERE user_id=$1',[owner])).rows.length,0);

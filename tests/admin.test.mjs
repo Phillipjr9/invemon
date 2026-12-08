@@ -301,7 +301,8 @@ test('Super Admin operations views require Super Admin, verified email and MFA',
  await pg.query('UPDATE app_sessions SET mfa_verified=true WHERE user_id=$1',[admin]);
 });
 test('system status, delivery monitor and consolidated audit expose safe bounded operational data',async()=>{
- const operations=await call({query:{view:'operations'}});assert.equal(operations.status,200);
+ await pg.query("INSERT INTO email_worker_status(singleton,completed_at,outcome,accepted,failed,skipped) VALUES(true,now(),'completed',1,2,0) ON CONFLICT(singleton) DO UPDATE SET completed_at=EXCLUDED.completed_at,outcome=EXCLUDED.outcome,accepted=EXCLUDED.accepted,failed=EXCLUDED.failed,skipped=EXCLUDED.skipped");
+ const operations=await call({query:{view:'operations'}});assert.equal(operations.status,200);assert.equal(operations.body.emailWorker.outcome,'completed');assert.equal(operations.body.emailWorker.accepted,1);assert.equal(operations.body.emailWorker.failed,2);
  assert.ok(operations.body.counts.customers>=2);assert.equal(operations.body.supportAccess,false);
  assert.equal(operations.body.counts.expired_email,(await pg.query("SELECT count(*)::int n FROM email_outbox WHERE status='expired'")).rows[0].n);
  assert.equal(operations.body.counts.pending_rewards,(await pg.query('SELECT count(*)::int n FROM promotion_rewards r WHERE NOT EXISTS(SELECT 1 FROM promotion_decisions d WHERE d.reward_id=r.id)')).rows[0].n);
