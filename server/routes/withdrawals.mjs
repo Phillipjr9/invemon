@@ -1,3 +1,4 @@
+import {withdrawalTimeline} from '../withdrawal-timeline.mjs';
 import {requireCurrentPolicy} from '../legal.mjs';
 import {attemptUserNotifications} from '../notifications.mjs';
 import {db,headers,guard,session,body,HttpError,fail,rateLimit,checkPassword,randomUUID} from '../core.mjs';
@@ -8,7 +9,10 @@ export default async function handler(req,res){
  try{
   guard(req,['GET','POST']);const user=await session(req),sql=db();await rateLimit(req,`withdrawals-${user.id}`,req.method==='GET'?120:20);
   if(req.method==='GET'){
-   const before=new URL(req.url||'/api/withdrawals','https://internal.invalid').searchParams.get('before');
+   const params=new URL(req.url||'/api/withdrawals','https://internal.invalid').searchParams;
+   if(params.get('view')==='timeline')return res.status(200).json(await withdrawalTimeline(sql,user,params.get('id'),params.get('before')));
+   if(params.has('view'))throw new HttpError(400,'Invalid withdrawal view.');
+   const before=params.get('before');
    if(before!==null&&!uuid.test(before))throw new HttpError(400,'Invalid withdrawal cursor.');
    const destinations=await sql`SELECT id,kind,asset,label,masked,created_at FROM withdrawal_destinations WHERE user_id=${user.id} ORDER BY created_at DESC,id DESC LIMIT 100`;
    const rows=await sql`SELECT w.id,w.asset,r.units::text,a.decimals,r.state,r.reason,w.created_at,d.label,d.masked,coalesce(e.decision,'pending') AS decision, (p.withdrawal_id IS NOT NULL) AS payout_prepared, (sent.withdrawal_id IS NOT NULL) AS payout_recorded, (completed.withdrawal_id IS NOT NULL) AS payout_completed, failure.reason AS failure_reason, failure.created_at AS failure_at, (refund.withdrawal_id IS NOT NULL) AS refund_recorded, refund.created_at AS refund_at
