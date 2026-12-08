@@ -635,3 +635,24 @@ test('Super Admin ledger browser returns exact complete journals with scoped sea
  await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(managerToken).digest('hex'),manager]);
  assert.equal((await call({auth:managerToken,query:{view:'ledger',search:asset}})).status,403);assert.equal((await call({auth:null,query:{view:'ledger'}})).status,401);
 });
+
+
+test('incident controls are Super Admin only, password-confirmed, revisioned and atomically audited',async()=>{
+ const input={action:'incident-control',feature:'withdrawals',paused:true,revision:1,reason:'Investigate unusual withdrawal activity',currentPassword:password};
+ assert.equal((await call({method:'POST',data:input,auth:customerToken})).status,403);
+ process.env.SUPER_ADMIN_IDS='';process.env.FUNDING_ADMIN_IDS=admin;assert.equal((await call({method:'POST',data:input})).status,403);process.env.SUPER_ADMIN_IDS=admin;
+ assert.equal((await call({method:'POST',data:input,origin:'https://evil.example'})).status,403);
+ assert.equal((await call({method:'POST',data:{...input,currentPassword:'wrong'}})).status,401);
+ assert.equal((await call({method:'POST',data:{...input,reason:'short'}})).status,400);
+ assert.equal((await call({method:'POST',data:input})).status,200);
+ assert.equal((await call({method:'POST',data:input})).status,409);
+ const state=await call({query:{view:'operations'}});assert.equal(state.body.incidentControls.find(c=>c.feature==='withdrawals').paused,true);
+ await pg.query("UPDATE app_sessions SET mfa_verified=false WHERE user_id=$1",[admin]);assert.equal((await call({method:'POST',data:{...input,paused:false,revision:2}})).status,401);await pg.query("UPDATE app_sessions SET mfa_verified=true WHERE user_id=$1",[admin]);
+ const audit=await call({query:{view:'audit',source:'incident_control'}});assert.ok(audit.body.events.some(e=>e.action==='control.withdrawals.paused'&&e.actor_id===admin));assert.equal(JSON.stringify(audit.body).includes(input.reason),false);
+ await pg.exec("CREATE FUNCTION fail_incident_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit failed'; END; $$; CREATE TRIGGER fail_incident_audit BEFORE INSERT ON incident_control_events FOR EACH ROW EXECUTE FUNCTION fail_incident_audit()");
+ try{assert.equal((await call({method:'POST',data:{...input,paused:false,revision:2}})).status,500);}finally{await pg.exec('DROP TRIGGER fail_incident_audit ON incident_control_events; DROP FUNCTION fail_incident_audit()');}
+ assert.equal((await pg.query("SELECT paused FROM incident_controls WHERE feature='withdrawals'")).rows[0].paused,true);
+ assert.equal((await call({method:'POST',data:{...input,paused:false,revision:2}})).status,200);
+ assert.equal((await pg.query("SELECT count(*)::int n FROM incident_control_events WHERE feature='withdrawals'")).rows[0].n,2);
+ await assert.rejects(pg.exec('DELETE FROM incident_control_events'),/immutable/);
+});

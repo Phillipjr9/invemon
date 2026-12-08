@@ -56,6 +56,14 @@ test('funded inventory trades atomically without network calls; duplicate quote 
  const sums=(await pg.query('SELECT asset,sum(units)::text AS total FROM ledger_entries WHERE journal_id=$1 GROUP BY asset',[first.body.journalId])).rows;assert.ok(sums.every(r=>r.total==='0'));
  assert.equal((await call(undefined,otherToken)).body.trades.length,0);assert.equal((await call()).body.trades.length,1);
 });
+test('incident pause blocks new quotes and pre-existing quote acceptance without changing ledger; completed replay remains safe',async()=>{
+ const pending=(await getQuote('1.00')).body.quote;const before=(await pg.query('SELECT count(*)::int n FROM ledger_journals')).rows[0].n;
+ await pg.query("UPDATE incident_controls SET paused=true WHERE feature='internal_trading'");
+ try{const view=await call();assert.equal(view.body.enabled,false);assert.equal(view.body.incidentPaused,true);assert.equal((await getQuote('1.00')).status,503);assert.equal((await accept(pending.id)).status,503);
+  assert.equal((await pg.query('SELECT count(*)::int n FROM ledger_journals')).rows[0].n,before);assert.equal((await accept(quote.id)).status,200,'completed quote retry should return its existing journal');
+ }finally{await pg.query("UPDATE incident_controls SET paused=false WHERE feature='internal_trading'");}
+ assert.equal((await getQuote('1.00')).status,201);
+});
 test('sell uses reverse inventory pair and does not infer USD conversion',async()=>{
  const q=(await getQuote('0.00000020',reversePair)).body.quote;assert.equal(q.target_units,'200');assert.equal((await accept(q.id)).status,200);assert.equal(await pool(sourcePool),'-810');assert.equal(await pool(targetPool),'-920');
 });

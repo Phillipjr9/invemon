@@ -48,9 +48,10 @@ export async function adminOperationsView(sql,user,view,query={}){
    (SELECT count(*)::int FROM withdrawal_payout_records s WHERE NOT EXISTS(SELECT 1 FROM withdrawal_payout_completions c WHERE c.withdrawal_id=s.withdrawal_id) AND NOT EXISTS(SELECT 1 FROM withdrawal_payout_failures f WHERE f.withdrawal_id=s.withdrawal_id)) AS sent_unconfirmed,
    (SELECT count(*)::int FROM withdrawal_payout_preparations p WHERE p.created_at<now()-interval '24 hours' AND NOT EXISTS(SELECT 1 FROM withdrawal_payout_records s WHERE s.withdrawal_id=p.withdrawal_id) AND NOT EXISTS(SELECT 1 FROM withdrawal_payout_failures f WHERE f.withdrawal_id=p.withdrawal_id)) AS prepared_over_24h,
    (SELECT count(*)::int FROM ledger_spendable_balances WHERE available_units::numeric<0) AS negative_available_accounts`;
+  const controls=await sql`SELECT feature,paused,revision,updated_at,updated_by FROM incident_controls ORDER BY feature`;
   const [emailWorker]=await sql`SELECT completed_at,outcome,accepted,failed,skipped FROM email_worker_status WHERE singleton=true`;
   const enabled=name=>process.env[name]==='true';
-  return {emailWorker:emailWorker||null,asOf:new Date().toISOString(),counts:counts[0],schema,configuration:{email:emailConfigured(),emailWorker:!!process.env.CRON_SECRET&&process.env.CRON_SECRET.length>=32,balanceAdjustments:enabled('ADMIN_BALANCE_ADJUSTMENTS_ENABLED'),internalTrading:enabled('INTERNAL_TRADING_ENABLED'),liveDeposits:liveDepositsEnabled(),withdrawalSubmission:enabled('WITHDRAWALS_ENABLED')&&destinationEncryptionConfigured(),manualPayoutRecording:enabled('MANUAL_WITHDRAWAL_PAYOUTS_ENABLED')&&destinationEncryptionConfigured(),manualPayoutOutcomes:enabled('MANUAL_WITHDRAWAL_OUTCOMES_ENABLED'),executionAdapters:Object.keys(executionAdapters).length>0,maintenanceWrites:enabled('MAINTENANCE_WRITES_ENABLED')},supportAccess:(process.env.SUPPORT_AGENT_IDS||'').split(',').map(v=>v.trim()).includes(user.id)};
+  return {incidentControls:controls,emailWorker:emailWorker||null,asOf:new Date().toISOString(),counts:counts[0],schema,configuration:{email:emailConfigured(),emailWorker:!!process.env.CRON_SECRET&&process.env.CRON_SECRET.length>=32,balanceAdjustments:enabled('ADMIN_BALANCE_ADJUSTMENTS_ENABLED'),internalTrading:enabled('INTERNAL_TRADING_ENABLED'),liveDeposits:liveDepositsEnabled(),withdrawalSubmission:enabled('WITHDRAWALS_ENABLED')&&destinationEncryptionConfigured(),manualPayoutRecording:enabled('MANUAL_WITHDRAWAL_PAYOUTS_ENABLED')&&destinationEncryptionConfigured(),manualPayoutOutcomes:enabled('MANUAL_WITHDRAWAL_OUTCOMES_ENABLED'),executionAdapters:Object.keys(executionAdapters).length>0,maintenanceWrites:enabled('MAINTENANCE_WRITES_ENABLED')},supportAccess:(process.env.SUPPORT_AGENT_IDS||'').split(',').map(v=>v.trim()).includes(user.id)};
  }
  if(view==='deliveries'){
   const status=query.status||'',before=query.before??null;
@@ -61,7 +62,7 @@ export async function adminOperationsView(sql,user,view,query={}){
   return {messages:page,nextCursor:messages.length>100?page[page.length-1].id:null,limit:100,configured:emailConfigured()};
  }
  if(view==='audit'){
-  const sources=['security','staff','customer','balance','withdrawal','inventory','communication','payout_prepared','payout_access','payout_sent','payout_completed','payout_failed','payout_refunded','destination_access','reward_decision','reward_reversal','reward_settings','team','contact_settings'];
+  const sources=['security','staff','customer','balance','withdrawal','inventory','communication','payout_prepared','payout_access','payout_sent','payout_completed','payout_failed','payout_refunded','destination_access','reward_decision','reward_reversal','reward_settings','team','contact_settings','incident_control'];
   const source=query.source||'',search=query.search||'',actor=query.actor||'',from=query.from||'',to=query.to||'';
   const validDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&!value.startsWith('0000')&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
   if(typeof source!=='string'||source&&!sources.includes(source)||typeof search!=='string'||search.length>100||typeof actor!=='string'||actor&&!uuid(actor)||typeof from!=='string'||from&&!validDate(from)||typeof to!=='string'||to&&!validDate(to)||from&&to&&from>to)throw new HttpError(400,'Invalid audit filters. Use a source, up to 100 search characters, account UUID and valid UTC dates.');
@@ -91,6 +92,7 @@ export async function adminOperationsView(sql,user,view,query={}){
    UNION ALL SELECT id,created_at,'reward_settings','reward.settings_changed',actor_id,NULL::uuid FROM promotion_setting_events
    UNION ALL SELECT request_id,created_at,'team','team.profile_changed',actor_id,profile_id FROM homepage_team_events
    UNION ALL SELECT id,created_at,'contact_settings','contact.settings_changed',actor_id,NULL::uuid FROM chat_contact_events
+   UNION ALL SELECT id,created_at,'incident_control','control.'||feature||CASE WHEN paused THEN '.paused' ELSE '.resumed' END,actor_id,NULL::uuid FROM incident_control_events
   ) events WHERE (${source}='' OR source=${source}) AND (${search}='' OR strpos(lower(action),lower(${search}))>0)
    AND (${actor}='' OR actor_id=NULLIF(${actor},'')::uuid)
    AND (${from}='' OR created_at>=NULLIF(${from},'')::date AT TIME ZONE 'UTC')
@@ -112,4 +114,12 @@ export async function dispatchAdminEmailBatch(sql,user,input){
  // backoff, attempt caps and provider idempotency remain authoritative.
  await sql`INSERT INTO security_events(id,user_id,action) VALUES(${randomUUID()},${user.id},'admin.email.dispatch_due')`;
  return {...await dispatchNotifications({limit:3}),notice:'Attempted up to three due messages. Accepted is not inbox delivery. Terminal, expired and backoff-protected messages are not reset.'};
+}
+
+export async function changeIncidentControl(sql,user,input){
+ requireAdmin(user,{superOnly:true});
+ if(!['withdrawals','internal_trading'].includes(input.feature)||typeof input.paused!=='boolean'||!Number.isInteger(input.revision)||input.revision<1||typeof input.reason!=='string'||input.reason.trim().length<10||input.reason.trim().length>1000)throw new HttpError(400,'Select a control and provide a reason of 10–1,000 characters.');
+ if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
+ try{const [row]=await sql`SELECT set_incident_control(${input.feature},${input.paused},${input.revision}::integer,${user.id}::uuid,${input.reason.trim()}) AS revision`;return {ok:true,revision:row.revision};}
+ catch(error){if(error.code==='40001')throw new HttpError(409,'Control changed or is already in that state. Refresh before retrying.');if(error.code==='22023')throw new HttpError(400,'Invalid control change.');throw error;}
 }

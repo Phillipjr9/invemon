@@ -63,6 +63,24 @@ test('customer cancellation is owner-scoped, idempotent and releases without deb
  assert.equal((await pg.query("SELECT count(*) FROM security_events WHERE action='withdrawal.cancelled'")).rows[0].count,1);
  await assert.rejects(pg.query('SELECT admin_review_withdrawal($1,$2,$3,0,$4,$5)',[randomUUID(),requestId,user,'approved','Late approval']),/no longer held/);
 });
+test('incident pause blocks only new withdrawals and leaves holds, replays and cancellation intact',async()=>{
+ const stable=randomUUID(),before=await request(stable);assert.equal(before.status,201);const held=before.body.id;
+ const balance=(await pg.query('SELECT total_units,reserved_units,available_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0];
+ await pg.query("UPDATE incident_controls SET paused=true WHERE feature='withdrawals'");
+ try{const data=(await call()).body;assert.equal(data.incidentPaused,true);assert.equal(data.submissionEnabled,false);
+  const blocked=await request(randomUUID());assert.equal(blocked.status,503);assert.match(blocked.body.error,/temporarily paused/);
+  assert.deepEqual((await pg.query('SELECT total_units,reserved_units,available_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0],balance);
+  assert.equal((await request(stable)).body.id,held,'retry returns the existing request without creating a new hold');
+  assert.equal((await pg.query('SELECT state FROM fund_reservation_states WHERE id=$1',[held])).rows[0].state,'held');
+  assert.equal((await call({action:'cancel',id:held,currentPassword:password})).status,200);
+ }finally{await pg.query("UPDATE incident_controls SET paused=false WHERE feature='withdrawals'");}
+});
+test('missing withdrawal control fails closed without reserving funds',async()=>{
+ const balance=(await pg.query('SELECT available_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0].available_units;
+ await pg.query("DELETE FROM incident_controls WHERE feature='withdrawals'");
+ try{assert.equal((await call()).body.incidentPaused,true);assert.equal((await request(randomUUID())).status,503);assert.equal((await pg.query('SELECT available_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0].available_units,balance);}
+ finally{await pg.query("INSERT INTO incident_controls(feature) VALUES('withdrawals')");}
+});
 test('approved requests cannot be cancelled; rejection is visible without private admin note',async()=>{
  const id=(await request(randomUUID())).body.id;
  await pg.query('SELECT admin_review_withdrawal($1,$2,$3,0,$4,$5)',[randomUUID(),id,user,'approved','PRIVATE ADMIN NOTE']);
@@ -78,8 +96,8 @@ test('request identity includes destination and immutable requests preserve snap
 });
 test('withdrawal event emails are deduplicated, owner-bound, private and approval never says paid',async()=>{
  const emails=(await pg.query('SELECT user_id,type,payload,event_key FROM email_outbox ORDER BY created_at')).rows;
- assert.equal(emails.filter(e=>e.type==='withdrawal_requested').length,2);
- assert.equal(emails.filter(e=>e.type==='withdrawal_cancelled').length,1);
+ assert.equal(emails.filter(e=>e.type==='withdrawal_requested').length,3);
+ assert.equal(emails.filter(e=>e.type==='withdrawal_cancelled').length,2);
  assert.equal(emails.filter(e=>e.type==='withdrawal_approved').length,1);
  assert.equal(emails.filter(e=>e.type==='withdrawal_rejected').length,1);
  assert.ok(emails.every(e=>e.user_id===user&&Object.keys(e.payload).sort().join(',')==='occurredAt,reference'));

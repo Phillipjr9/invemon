@@ -18,7 +18,8 @@ export default async function handler(req,res){
     WHERE w.user_id=${user.id} AND (${before}::uuid IS NULL OR (w.created_at,w.id)<(SELECT c.created_at,c.id FROM withdrawal_requests c WHERE c.id=${before}::uuid AND c.user_id=${user.id})) ORDER BY w.created_at DESC,w.id DESC LIMIT 101`;
    const requests=rows.slice(0,100);
    const accounts=await sql`SELECT b.id,b.asset,b.total_units,b.reserved_units,b.available_units,a.decimals FROM ledger_spendable_balances b JOIN ledger_assets a ON a.code=b.asset WHERE b.user_id=${user.id} ORDER BY b.asset`;
-   return res.status(200).json({destinations,requests,accounts,submissionEnabled:process.env.WITHDRAWALS_ENABLED==='true'&&destinationEncryptionConfigured(),destinationStorageEnabled:destinationEncryptionConfigured(),limit:100,nextCursor:rows.length>100?requests.at(-1).id:null});
+   const [control]=await sql`SELECT paused FROM incident_controls WHERE feature='withdrawals'`;
+   return res.status(200).json({destinations,requests,accounts,incidentPaused:!control||control.paused,submissionEnabled:process.env.WITHDRAWALS_ENABLED==='true'&&destinationEncryptionConfigured()&&!!control&&!control.paused,destinationStorageEnabled:destinationEncryptionConfigured(),limit:100,nextCursor:rows.length>100?requests.at(-1).id:null});
   }
   if(!user.email_verified_at||!user.mfa_secret||!user.mfa_verified)throw new HttpError(403,'Verified email and an MFA-verified session are required.');
   const input=body(req);if(!['save-destination','request','cancel'].includes(input.action))throw new HttpError(400,'Unsupported withdrawal action.');
@@ -45,6 +46,7 @@ export default async function handler(req,res){
   await attemptUserNotifications(user.id);
   return res.status(201).json({id:result[0].id,payoutInitiated:false});
  }catch(error){
+  if(error.code==='P0010')return fail(res,new HttpError(503,'New withdrawal requests are temporarily paused. Existing requests are unchanged.'));
   if(error.code==='40001')return fail(res,new HttpError(409,'Request changed or can no longer be cancelled. Refresh its status.'));
   if(error.code==='P0002')return fail(res,new HttpError(404,'Withdrawal or destination not found.'));
   if(error.code==='22023'||error.message?.includes('different contents')||error.message?.includes('different destination'))return fail(res,new HttpError(409,'This request key was already used with different details.'));
