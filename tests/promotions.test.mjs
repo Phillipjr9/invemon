@@ -100,6 +100,13 @@ test('first production deposit credits both parties $250 with no approval needed
  const second=randomUUID();await pg.query("INSERT INTO funding_requests(id,user_id,amount_usd,environment,provider_id,status) VALUES($1,$2,15,'production','123457','waiting')",[second,invitee]);
  await pg.query("SELECT reconcile_production_deposit($1,'456780','123457','finished',15,'test-provider-456780')",[second]);
  assert.equal((await pg.query("SELECT count(*)::int n FROM promotion_rewards WHERE kind<>'signup'")).rows[0].n,2);
+ const review=await call(adminRoute,{query:{view:'promotions',status:'approved',search:invitee}});assert.equal(review.status,200);
+ for(const reward of rewards){const item=review.body.rewards.find(r=>r.id===reward.id);assert.ok(item);assert.equal(item.deposit_cents,'1025');assert.equal(item.referral_gross_cents,'50000');assert.equal(item.referral_unreversed_cents,'50000');assert.equal(item.referrer_invitees,'1');}
+ assert.equal((await call(adminRoute,{query:{view:'promotions',status:'approved'},token:staffToken})).status,403);
+ const extra=randomUUID();await pg.query("INSERT INTO app_users(id,email,password_hash) VALUES($1,'review-other@example.invalid',$2)",[extra,hash]);await pg.query('INSERT INTO promotion_referrals(invitee_id,referrer_id) VALUES($1,$2)',[extra,referrer]);
+ await pg.query("UPDATE funding_requests SET settled_units=900719925474099312345 WHERE id=$1",[request]);
+ const precision=await call(adminRoute,{query:{view:'promotions',status:'approved',search:invitee}});const exact=precision.body.rewards.find(r=>r.id===rewards[0].id);assert.equal(exact.deposit_cents,'900719925474099312345');assert.equal(exact.referrer_invitees,'2');
+ await pg.query('UPDATE funding_requests SET settled_units=1025 WHERE id=$1',[request]);
  const overview=await call(account,{query:{view:'promotions'},token:refToken});assert.equal(overview.status,200);
  assert.equal(overview.body.balanceCents,'25000');assert.equal(overview.body.withdrawableCents,'25000');assert.equal(overview.body.lockedCents,'0');
 });
@@ -162,7 +169,7 @@ test('refunded deposits block new sign-off and allow clawing back a credited ref
  const referrer6=await call(account,{query:{view:'promotions'},token:refToken});
  assert.equal(referrer6.body.withdrawableCents,'25000','the other party\'s credit is unaffected');
  const adminView=await call(adminRoute,{query:{view:'promotions',status:'approved',search:''}});
- assert.equal(adminView.body.rewards.find(r=>r.id===reward.id).reversed,true);
+ const reviewed=adminView.body.rewards.find(r=>r.id===reward.id);assert.equal(reviewed.reversed,true);assert.equal(reviewed.deposit_cents,'1025');assert.equal(reviewed.referral_gross_cents,'50000');assert.equal(reviewed.referral_unreversed_cents,'25000');assert.equal(reviewed.referrer_invitees,'2');
  assert.equal((await config(3,false,false)).status,200);
  const newUser=await register('disabled-promo@example.invalid');assert.equal(newUser.status,201);
  assert.equal((await pg.query('SELECT count(*)::int n FROM promotion_rewards WHERE user_id=$1',[newUser.body.account.serverUserId])).rows[0].n,0);
