@@ -38,3 +38,11 @@ Eight local PGlite/API tests exercise owner isolation, email/MFA/password/origin
 ## Reviewing full destination details
 
 In the withdrawal queue, a Super Admin can reveal the full bank or wallet destination before or after review. A limited Admin with withdrawal permission can reveal it only for an assigned customer. The action requires verified email and an MFA-verified session; all authorized staff must also confirm their current password; each disclosure attempt that reaches the destination is recorded in the immutable `withdrawal_destination_review_accesses` table without storing the sensitive details. Viewing does not approve, prepare or send a payment; decisions and payout operations remain Super Admin-only. Apply migration 042 before deploying this feature. Only grant withdrawal permission and customer assignments to staff who need access to sensitive account details.
+
+## Recorded withdrawal timeline
+
+The withdrawal history page can open an owner-scoped, read-only timeline for each request. It shows recorded reservation events, review decisions and payout preparation/send/completion/failure/return records. It does not expose internal review notes, actors, destination details or payment/evidence references. A recorded approval is not payment; payout send, completion and return entries are operator attestations and are not independent proof of a transfer, receipt or external return.
+
+Timeline events load newest-first in pages of 50. The cursor is bound to the selected withdrawal and preserves PostgreSQL microseconds and a deterministic tie-breaker; events with equal timestamps do not establish causal order. Pages are not a transaction-wide snapshot: changes may occur while browsing. Refresh the timeline to see current records. This is not an end-to-end deposit timeline, statement, provider reconciliation or proof of reserves. Missing entries are not proof that something did or did not happen externally.
+
+The endpoint requires an authenticated owner session and returns 404 for someone else's or an unknown withdrawal. It performs no mutations. Test with isolated synthetic accounts and a real provider only under an approved test plan; local backend tests use PGlite and browser tests mock HTTP.

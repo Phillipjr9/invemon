@@ -6,17 +6,18 @@ import {requestAccountLink} from './account-links.mjs';
 import {attemptUserNotifications,attemptSignupNotifications,emailConfigured} from './notifications.mjs';
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
 const bootstrap=id=>(process.env.SUPER_ADMIN_IDS||'').split(',').map(x=>x.trim()).includes(id);
-export async function staffView(sql,user,search=''){
+export async function staffView(sql,user,search='',usersBefore=null,eventsBefore=null){
  const role=requireAdmin(user,{permission:'customers'});
  if(typeof search!=='string'||search.length>100||(search&&search.length<3))throw new HttpError(400,'Search requires 3–100 characters.');
+ if(usersBefore!==null&&!uuid(usersBefore)||eventsBefore!==null&&!uuid(eventsBefore))throw new HttpError(400,'Invalid account or event cursor.');
  if(role!=='super_admin'){
-  const users=await sql`SELECT u.id,u.email,u.profile->>'name' AS name,u.created_at,u.email_verified_at,(u.mfa_secret IS NOT NULL) AS mfa_enabled FROM app_users u WHERE admin_owns_customer(${user.id}::uuid,u.id) AND (${search}='' OR strpos(lower(u.email),lower(${search}))>0 OR u.id::text=${search}) ORDER BY u.created_at DESC,u.id DESC LIMIT 100`;
-  const events=await sql`SELECT id,actor_id,user_id,action,payload,created_at FROM staff_management_events WHERE actor_id=${user.id} AND action='user.create' ORDER BY created_at DESC,id DESC LIMIT 100`;
-  return {users:users.map(u=>({...u,active:null,permissions:null,revision:0,bootstrap:false,legacyAdmin:false})),events,permissions:[],emailConfigured:emailConfigured(),limit:100,customerInvitesOnly:true};
+  const users=await sql`SELECT u.id,u.email,u.profile->>'name' AS name,u.created_at,u.email_verified_at,(u.mfa_secret IS NOT NULL) AS mfa_enabled FROM app_users u WHERE admin_owns_customer(${user.id}::uuid,u.id) AND (${search}='' OR strpos(lower(u.email),lower(${search}))>0 OR u.id::text=${search}) AND (${usersBefore}::uuid IS NULL OR (u.created_at,u.id)<(SELECT c.created_at,c.id FROM app_users c WHERE c.id=${usersBefore}::uuid AND (${role==='super_admin'} OR admin_owns_customer(${user.id}::uuid,c.id)) AND (${search}='' OR strpos(lower(c.email),lower(${search}))>0 OR c.id::text=${search}))) ORDER BY u.created_at DESC,u.id DESC LIMIT 101`;
+  const events=await sql`SELECT id,actor_id,user_id,action,payload,created_at FROM staff_management_events WHERE actor_id=${user.id} AND action='user.create' AND (${eventsBefore}::uuid IS NULL OR (created_at,id)<(SELECT c.created_at,c.id FROM staff_management_events c WHERE c.id=${eventsBefore}::uuid AND c.actor_id=${user.id} AND c.action='user.create')) ORDER BY created_at DESC,id DESC LIMIT 101`;
+  return {users:users.slice(0,100).map(u=>({...u,active:null,permissions:null,revision:0,bootstrap:false,legacyAdmin:false})),events:events.slice(0,100),usersNextCursor:users.length>100?users[99].id:null,eventsNextCursor:events.length>100?events[99].id:null,permissions:[],emailConfigured:emailConfigured(),limit:100,customerInvitesOnly:true};
  }
- const users=await sql`SELECT u.id,u.email,u.profile->>'name' AS name,u.created_at,u.email_verified_at,(u.mfa_secret IS NOT NULL) AS mfa_enabled,s.active,s.permissions,coalesce(s.revision,0) AS revision FROM app_users u LEFT JOIN staff_access s ON s.user_id=u.id WHERE ${search}='' OR strpos(lower(u.email),lower(${search}))>0 OR u.id::text=${search} ORDER BY u.created_at DESC,u.id DESC LIMIT 100`;
- const events=await sql`SELECT id,actor_id,user_id,action,payload,created_at FROM staff_management_events ORDER BY created_at DESC,id DESC LIMIT 100`;
- return {users:users.map(u=>({...u,bootstrap:bootstrap(u.id),legacyAdmin:!u.permissions&&(process.env.FUNDING_ADMIN_IDS||'').split(',').map(s=>s.trim()).includes(u.id)})),events,permissions:STAFF_PERMISSIONS,emailConfigured:emailConfigured(),limit:100};
+ const users=await sql`SELECT u.id,u.email,u.profile->>'name' AS name,u.created_at,u.email_verified_at,(u.mfa_secret IS NOT NULL) AS mfa_enabled,s.active,s.permissions,coalesce(s.revision,0) AS revision FROM app_users u LEFT JOIN staff_access s ON s.user_id=u.id WHERE (${search}='' OR strpos(lower(u.email),lower(${search}))>0 OR u.id::text=${search}) AND (${usersBefore}::uuid IS NULL OR (u.created_at,u.id)<(SELECT c.created_at,c.id FROM app_users c WHERE c.id=${usersBefore}::uuid AND (${role==='super_admin'} OR admin_owns_customer(${user.id}::uuid,c.id)) AND (${search}='' OR strpos(lower(c.email),lower(${search}))>0 OR c.id::text=${search}))) ORDER BY u.created_at DESC,u.id DESC LIMIT 101`;
+ const events=await sql`SELECT id,actor_id,user_id,action,payload,created_at FROM staff_management_events WHERE (${eventsBefore}::uuid IS NULL OR (created_at,id)<(SELECT c.created_at,c.id FROM staff_management_events c WHERE c.id=${eventsBefore}::uuid)) ORDER BY created_at DESC,id DESC LIMIT 101`;
+ return {users:users.slice(0,100).map(u=>({...u,bootstrap:bootstrap(u.id),legacyAdmin:!u.permissions&&(process.env.FUNDING_ADMIN_IDS||'').split(',').map(s=>s.trim()).includes(u.id)})),events:events.slice(0,100),usersNextCursor:users.length>100?users[99].id:null,eventsNextCursor:events.length>100?events[99].id:null,permissions:STAFF_PERMISSIONS,emailConfigured:emailConfigured(),limit:100};
 }
 export async function manageStaff(sql,user,input,req){
  const role=requireAdmin(user,{permission:'customers'});
@@ -52,7 +53,7 @@ export async function manageStaff(sql,user,input,req){
  let emailStatus='not_requested';
  if(input.operation==='user.create'&&input.sendEmail===true||input.operation==='setup.send'){
   const rows=await sql`SELECT id,email,email_verified_at FROM app_users WHERE id=${id}`;
-  try{const reset=input.operation==='user.create'&&data.passwordProvided?{accepted:true}:await requestAccountLink(req,'reset',rows[0].email);const verify=rows[0].email_verified_at?{accepted:true}:await requestAccountLink(req,'verify',rows[0].email,rows[0]);emailStatus=reset?.accepted&&verify?.accepted?'requested':'retry_required';}catch{emailStatus='retry_required';}
+  try{const reset=input.operation==='user.create'&&data.passwordProvided?{accepted:true}:await requestAccountLink(req,'reset',rows[0].email,undefined,{invitation:input.operation==='user.create'});const verify=rows[0].email_verified_at?{accepted:true}:await requestAccountLink(req,'verify',rows[0].email,rows[0]);emailStatus=reset?.accepted&&verify?.accepted?'requested':'retry_required';}catch{emailStatus='retry_required';}
  }
  if(input.operation!=='user.create'||input.sendEmail===true)await attemptUserNotifications(id);
  return {id,saved:true,emailStatus,sessionsRevoked:input.operation==='staff.set',customerFundsChanged:false};

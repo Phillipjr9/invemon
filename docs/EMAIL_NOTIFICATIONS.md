@@ -68,6 +68,8 @@ GET https://YOUR-CANONICAL-ORIGIN/api/email-dispatch
 Authorization: Bearer <your CRON_SECRET>
 ```
 
+After migration 049, the Super Admin system operations view shows best-effort metadata for the last completed authenticated worker invocation: its completion time, outcome and batch counts. This singleton stores no recipient, message, provider response or credential. Manual and per-user sends do not update it. Recording can fail or be lost, and a recent completion does not prove a recurring scheduler, future runs or inbox delivery. Monitor the timestamp and backlog against an approved schedule and alerting policy; no alerts or scheduler are created by this feature.
+
 Use a cadence of roughly 5 minutes on a service/hosting plan that supports it. A Vercel cron can provide the bearer header when `CRON_SECRET` is configured; add a plan-compatible schedule to your own `vercel.json` if choosing that option. A once-daily schedule is not suitable for timely security retries and may allow messages to expire. Each invocation processes at most three records; monitor queue depth and adjust worker architecture for higher volume. Do not expose this secret in client code, URLs or logs.
 
 Until scheduled, pending events may be attempted during later account actions for that user, but there is no guaranteed automatic retry. Disabling provider variables pauses sending; existing items may expire during the pause.

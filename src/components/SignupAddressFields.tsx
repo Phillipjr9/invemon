@@ -10,11 +10,11 @@ export default function SignupAddressFields({onCountryChange}:{onCountryChange:(
  countryChange.current=onCountryChange;
  const key=String(import.meta.env.VITE_GOOGLE_MAPS_API_KEY||'').trim();
  useEffect(()=>{
-  if(!key)return;
+  if(!key){setStatus('Address search is unavailable. Please enter your address manually.');return;}
   let active=true;
   void loadGooglePlaces(key).then(library=>{
    // Never replace an address field the customer has already started using.
-   if(!active||manualTouched.current)return;
+   if(!active)return;
    const search=new library.PlaceAutocompleteElement();widget.current=search;
    search.setAttribute('aria-label','Street address');
    search.setAttribute('placeholder','Start typing your street address');
@@ -37,6 +37,7 @@ export default function SignupAddressFields({onCountryChange}:{onCountryChange:(
      setStatus('Address filled. Review and edit every field, including the country, before continuing.');
     }catch{if(active&&current===selectionVersion.current)setStatus('Address details could not load. Please complete the address manually.');}
    });
+   if(manualTouched.current){setManual(true);setStatus('Address search is ready. Continue manually or switch to address search.');}
    setSearchReady(true);
   }).catch(()=>{if(active)setStatus('Address search could not load. Please enter your address manually.');});
   return()=>{active=false;selectionVersion.current++;widget.current?.remove();widget.current=null;};
@@ -52,6 +53,7 @@ export default function SignupAddressFields({onCountryChange}:{onCountryChange:(
   return()=>{form?.removeEventListener('formdata',syncForm);search.remove();};
  },[searchReady,manual]);
  const useManual=()=>{selectionVersion.current++;manualTouched.current=true;setAddress(old=>({...old,line1:widget.current?.value??old.line1}));setManual(true);setStatus('Enter your address manually.');};
+ const useSearch=()=>{if(!widget.current)return;selectionVersion.current++;widget.current.value=address.line1;setManual(false);setStatus('Address search ready. Review your address before continuing.');};
  const populated=Object.values(address).some(v=>v.trim());
  const fields:[keyof SignupAddress,string,string,number][]=[['line2','Apartment, suite, etc. (optional)','address-line2',200],['city','City / town','address-level2',100],['region','State / province / region (if applicable)','address-level1',100],['postalCode','ZIP / postal code (if applicable)','postal-code',32]];
  return <fieldset className="signup-address">
@@ -60,7 +62,7 @@ export default function SignupAddressFields({onCountryChange}:{onCountryChange:(
   {key&&<p>Google address search loads when this form opens. Typing in the address field sends your search to Google under its <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a> and <a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noopener noreferrer">Maps terms</a>.</p>}
   <div className="signup-address-grid">
    <div className="login-field">
-    {searchReady&&!manual ? <><label>Street address</label><div ref={host} className="signup-address-search"/><input type="hidden" name="addressLine1" value={address.line1}/><button type="button" className="login-back" onClick={useManual}>Enter address manually</button></> : <><label htmlFor="signup-address-line1">Street address</label><input id="signup-address-line1" name="addressLine1" value={address.line1} autoComplete="address-line1" maxLength={200} required={populated} onFocus={()=>{manualTouched.current=true;}} onChange={event=>{manualTouched.current=true;setAddress(old=>({...old,line1:event.target.value}));}} /></>}
+    {searchReady&&!manual ? <><label>Street address</label><div ref={host} className="signup-address-search"/><input type="hidden" name="addressLine1" value={address.line1}/><button type="button" className="login-back" onClick={useManual}>Enter address manually</button></> : <><label htmlFor="signup-address-line1">Street address</label><input id="signup-address-line1" name="addressLine1" value={address.line1} autoComplete="address-line1" maxLength={200} required={populated} onFocus={()=>{manualTouched.current=true;}} onChange={event=>{manualTouched.current=true;setAddress(old=>({...old,line1:event.target.value}));}} />{searchReady&&manual&&<button type="button" className="login-back" onClick={useSearch}>Use address search</button>}</>}
    </div>
    {fields.map(([name,label,autoComplete,maxLength])=><div className="login-field" key={name}><label htmlFor={`signup-address-${name}`}>{label}</label><input id={`signup-address-${name}`} name={`address${name[0].toUpperCase()+name.slice(1)}`} value={address[name]} autoComplete={autoComplete} maxLength={maxLength} required={populated&&name==='city'} onChange={event=>setAddress(old=>({...old,[name]:event.target.value}))}/></div>)}
   </div>

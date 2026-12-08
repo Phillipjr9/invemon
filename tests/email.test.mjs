@@ -32,14 +32,18 @@ test('every branded HTML/plain-text template has supported art and safe links',(
   assert.ok(email.subject);assert.ok(email.text.includes('Never share'));assert.ok(email.html.length<45000);
   assert.equal(email.html.includes('<script>'),false);assert.equal(email.html.includes('<img src=x>'),false);
   assert.match(email.html,/role="presentation"/);assert.match(email.html,/invemon-icon.png/);
-  const art=type==='trade_settled'?'workspace_saved':(type.startsWith('withdrawal_')||type.startsWith('payment_')||type.startsWith('admin_')||type.startsWith('promotion_reward_')||type==='secure_message'||type==='account_notice'||type==='deposit_credited')?'support_received':type;
+  const art=type==='invite_setup'?'welcome':type==='trade_settled'?'workspace_saved':(type.startsWith('withdrawal_')||type.startsWith('payment_')||type.startsWith('admin_')||type.startsWith('promotion_reward_')||type==='secure_message'||type==='account_notice'||type==='deposit_credited')?'support_received':type;
   assert.ok(email.html.includes(`/assets/email/${art}.png`));images.add(type);
   assert.ok(fs.existsSync(new URL(`../public/assets/email/${art}.png`,import.meta.url)));
-  assert.ok(email.html.includes(['verify','reset'].includes(type)?`/#${type}?token=${'a'.repeat(64)}`:type==='admin_signup_alert'?'/#admin':['support_received','secure_message'].includes(type)?'/#support':'/#dashboard'));
+  assert.ok(email.html.includes(['verify','reset','invite_setup'].includes(type)?`/#${type==='invite_setup'?'reset':type}?token=${'a'.repeat(64)}`:type==='admin_signup_alert'?'/#admin':['support_received','secure_message'].includes(type)?'/#support':'/#dashboard'));
  }
- assert.equal(images.size,32);
+ assert.equal(images.size,33);
  assert.throws(()=>renderEmail('unknown'));
  assert.throws(()=>renderEmail('welcome',{},'javascript:alert(1)'));
+});
+test('invitation clearly describes setup, separate verification, expiry and security',()=>{
+ const message=renderEmail('invite_setup',{token:'a'.repeat(64)},'https://invemon.example');
+ assert.match(message.subject,/invited/i);assert.match(message.text,/separate verification link/i);assert.match(message.text,/30 minutes/i);assert.match(message.text,/#reset\?token=/);assert.match(message.text,/Never share/i);
 });
 test('configuration missing never performs a send; outbox event deduplicates',async()=>{
  delete process.env.RESEND_API_KEY;await clear();const key=randomUUID();await enqueue('welcome',owner,key);await enqueue('welcome',owner,key);assert.equal((await pg.query('SELECT * FROM email_outbox')).rows.length,1);assert.equal((await notifications.dispatchNotifications()).configured,false);assert.equal(calls.length,0);
@@ -75,6 +79,22 @@ test('transactional emails deliver despite optional opt-outs and use stored reci
  const sent=await notifications.dispatchNotifications({userId:owner});assert.equal(sent.accepted,2);
  assert.ok(calls.every(c=>JSON.parse(c.options.body).to[0]==='owner@example.com'));
  assert.ok(calls.some(c=>JSON.parse(c.options.body).text.includes('Approval is not payment')));
+});
+
+test('worker status is authenticated, bounded, private and best effort',async()=>{
+ await clear();await pg.exec('DELETE FROM email_worker_status');process.env.CRON_SECRET='w'.repeat(48);
+ const auth=`Bearer ${process.env.CRON_SECRET}`;
+ assert.equal((await call(worker,{method:'GET',authorization:'Bearer incorrect'})).status,401);assert.equal((await pg.query('SELECT count(*)::int n FROM email_worker_status')).rows[0].n,0);
+ delete process.env.RESEND_API_KEY;assert.equal((await call(worker,{method:'GET',authorization:auth})).status,200);
+ let status=(await pg.query('SELECT * FROM email_worker_status')).rows[0];assert.equal(status.outcome,'not_configured');assert.equal(status.accepted,0);assert.equal(status.failed,0);
+ process.env.RESEND_API_KEY='test-provider-key';await enqueue('welcome',other);const worked=await call(worker,{method:'POST',authorization:auth});assert.equal(worked.status,200);assert.equal(worked.result.accepted,1);
+ status=(await pg.query('SELECT * FROM email_worker_status')).rows[0];assert.equal(status.outcome,'completed');assert.equal(status.accepted,1);assert.equal(status.failed,0);assert.equal(status.skipped,0);assert.deepEqual(Object.keys(status).sort(),['accepted','completed_at','failed','outcome','singleton','skipped']);assert.equal(JSON.stringify(status).includes(process.env.CRON_SECRET),false);
+ await pg.exec("CREATE FUNCTION fail_worker_dispatch() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'private failure'; END; $$; CREATE TRIGGER fail_worker_dispatch BEFORE UPDATE ON email_outbox FOR EACH STATEMENT EXECUTE FUNCTION fail_worker_dispatch()");
+ try{assert.equal((await call(worker,{method:'GET',authorization:auth})).status,500);}finally{await pg.exec('DROP TRIGGER fail_worker_dispatch ON email_outbox; DROP FUNCTION fail_worker_dispatch()');}
+ status=(await pg.query('SELECT * FROM email_worker_status')).rows[0];assert.equal(status.outcome,'error');assert.equal(status.accepted,null);assert.equal(JSON.stringify(status).includes('private failure'),false);
+ await pg.exec("CREATE FUNCTION fail_worker_metric() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'metric failure'; END; $$; CREATE TRIGGER fail_worker_metric BEFORE INSERT ON email_worker_status FOR EACH STATEMENT EXECUTE FUNCTION fail_worker_metric()");
+ try{await enqueue('welcome',other);const result=await call(worker,{method:'GET',authorization:auth});assert.equal(result.status,200);assert.equal(result.result.accepted,1);}finally{await pg.exec('DROP TRIGGER fail_worker_metric ON email_worker_status; DROP FUNCTION fail_worker_metric()');}
+ assert.equal((await pg.query('SELECT outcome FROM email_worker_status')).rows[0].outcome,'error','metric failure must not claim a new status');
 });
 
 test('retry endpoint requires a strong bearer secret; account deletion cascades email data',async()=>{

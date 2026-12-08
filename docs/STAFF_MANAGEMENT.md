@@ -1,12 +1,14 @@
 # Users & staff management
 
-Super Admin → Users & staff provides customer invitations, limited-admin invitations, assignment, permission editing, revocation, setup-link resend, account search and immutable management history. Only the latest 100 matching accounts and 100 management events are returned. Search by email fragment or exact UUID for older accounts.
+Super Admin → Users & staff provides customer invitations, limited-admin invitations, assignment, permission editing, revocation, setup-link resend, account search and immutable management history. Accounts and management events load in separate pages of 100; use the load-older buttons or search by email fragment or exact UUID.
 
 ## Account creation
 
-An invitation creates an unverified account with a random, unshared password. The administrator never receives the password, setup token or customer session. Existing reset and verification emails are requested; delivery is not guaranteed. Recipients set a password using the expiring reset link and verify their email with the separate verification link. Staff must enroll an authenticator and sign in with MFA before administration is authorized. Nothing bypasses email verification/MFA, posts money, creates a bank destination or records legal acceptance for the recipient.
+Choose **Invite a user by email** under Super Admin → Users & staff or, for a limited Admin with customer permission, My customer invitations. Enter a name, email and management reason, then confirm and send. Super Admin can choose customer or explicitly permissioned limited Admin; limited Admins can invite customers only. Direct password-based account creation remains a separate choice and does not send mail unless opted in.
 
-Creating accounts requires configured email delivery. If a saved account's setup email request needs retry, use Send setup links on the existing account, rather than creating another account. Email delivery status indicates requested, not confirmed inbox receipt. Setup links use existing rate limits and expiry rules. Repeated manual setup requests can invalidate earlier links.
+An invitation creates an unverified account with a random, unshared password and requests a branded invitation with a single-use password setup link and a separate email verification link. Both expire after 30 minutes; the recipient chooses their own password. An additional account-created notice may be sent. Staff must enroll an authenticator and sign in with MFA before staff access is authorized. No invitation verifies email, accepts policies on the recipient's behalf, posts money, or creates a customer session.
+
+Invitations require the existing configured email service (`RESEND_API_KEY`, `EMAIL_FROM`, and `APP_ORIGIN`), a verified sender domain, and working delivery. Configuration presence or provider acceptance does not confirm inbox delivery. If the account was saved but a link request was unconfirmed, check with the recipient before using **Send setup links** on that existing account rather than creating a duplicate. An unconfirmed send may still arrive and its link remains usable until expiry, consumption or replacement; new requests replace earlier links and are rate limited. Repeating a creation request after an uncertain response can also reissue links. Setup links are direct sends, not durable queued retries; provider acceptance, delivery, bounce and complaint tracking are not the same thing. Test with an owned mailbox before relying on production delivery.
 
 ## Roles and enforcement
 
@@ -34,6 +36,6 @@ Automated database/API coverage includes invitation validation, role denial, no 
 
 Migration 022 was applied successfully with the complete atomic runner in deployment `dpl_2D9GJVYG8vuTLHmN8D1yFNeXkv4X`, source `f3cea41ba00e4c408c6612fa511e838768214a34`. The production migration flag was immediately restored to false. This supersedes the pre-release note above.
 
-Follow-up hardening distinguishes provider acceptance from a rejected setup-email request internally. Staff see `retry_required` on rejection; public password-reset responses remain generic. Provider acceptance still does not establish inbox delivery. No production invitation, role change or financial mutation was used to verify this release.
+Follow-up hardening distinguishes provider acceptance from a rejected setup-email request internally. Staff see `retry_required` when a send is unconfirmed; public password-reset responses remain generic. Provider acceptance still does not establish inbox delivery. No production invitation, role change or financial mutation was used to verify this release.
 
 Final production deployment `dpl_CP5nfRxJ1odFzFqUjeDSsBAqUi3f`, source `95a71709686e45ea7b31f0c27a813f39aa0709b8`, was verified READY/PROMOTED with www.invemon.org assigned. Full local tests, browser suites, TypeScript and build passed after the email-outcome correction. Authenticated production invitation/MFA/revocation and inbox delivery remain operator checks; see STAFF_ACTIVATION_CHECKLIST.md.

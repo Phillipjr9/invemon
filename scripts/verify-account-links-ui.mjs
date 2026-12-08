@@ -9,6 +9,8 @@ try {
  await page.route('**/api/account',async route=>{const req=route.request();if(req.method()==='POST')calls.push(req.postDataJSON());await route.fulfill({json:req.method()==='GET'?{account:null}:{ok:true}});});
  const base=process.env.SERVER_TEST_BASE_URL||'http://localhost:5187',token='a'.repeat(64);
  await page.goto(`${base}/#login`);
+ await page.getByRole('button',{name:'Resend verification email'}).click();await page.getByLabel('Email address',{exact:true}).fill('owner@example.com');await page.getByRole('button',{name:'Send verification link'}).click();await page.getByRole('status').waitFor();assert.equal(calls.at(-1).action,'request-verification-email');
+ await page.getByRole('button',{name:'Return to password sign-in'}).click();
  await page.getByRole('button',{name:'Forgot your password?'}).click();
  assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);
  await page.getByLabel('Email address',{exact:true}).fill('owner@example.com');
@@ -31,10 +33,10 @@ try {
  assert.equal(await page.getByLabel('Confirm new password',{exact:true}).getAttribute('type'),'password');
  await page.getByRole('button',{name:'Hide password',exact:true}).click();
  assert.equal(await resetInput.getAttribute('type'),'password');
- assert.equal(calls.length,1,'visibility toggle must not submit form');
+ assert.equal(calls.length,2,'visibility toggle must not submit form');
  await page.getByLabel('Confirm new password',{exact:true}).fill('does not match!');
  await page.getByRole('button',{name:'Update password'}).click();
- await page.getByRole('alert').waitFor();assert.equal(calls.length,1);
+ await page.getByRole('alert').waitFor();assert.equal(calls.length,2);
  await page.getByLabel('Confirm new password',{exact:true}).fill('replacement password!');
  await page.getByRole('button',{name:'Update password'}).click();
  await page.getByRole('status').waitFor();assert.equal(calls.at(-1).token,token);

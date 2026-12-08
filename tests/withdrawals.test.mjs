@@ -63,6 +63,24 @@ test('customer cancellation is owner-scoped, idempotent and releases without deb
  assert.equal((await pg.query("SELECT count(*) FROM security_events WHERE action='withdrawal.cancelled'")).rows[0].count,1);
  await assert.rejects(pg.query('SELECT admin_review_withdrawal($1,$2,$3,0,$4,$5)',[randomUUID(),requestId,user,'approved','Late approval']),/no longer held/);
 });
+test('incident pause blocks only new withdrawals and leaves holds, replays and cancellation intact',async()=>{
+ const stable=randomUUID(),before=await request(stable);assert.equal(before.status,201);const held=before.body.id;
+ const balance=(await pg.query('SELECT total_units,reserved_units,available_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0];
+ await pg.query("UPDATE incident_controls SET paused=true WHERE feature='withdrawals'");
+ try{const data=(await call()).body;assert.equal(data.incidentPaused,true);assert.equal(data.submissionEnabled,false);
+  const blocked=await request(randomUUID());assert.equal(blocked.status,503);assert.match(blocked.body.error,/temporarily paused/);
+  assert.deepEqual((await pg.query('SELECT total_units,reserved_units,available_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0],balance);
+  assert.equal((await request(stable)).body.id,held,'retry returns the existing request without creating a new hold');
+  assert.equal((await pg.query('SELECT state FROM fund_reservation_states WHERE id=$1',[held])).rows[0].state,'held');
+  assert.equal((await call({action:'cancel',id:held,currentPassword:password})).status,200);
+ }finally{await pg.query("UPDATE incident_controls SET paused=false WHERE feature='withdrawals'");}
+});
+test('missing withdrawal control fails closed without reserving funds',async()=>{
+ const balance=(await pg.query('SELECT available_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0].available_units;
+ await pg.query("DELETE FROM incident_controls WHERE feature='withdrawals'");
+ try{assert.equal((await call()).body.incidentPaused,true);assert.equal((await request(randomUUID())).status,503);assert.equal((await pg.query('SELECT available_units FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0].available_units,balance);}
+ finally{await pg.query("INSERT INTO incident_controls(feature) VALUES('withdrawals')");}
+});
 test('approved requests cannot be cancelled; rejection is visible without private admin note',async()=>{
  const id=(await request(randomUUID())).body.id;
  await pg.query('SELECT admin_review_withdrawal($1,$2,$3,0,$4,$5)',[randomUUID(),id,user,'approved','PRIVATE ADMIN NOTE']);
@@ -78,8 +96,8 @@ test('request identity includes destination and immutable requests preserve snap
 });
 test('withdrawal event emails are deduplicated, owner-bound, private and approval never says paid',async()=>{
  const emails=(await pg.query('SELECT user_id,type,payload,event_key FROM email_outbox ORDER BY created_at')).rows;
- assert.equal(emails.filter(e=>e.type==='withdrawal_requested').length,2);
- assert.equal(emails.filter(e=>e.type==='withdrawal_cancelled').length,1);
+ assert.equal(emails.filter(e=>e.type==='withdrawal_requested').length,3);
+ assert.equal(emails.filter(e=>e.type==='withdrawal_cancelled').length,2);
  assert.equal(emails.filter(e=>e.type==='withdrawal_approved').length,1);
  assert.equal(emails.filter(e=>e.type==='withdrawal_rejected').length,1);
  assert.ok(emails.every(e=>e.user_id===user&&Object.keys(e.payload).sort().join(',')==='occurredAt,reference'));
@@ -130,6 +148,10 @@ test('manual payouts: approval, Super Admin access, unique attestation, exact le
  const mails=(await pg.query("SELECT user_id,payload FROM email_outbox WHERE type='withdrawal_sent' AND payload->>'reference'=$1",[req])).rows;assert.equal(mails.length,1);assert.equal(mails[0].user_id,user);assert.equal(mails[0].payload.units,'1250');assert.equal(mails[0].payload.destinationMasked,'WIRE · …6789');assert.ok(!JSON.stringify(mails).includes(bank.account));assert.ok(!JSON.stringify(mails).includes('wire-ref-001'));
  const {renderEmail}=await import('../server/email-templates.mjs');const mail=renderEmail('withdrawal_sent',mails[0].payload);assert.match(mail.text,/12\.50 USD:BANK/);assert.match(mail.text,/WIRE · …6789/);assert.match(mail.text,/does not independently verify delivery or receipt/);
  const history=(await call()).body.requests.find(r=>r.id===req);assert.equal(history.payout_recorded,true);assert.equal(history.state,'consumed');
+ const timeline=await call(undefined,token,undefined,`/api/withdrawals?view=timeline&id=${req}`);assert.equal(timeline.status,200);
+ assert.deepEqual(new Set(timeline.body.events.map(e=>e.kind)),new Set(['funds_held','review_approved','payout_prepared','debit_recorded','payout_sent']));
+ assert.equal(JSON.stringify(timeline.body).includes('wire-ref-001'),false);assert.equal(JSON.stringify(timeline.body).includes('Reviewed'),false);assert.equal(JSON.stringify(timeline.body).includes(bank.account),false);
+ assert.equal((await call(undefined,otherToken,undefined,`/api/withdrawals?view=timeline&id=${req}`)).status,404);assert.equal((await call(undefined,'',undefined,`/api/withdrawals?view=timeline&id=${req}`)).status,401);
 });
 
 test('manual crypto payout includes masked selected wallet and exact asset without revealing wallet or secret',async()=>{
@@ -209,6 +231,7 @@ test('sent failure reports the reason but restores balance only after full retur
  const refund=(await pg.query('SELECT * FROM withdrawal_payout_refunds WHERE withdrawal_id=$1',[manualWireId])).rows[0];const original=(await pg.query('SELECT journal_id FROM withdrawal_payout_records WHERE withdrawal_id=$1',[manualWireId])).rows[0].journal_id;
  assert.equal((await pg.query('SELECT reverses FROM ledger_journals WHERE id=$1',[refund.reversal_journal_id])).rows[0].reverses,original);
  const customer=(await call()).body.requests.find(r=>r.id===manualWireId);assert.equal(customer.refund_recorded,true);assert.equal(customer.failure_reason,reason);assert.ok(!JSON.stringify(customer).includes('return-wire-001'));
+ const events=await call(undefined,token,undefined,`/api/withdrawals?view=timeline&id=${manualWireId}`);assert.ok(events.body.events.some(e=>e.kind==='payout_failed'));assert.ok(events.body.events.some(e=>e.kind==='payout_returned'));assert.equal(JSON.stringify(events.body).includes(reason),false);assert.equal(JSON.stringify(events.body).includes('return-wire-001'),false);
  const refundMail=(await pg.query("SELECT user_id,payload FROM email_outbox WHERE type='withdrawal_refunded' AND payload->>'reference'=$1",[manualWireId])).rows;assert.equal(refundMail.length,1);assert.equal(refundMail[0].user_id,user);
  const rendered=renderEmail('withdrawal_refunded',refundMail[0].payload);assert.match(rendered.text,/Reason: Bank reported/);assert.match(rendered.text,/restored to your available/);assert.ok(!rendered.text.includes('return-wire-001'));
 });
@@ -336,4 +359,20 @@ test('full withdrawal destination access is password protected, scoped, audited,
  await pg.exec("CREATE FUNCTION fail_review_disclosure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit failure'; END; $$; CREATE TRIGGER fail_review_disclosure BEFORE INSERT ON withdrawal_destination_review_accesses FOR EACH ROW EXECUTE FUNCTION fail_review_disclosure()");
  result=await reveal(bankRequest);assert.equal(result.status,500);assert.equal(JSON.stringify(result.body).includes(bank.account),false);
  await pg.exec('DROP TRIGGER fail_review_disclosure ON withdrawal_destination_review_accesses');
+});
+
+
+test('withdrawal timeline pages tied and microsecond events, scopes cursors, and returns metadata only',async()=>{
+ const id=randomUUID();await pg.query('SELECT request_customer_withdrawal($1,$2,$3,$4,$5,$6)',[id,user,account,destination,'1','timeline-test']);
+ await pg.transaction(async tx=>{for(let i=1;i<=105;i++)await tx.query("INSERT INTO admin_review_events(id,reservation_id,revision,actor_id,decision,note,created_at) VALUES($1,$2,$3,$4,'reviewing','PRIVATE REVIEW NOTE', TIMESTAMPTZ '2026-01-01 00:00:00+00' + (($3 % 3) * interval '1 microsecond'))",[randomUUID(),id,i,other]);});
+ const base=`/api/withdrawals?view=timeline&id=${id}`;let cursor=null,events=[],pages=0;
+ do{const result=await call(undefined,token,undefined,base+(cursor?'&before='+encodeURIComponent(cursor):''));assert.equal(result.status,200);assert.ok(result.body.events.length<=50);events.push(...result.body.events);cursor=result.body.nextCursor;pages++;assert.ok(pages<=4);}while(cursor);
+ assert.equal(events.filter(e=>e.kind==='review_reviewing').length,105);assert.equal(events.filter(e=>e.kind==='funds_held').length,1);for(const micros of ['000000','000001','000002'])assert.equal(events.filter(e=>e.kind==='review_reviewing'&&e.occurred_at===`2026-01-01T00:00:00.${micros}Z`).length,35);assert.equal(pages,3);assert.equal(JSON.stringify(events).includes('PRIVATE REVIEW NOTE'),false);assert.ok(events.every(e=>Object.keys(e).sort().join(',')==='kind,occurred_at'));
+ const first=await call(undefined,token,undefined,base);const cursorValue=first.body.nextCursor;assert.ok(cursorValue);
+ assert.equal((await call(undefined,token,undefined,base+'&before=invalid')).status,400);
+ assert.equal((await call(undefined,token,undefined,`/api/withdrawals?view=timeline&id=${requestId}&before=${encodeURIComponent(cursorValue)}`)).status,400);
+ assert.equal((await call(undefined,token,undefined,'/api/withdrawals?view=timeline&id=bad')).status,400);
+ assert.equal((await call(undefined,token,undefined,`/api/withdrawals?view=timeline&id=${randomUUID()}`)).status,404);
+ assert.equal((await call(undefined,otherToken,undefined,base)).status,404);
+ await pg.query('SELECT cancel_customer_withdrawal($1,$2)',[id,user]);
 });

@@ -51,10 +51,16 @@ export async function promotionAdminView(sql,user,query={}){
  const term=search.trim();
  const [settings]=await sql`SELECT signup_enabled,referral_enabled,signup_amount_cents::text AS signup_amount_cents,referral_amount_cents::text AS referral_amount_cents,revision,updated_at FROM promotion_settings WHERE singleton=true`;
  const rewards=await sql`SELECT r.id,r.kind,r.amount_cents::text AS amount_cents,r.created_at,r.subject_id,r.user_id,u.email,r.funding_id,
-  f.provider_status,f.credited_journal_id,(u.email_verified_at IS NOT NULL) AS email_verified,u.access_status,
+  f.provider_status,f.credited_journal_id,
+  CASE WHEN f.settled_asset='USD' AND f.credited_journal_id IS NOT NULL THEN f.settled_units::text END AS deposit_cents,
+  CASE WHEN r.funding_id IS NOT NULL THEN (SELECT coalesce(sum(pc.units),0)::text FROM promotion_rewards pr JOIN promotion_reward_credits pc ON pc.reward_id=pr.id WHERE pr.funding_id=r.funding_id AND pr.subject_id=r.subject_id AND pr.kind IN ('referrer','invitee')) END AS referral_gross_cents,
+  CASE WHEN r.funding_id IS NOT NULL THEN (SELECT coalesce(sum(pc.units),0)::text FROM promotion_rewards pr JOIN promotion_reward_credits pc ON pc.reward_id=pr.id LEFT JOIN promotion_reward_reversals rv ON rv.reward_id=pr.id WHERE pr.funding_id=r.funding_id AND pr.subject_id=r.subject_id AND pr.kind IN ('referrer','invitee') AND rv.reward_id IS NULL) END AS referral_unreversed_cents,
+  CASE WHEN r.funding_id IS NOT NULL AND ref.referrer_id IS NOT NULL THEN (SELECT count(*)::text FROM promotion_referrals all_refs WHERE all_refs.referrer_id=ref.referrer_id) END AS referrer_invitees,
+  (u.email_verified_at IS NOT NULL) AS email_verified,u.access_status,
   coalesce(d.decision,'pending') AS status,d.actor_id,d.created_at AS decided_at,
   (c.reward_id IS NOT NULL) AS credited,(v.reward_id IS NOT NULL) AS reversed,(r.kind='signup' AND d.reward_id IS NULL AND c.reward_id IS NOT NULL AND v.reward_id IS NULL) AS locked
   FROM promotion_rewards r JOIN app_users u ON u.id=r.user_id LEFT JOIN funding_requests f ON f.id=r.funding_id
+  LEFT JOIN promotion_referrals ref ON ref.invitee_id=r.subject_id
   LEFT JOIN promotion_decisions d ON d.reward_id=r.id LEFT JOIN promotion_reward_credits c ON c.reward_id=r.id
   LEFT JOIN promotion_reward_reversals v ON v.reward_id=r.id
   WHERE (${status}='all' OR coalesce(d.decision,'pending')=${status})

@@ -4,7 +4,7 @@ import {manualPayout} from '../admin-withdrawal-payouts.mjs';
 import {communicationView,writeCommunication} from '../communications.mjs';
 import {promotionAdminView,managePromotion} from '../promotions.mjs';
 import {customerManagementView,manageCustomer,requireCustomerScope} from '../admin-customer-management.mjs';
-import {adminOperationsView,dispatchAdminEmailBatch} from '../admin-operations.mjs';
+import {adminOperationsView,dispatchAdminEmailBatch,changeIncidentControl} from '../admin-operations.mjs';
 import {staffView,manageStaff} from '../admin-staff.mjs';
 import {customerWorkspace,adjustCustomerBalance} from '../admin-customers.mjs';
 import {requireAdmin,adminPermissions} from '../admin-roles.mjs';
@@ -24,8 +24,8 @@ export default async function handler(req,res){
    if(view==='website-traffic'){requireAdmin(user,{superOnly:true});return res.status(200).json(await websiteTraffic());}
    if(view==='communications')return res.status(200).json(await communicationView(sql,user,req.query,true));
    if(view==='customer-management')return res.status(200).json(await customerManagementView(sql,user,req.query?.id));
-   if(['operations','deliveries','audit','directory'].includes(view))return res.status(200).json(await adminOperationsView(sql,user,view,req.query));
-   if(view==='staff')return res.status(200).json(await staffView(sql,user,req.query?.search||''));
+   if(['operations','deliveries','audit','directory','ledger'].includes(view))return res.status(200).json(await adminOperationsView(sql,user,view,req.query));
+   if(view==='staff')return res.status(200).json(await staffView(sql,user,req.query?.search||'',req.query?.usersBefore??null,req.query?.eventsBefore??null));
    if(view==='signups')return res.status(200).json(await adminSignupNotificationsView(sql,user,req.query));
    if(view==='promotions')return res.status(200).json(await promotionAdminView(sql,user,req.query));
    const permission={analytics:'analytics',deposits:'deposits',orders:'orders',customers:'customers',account:'customers','customer-workspace':'customers',history:'withdrawals'}[view];if(permission)requireAdmin(user,{permission});
@@ -115,7 +115,7 @@ export default async function handler(req,res){
    const authorized=adminPermissions(user).includes('withdrawals'),page=authorized?requests.slice(0,100):[];
    return res.status(200).json({requests:page,nextCursor:authorized&&requests.length>100?page[page.length-1].id:null,limit:100,payoutsEnabled:process.env.MANUAL_WITHDRAWAL_PAYOUTS_ENABLED==='true',outcomesEnabled:process.env.MANUAL_WITHDRAWAL_OUTCOMES_ENABLED==='true',actorId:user.id,role,permissions:adminPermissions(user)});
   }
-  const input=body(req);if(input.action==='reveal-withdrawal-destination')return res.status(200).json(await revealWithdrawalDestination(sql,user,input));if(input.action==='manual-withdrawal-payout')return res.status(200).json(await manualPayout(sql,user,input));if(input.action==='promotion')return res.status(200).json(await managePromotion(sql,user,input));if(input.action==='signup-notifications')return res.status(200).json(await manageAdminSignupNotifications(sql,user,input));if(input.action==='communication')return res.status(200).json(await writeCommunication(sql,user,input,true));if(input.action==='customer-management')return res.status(200).json(await manageCustomer(sql,user,input));if(input.action==='dispatch-due-emails')return res.status(200).json(await dispatchAdminEmailBatch(sql,user,input));if(input.action==='staff-management')return res.status(200).json(await manageStaff(sql,user,input,req));if(input.action==='balance-adjustment')return res.status(200).json(await adjustCustomerBalance(sql,user,input));if(input.action==='inventory'){requireAdmin(user,{permission:'orders'});return res.status(200).json(await inventoryChange(sql,user,input));}
+  const input=body(req);if(input.action==='reveal-withdrawal-destination')return res.status(200).json(await revealWithdrawalDestination(sql,user,input));if(input.action==='manual-withdrawal-payout')return res.status(200).json(await manualPayout(sql,user,input));if(input.action==='promotion')return res.status(200).json(await managePromotion(sql,user,input));if(input.action==='signup-notifications')return res.status(200).json(await manageAdminSignupNotifications(sql,user,input));if(input.action==='communication')return res.status(200).json(await writeCommunication(sql,user,input,true));if(input.action==='customer-management')return res.status(200).json(await manageCustomer(sql,user,input));if(input.action==='incident-control')return res.status(200).json(await changeIncidentControl(sql,user,input));if(input.action==='dispatch-due-emails')return res.status(200).json(await dispatchAdminEmailBatch(sql,user,input));if(input.action==='staff-management')return res.status(200).json(await manageStaff(sql,user,input,req));if(input.action==='balance-adjustment')return res.status(200).json(await adjustCustomerBalance(sql,user,input));if(input.action==='inventory'){requireAdmin(user,{permission:'orders'});return res.status(200).json(await inventoryChange(sql,user,input));}
   if(input.action==='review')requireAdmin(user,{superOnly:true});
   if(input.action!=='review')throw new HttpError(400,'Unsupported admin action.');
   if(typeof input.id!=='string'||!uuid.test(input.id)||!Number.isInteger(input.revision)||input.revision<0||!['reviewing','approved','rejected'].includes(input.decision)||typeof input.note!=='string'||input.note.trim().length<1||input.note.length>2000)throw new HttpError(400,'Provide a request, revision, decision and a note of 1–2,000 characters.');

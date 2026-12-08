@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
- let account=null,balanceMalformed=false,balanceFails=false,cryptoFails=false,passwordCalls=0,securityFails=false,hasLedgerRecords=false,passwordFails=true,availabilityEnabled=false,availabilityFails=false;
- await page.route('**/api/funding',r=>r.fulfill(availabilityFails?{status:503,json:{error:'Status temporarily unavailable'}}:{json:{liveEnabled:availabilityEnabled,requests:[],environment:'production',configured:true}}));
- await page.route('**/api/withdrawals',r=>r.fulfill({json:{submissionEnabled:availabilityEnabled,destinationStorageEnabled:false,destinations:[],requests:[],accounts:[]}}));
+ let account=null,balanceMalformed=false,balanceFails=false,cryptoFails=false,passwordCalls=0,securityFails=false,hasLedgerRecords=false,passwordFails=true;
+ await page.route('**/api/funding',r=>r.fulfill({json:{liveEnabled:false,requests:[],environment:'production',configured:true}}));
+ await page.route('**/api/withdrawals',r=>r.fulfill({json:{submissionEnabled:false,destinationStorageEnabled:false,destinations:[],requests:[],accounts:[]}}));
  await page.route('**/api/inventory-trading',r=>r.fulfill({json:{enabled:false,pairs:[],trades:[]}}));
  await page.route('**/api/orders',r=>r.fulfill({json:{orders:[],accounts:[],executionEnabled:false,quoteEnabled:false}}));
  await page.route('**/api/activity**',r=>r.fulfill({json:{entries:hasLedgerRecords?[{id:'journal:11111111-1111-4111-8111-111111111111',created_at:'2026-11-27T10:00:00Z',kind:'accounting',title:'Accounting entry posted',description:'Posted accounting change; not independent proof of settlement.',reference:'11111111-1111-4111-8111-111111111111',destination:'activity',amounts:[{asset:'USD:BANK',units:'12345',decimals:2}],read:false}]:[],nextCursor:null,unreadCount:'0'}}));
@@ -34,15 +34,8 @@ try{
  await page.getByRole('region',{name:'Portfolio summary'}).waitFor();
  await page.getByRole('region',{name:'Recorded cash balance'}).getByText('$0.00',{exact:true}).first().waitFor();
  await page.getByRole('contentinfo',{name:'Invemon platform footer'}).waitFor();
- const availability=page.getByRole('region',{name:'Account service availability'});
- await availability.getByRole('link',{name:'Crypto deposits: Not enabled',exact:true}).waitFor();
- availabilityEnabled=true;await availability.getByRole('button',{name:'Refresh availability'}).click();
- await availability.getByRole('link',{name:'Crypto deposits: Enabled · checks apply',exact:true}).waitFor();
- await availability.getByRole('link',{name:'Withdrawal requests: Enabled · checks apply',exact:true}).waitFor();
- availabilityFails=true;await availability.getByRole('button',{name:'Refresh availability'}).click();
- await availability.getByRole('link',{name:'Crypto deposits: Status unavailable',exact:true}).waitFor();
- availabilityFails=false;availabilityEnabled=false;await availability.getByRole('button',{name:'Refresh availability'}).click();
- await availability.getByRole('link',{name:'Crypto deposits: Not enabled',exact:true}).waitFor();
+ assert.equal(await page.getByRole('region',{name:'Account service availability'}).count(),0);
+ assert.equal(await page.getByRole('button',{name:'Refresh availability'}).count(),0);
 
  for(const text of ['Fake deposit','999,999','Sample Portfolio','DEMO WORKSPACE'])assert.equal((await page.locator('body').innerText()).includes(text),false);
  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('heading',{name:'Account & security'}).waitFor();

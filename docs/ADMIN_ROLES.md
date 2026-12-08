@@ -1,5 +1,7 @@
 # Finance administration roles
 
+> Historical design note: role assignments, customer scope and staff tools have since changed. See `STAFF_MANAGEMENT.md`, `LIMITED_ADMIN_ACCESS.md` and the current server authorization code for the current behavior. Do not use the table below as a current permission matrix.
+
 Roles are enforced on the server against session user IDs, not client-supplied role values.
 
 | Capability | Admin | Super Admin |

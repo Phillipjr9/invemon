@@ -34,7 +34,7 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
  };
  const [country,setCountry] = useState(COUNTRIES[0]);
  const [busy, setBusy] = useState(false), [error, setError] = useState('');
- const [recover, setRecover] = useState(false), [notice, setNotice] = useState('');
+ const [recover, setRecover] = useState(false), [recoverVerify,setRecoverVerify]=useState(false), [notice, setNotice] = useState('');
  // Set after signup when the server requires email verification before sign-in.
  const [verifying,setVerifying]=useState(''),[resendBusy,setResendBusy]=useState(false);
  const [mfaRequired, setMfaRequired] = useState(false);
@@ -43,7 +43,7 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
  const submit = async (event: FormEvent<HTMLFormElement>) => {
   event.preventDefault(); if (busy) return;
   const data = Object.fromEntries(new FormData(event.currentTarget)); setBusy(true); setError('');
-  try { if (recover) { await accountAction('request-reset', {email:data.email}); setNotice('If an eligible account exists and delivery succeeds, a reset link will arrive shortly. Check spam too.'); return; }
+  try { if (recover) { await accountAction(recoverVerify?'request-verification-email':'request-reset', {email:data.email,...(recoverVerify?{turnstileToken:getCaptcha()}:{})}); setNotice(recoverVerify?'If an eligible account exists and delivery succeeds, a verification link will arrive shortly. Check spam too.':'If an eligible account exists and delivery succeeds, a reset link will arrive shortly. Check spam too.'); return; }
    const turnstileToken=getCaptcha();
    const result = await accountAction(register ? 'register' : 'login', register ? {...data,turnstileToken,policyVersion:policies.version,termsAccepted:data.termsAccepted==='on',privacyAcknowledged:data.privacyAcknowledged==='on',riskAcknowledged:data.riskAcknowledged==='on',adultConfirmed:data.adultConfirmed==='on'} : {...data,turnstileToken});
    if (result.mfaRequired && !register && !recover) { pendingLogin.current={email:String(data.email),password:String(data.password)}; setMfaRequired(true); setNotice(''); return; }
@@ -53,7 +53,7 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
    if (register && result.requiresVerification) { setVerifying(String(data.email||'')); setNotice(''); return; }
    if (!result.account) throw new Error('No account returned. Try again.');
    onComplete(result.account); }
-  catch (err) { setError(err instanceof Error ? err.message : 'Unable to sign in.'); } finally { if(!recover)resetCaptcha();setBusy(false); }
+  catch (err) { setError(err instanceof Error ? err.message : 'Unable to sign in.'); } finally { if(!recover||recoverVerify)resetCaptcha();setBusy(false); }
  };
  const submitMfa = async (event: FormEvent<HTMLFormElement>) => {
   event.preventDefault(); if(busy || !pendingLogin.current)return;
@@ -67,25 +67,29 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
   finally {resetCaptcha();setBusy(false);}
  };
  const cancelMfa=()=>{pendingLogin.current=null;setMfaRequired(false);setError('');setNotice('');};
+ const captchaChallenge=<>
+  {captcha.status==='enabled'&&captcha.siteKey&&<TurnstileChallenge ref={challengeRef} siteKey={captcha.siteKey} onToken={setCaptchaToken}/>}
+  {captcha.status==='unavailable'&&<p role="alert">Bot verification is unavailable. Please try again later.</p>}
+ </>;
  return <div className="login-shell server-auth"><aside className="login-panel editorial-panel">
   <img className="login-editorial-photo" src="/assets/new-york-flatiron.jpg" alt="New York’s Flatiron Building, looking upward" />
   <header className="login-panel-top"><button type="button" onClick={onBack} aria-label="Back to website"><Wordmark light /></button></header>
   <div className="login-editorial-copy"><span className="login-editorial-kicker">A LONGER-TERM PERSPECTIVE</span><h2>Great things<br />are built<br /><em>over time.</em></h2><p>Your own space to explore a more considered approach.</p></div>
  </aside><main className="login-main"><div className="login-form-wrap"><section className="login-section">
-  <span className="login-welcome">{register ? 'YOUR NEXT CHAPTER' : 'WELCOME BACK'}</span><h1>{verifying ? 'Check your inbox' : mfaRequired ? 'Verify your identity' : recover ? 'Recover your account' : register ? 'Create your account' : 'Sign in to Invemon'}</h1>
+  <span className="login-welcome">{register ? 'YOUR NEXT CHAPTER' : 'WELCOME BACK'}</span><h1>{verifying ? 'Check your inbox' : mfaRequired ? 'Verify your identity' : recover ? (recoverVerify?'Resend email verification':'Recover your account') : register ? 'Create your account' : 'Sign in to Invemon'}</h1>
   <p className="login-lede">{mfaRequired ? 'Enter your authenticator code or one unused recovery code to finish signing in.' : 'Secure account access. Funding and internal crypto trading depend on enabled services, eligibility and available inventory. Registration does not open a brokerage account.'}</p>
   {error && <p className="login-alert is-error" role="alert">{error}</p>}
   {notice && <p role="status" className="login-alert">{notice}</p>}
-  {!verifying&&!recover&&captcha.status==='enabled'&&captcha.siteKey&&<TurnstileChallenge ref={challengeRef} siteKey={captcha.siteKey} onToken={setCaptchaToken}/>}
-  {!verifying&&!recover&&captcha.status==='unavailable'&&<p role="alert">Bot verification is unavailable. Please try again later.</p>}
   {verifying ? <>
-   <p className="login-lede">Your account was created. We sent a single-use verification link to <strong>{verifying}</strong>. Open it to activate sign-in, then return here and log in. Delivery depends on the configured email provider, so check spam before requesting another link.</p>
+   <p className="login-lede">Your account was created. A single-use verification link was requested for <strong>{verifying}</strong>. Open it to activate sign-in, then return here and log in. Delivery depends on the configured email provider, so check spam before requesting another link.</p>
    <p><small>Any bonus credited at signup appears in your portfolio once you sign in. Withdrawals always require a verified email, MFA and manual review.</small></p>
-   <button className="login-back" type="button" disabled={resendBusy} onClick={async()=>{setResendBusy(true);setError('');setNotice('');try{await accountAction('request-reset',{email:verifying});setNotice('If the account is eligible and delivery succeeds, a fresh link will arrive shortly.');}catch{setError('Unable to request another link. Try again later.');}finally{setResendBusy(false);}}}>Resend verification email</button>
+   {captchaChallenge}
+   <button className="login-back" type="button" disabled={resendBusy} onClick={async()=>{setResendBusy(true);setError('');setNotice('');try{await accountAction('request-verification-email',{email:verifying,turnstileToken:getCaptcha()});setNotice('If the account is eligible and delivery succeeds, a verification link will arrive shortly.');}catch(err){setError(err instanceof Error?err.message:'Unable to request another link. Try again later.');}finally{resetCaptcha();setResendBusy(false);}}}>Resend verification email</button>
    <button className="login-back" type="button" onClick={()=>{setVerifying('');setNotice('');onSwitch();}}>Go to sign in</button>
   </> : mfaRequired ? <>
    <form className="login-form" onSubmit={submitMfa}>
     <div className="login-field"><label htmlFor="server-mfa">Authenticator or recovery code</label><input id="server-mfa" name="code" autoComplete="one-time-code" maxLength={40} required spellCheck={false} autoCapitalize="none" autoFocus /></div>
+    {captchaChallenge}
     <button className="login-primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : 'Verify and sign in'}</button>
    </form>
    <button className="login-back" type="button" disabled={busy} onClick={cancelMfa}>Back to sign in</button>
@@ -99,11 +103,13 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
     <div className="login-field"><label htmlFor="server-referral">Referral code (optional)</label><input id="server-referral" name="referralCode" maxLength={36} autoComplete="off" spellCheck={false}/><small>Referral rewards are credited after the invited person's first verified deposit.</small></div>
     <div className="login-field"><label htmlFor="server-risk">Investment risk profile</label><select id="server-risk" name="risk" defaultValue="Balanced">{RISK_BLUEPRINTS.map(risk => <option key={risk.id}>{risk.id}</option>)}</select></div>
     <div className="login-field"><label htmlFor="server-monthly">Monthly investment target (USD)</label><input id="server-monthly" name="monthlyAmount" type="number" min="0" max="1000000" step="1" defaultValue="250" required /></div>
-    <fieldset className="signup-legal" disabled={busy}><legend>Account policies · version {policies.version}</legend><p>Read the linked policies before choosing. Links open in a new tab so your signup stays here.</p><label><input type="checkbox" name="termsAccepted" required/><span>I agree to the <a href="#terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and <a href="#funding-conditions" target="_blank" rel="noopener noreferrer">Funding &amp; Withdrawal Conditions</a>.</span></label><label><input type="checkbox" name="privacyAcknowledged" required/><span>I acknowledge the <a href="#privacy" target="_blank" rel="noopener noreferrer">Privacy Notice</a>. This is not marketing consent.</span></label><label><input type="checkbox" name="riskAcknowledged" required/><span>I have read the <a href="#risk" target="_blank" rel="noopener noreferrer">Risk Disclosure</a> and understand I can lose the full amount committed.</span></label><label><input type="checkbox" name="adultConfirmed" required/><span>I confirm I am at least 18 and have legal capacity to enter this agreement.</span></label><p>Internal crypto trades are not blockchain transfers. Withdrawals are manual; approval is not payment. No returns, insurance or reserve backing are guaranteed by signup.</p></fieldset></>}
-   <button className="login-primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : recover ? 'Send reset link' : register ? 'Create account' : 'Log in'}</button>
+    <fieldset className="signup-legal" disabled={busy}><legend>Account policies · version {policies.version}</legend><p>Read the linked policies before choosing. Links open in a new tab so your signup stays here.</p><label><input type="checkbox" name="termsAccepted" required/><span>I agree to the <a href="#terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and <a href="#funding-conditions" target="_blank" rel="noopener noreferrer">Funding &amp; Withdrawal Conditions</a>.</span></label><label><input type="checkbox" name="privacyAcknowledged" required/><span>I acknowledge the <a href="#privacy" target="_blank" rel="noopener noreferrer">Privacy Notice</a>. This is not marketing consent.</span></label><label><input type="checkbox" name="riskAcknowledged" required/><span>I have read the <a href="#risk" target="_blank" rel="noopener noreferrer">Risk Disclosure</a> and understand I can lose the full amount committed.</span></label><label><input type="checkbox" name="adultConfirmed" required/><span>I confirm I am at least 18 and have legal capacity to enter this agreement.</span></label></fieldset></>}
+   <button className="login-primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : recover ? (recoverVerify?'Send verification link':'Send reset link') : register ? 'Create account' : 'Log in'}</button>
   </form>
   {!recover&&<GoogleSignIn key={register?'signup':'login'} register={register} busy={busy} setBusy={setBusy} signupData={googleSignupData} getCaptcha={getCaptcha} resetCaptcha={resetCaptcha} onComplete={onComplete}/>}
-  {!register && <button className="login-back" type="button" disabled={busy} onClick={() => { setRecover(!recover); setMfaRequired(false); setError(''); setNotice(''); }}>{recover ? 'Return to password sign-in' : 'Forgot your password?'}</button>}
+  {(!recover||recoverVerify)&&captchaChallenge}
+  {!register && <button className="login-back" type="button" disabled={busy} onClick={() => { setRecover(!recover); setRecoverVerify(false); setMfaRequired(false); setError(''); setNotice(''); }}>{recover ? 'Return to password sign-in' : 'Forgot your password?'}</button>}
+  {!register&&!recover&&<button className="login-back" type="button" disabled={busy} onClick={()=>{setRecover(true);setRecoverVerify(true);setError('');setNotice('');}}>Resend verification email</button>}
   <button className="login-back" type="button" disabled={busy} onClick={onSwitch}>{register ? 'Already registered? Sign in' : 'New to Invemon? Create an account'}</button>
   </>}
   <button className="login-back" type="button" disabled={busy} onClick={onBack}>Back to website</button>

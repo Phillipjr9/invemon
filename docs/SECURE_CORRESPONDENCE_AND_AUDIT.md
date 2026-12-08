@@ -1,5 +1,9 @@
 # Investment console — secure correspondence and audit stage
 
+## Current audit follow-up
+
+The consolidated view now also includes payout preparation, destination access, sent/completion/failure/return attestations, reward decisions/reversals/settings, team changes and contact-setting events. It remains a selected metadata view rather than a complete financial audit, and the export includes loaded records only. Cursor timestamps retain PostgreSQL microseconds to avoid skipping events across page boundaries. These changes require the existing schema through migration 046; no new migration is added.
+
 ## Implemented
 
 ### Customer conversations

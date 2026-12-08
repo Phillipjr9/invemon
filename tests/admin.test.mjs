@@ -228,11 +228,12 @@ test('staff grants are Super Admin only and invitations fail closed without emai
  assert.equal((await staffOperation('staff.set',{userId:customer,role:'admin',permissions:['balance-edit']})).status,400);
 });
 test('manual invitations create no money, legal acceptance, email verification or customer sessions',async()=>{
- const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>({id:'test-mail'})});
+ const originalFetch=globalThis.fetch, sent=[];globalThis.fetch=async(url,options)=>{sent.push(JSON.parse(options.body));return {ok:true,json:async()=>({id:'test-mail'})};};
  process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='test@example.invalid';
  try{
   const requestId=randomUUID();const payload={requestId,name:'Invited Person',email:'invited@example.invalid',role:'admin',permissions:['customers']};
   const result=await staffOperation('user.create',payload);assert.equal(result.status,200);assert.equal(result.body.id,requestId);assert.equal(result.body.customerFundsChanged,false);assert.equal(result.body.emailStatus,'requested');invited=requestId;
+  const invite=sent.find(m=>m.subject==='You are invited to set up your Invemon account'),verify=sent.find(m=>m.subject==='Verify your Invemon email');assert.ok(invite&&verify);assert.deepEqual(invite.to,['invited@example.invalid']);assert.match(invite.text,/#reset\?token=[a-f0-9]{64}/);assert.match(verify.text,/#verify\?token=[a-f0-9]{64}/);assert.equal(JSON.stringify(invite).includes(password),false);
   assert.equal((await staffOperation('user.create',payload)).status,200,'same request does not duplicate account');
   assert.equal((await staffOperation('user.create',{...payload,email:'changed@example.invalid'})).status,409);
   const u=(await pg.query('SELECT * FROM app_users WHERE id=$1',[invited])).rows[0];assert.equal(u.email_verified_at,null);assert.equal(u.mfa_secret,null);assert.equal(u.profile.name,'Invited Person');
@@ -300,7 +301,8 @@ test('Super Admin operations views require Super Admin, verified email and MFA',
  await pg.query('UPDATE app_sessions SET mfa_verified=true WHERE user_id=$1',[admin]);
 });
 test('system status, delivery monitor and consolidated audit expose safe bounded operational data',async()=>{
- const operations=await call({query:{view:'operations'}});assert.equal(operations.status,200);
+ await pg.query("INSERT INTO email_worker_status(singleton,completed_at,outcome,accepted,failed,skipped) VALUES(true,now(),'completed',1,2,0) ON CONFLICT(singleton) DO UPDATE SET completed_at=EXCLUDED.completed_at,outcome=EXCLUDED.outcome,accepted=EXCLUDED.accepted,failed=EXCLUDED.failed,skipped=EXCLUDED.skipped");
+ const operations=await call({query:{view:'operations'}});assert.equal(operations.status,200);assert.equal(operations.body.emailWorker.outcome,'completed');assert.equal(operations.body.emailWorker.accepted,1);assert.equal(operations.body.emailWorker.failed,2);
  assert.ok(operations.body.counts.customers>=2);assert.equal(operations.body.supportAccess,false);
  assert.equal(operations.body.counts.expired_email,(await pg.query("SELECT count(*)::int n FROM email_outbox WHERE status='expired'")).rows[0].n);
  assert.equal(operations.body.counts.pending_rewards,(await pg.query('SELECT count(*)::int n FROM promotion_rewards r WHERE NOT EXISTS(SELECT 1 FROM promotion_decisions d WHERE d.reward_id=r.id)')).rows[0].n);
@@ -598,4 +600,59 @@ test('only an email-verified, MFA-verified Super Admin session skips admin passw
  assert.equal(isAuthenticatedSuperAdmin(verified),true);
  for(const change of [{id:customer},{email_verified_at:null},{mfa_secret:null},{mfa_verified:false}])assert.equal(isAuthenticatedSuperAdmin({...verified,...change}),false);
  if(old===undefined)delete process.env.SUPER_ADMIN_IDS;else process.env.SUPER_ADMIN_IDS=old;
+});
+
+test('staff account and event pages preserve ties and limited-admin ownership scope',async()=>{
+ const manager=randomUUID(),managerToken=createHash('sha256').update(randomUUID()).digest('hex'),outsider=randomUUID();
+ await pg.query("INSERT INTO app_users(id,email,password_hash,email_verified_at,mfa_secret) VALUES($1,'pagination-manager@example.invalid',$2,now(),'test'),($3,'pagination-outsider@example.invalid',$2,now(),'test')",[manager,await hashPassword(password),outsider]);
+ await pg.query("INSERT INTO staff_access(user_id,active,permissions,revision,updated_by) VALUES($1,true,'[\"customers\"]',1,$2)",[manager,admin]);
+ await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(managerToken).digest('hex'),manager]);
+ await pg.query("INSERT INTO app_users(id,email,password_hash,created_at) SELECT gen_random_uuid(),'staffpage-'||n||'@example.invalid','unused','2026-01-01T00:00:00Z' FROM generate_series(1,105) n");
+ await pg.query("INSERT INTO staff_management_events(id,actor_id,user_id,action,payload,created_at) SELECT gen_random_uuid(),$1,id,'user.create','{\"reason\":\"pagination test\",\"sendEmail\":false}'::jsonb,'2026-01-01T00:00:00Z' FROM app_users WHERE email LIKE 'staffpage-%@example.invalid'",[manager]);
+ const first=await call({auth:managerToken,query:{view:'staff',search:'staffpage-'}});assert.equal(first.status,200);assert.equal(first.body.users.length,100);assert.ok(first.body.usersNextCursor);assert.equal(first.body.events.length,100);assert.ok(first.body.eventsNextCursor);
+ const next=await call({auth:managerToken,query:{view:'staff',search:'staffpage-',usersBefore:first.body.usersNextCursor,eventsBefore:first.body.eventsNextCursor}});assert.equal(next.status,200);assert.equal(next.body.users.length,5);assert.equal(next.body.events.length,5);assert.equal(new Set([...first.body.users,...next.body.users].map(x=>x.id)).size,105);assert.equal(new Set([...first.body.events,...next.body.events].map(x=>x.id)).size,105);
+ assert.deepEqual((await call({auth:managerToken,query:{view:'staff',search:'staffpage-',usersBefore:outsider}})).body.users,[]);
+ assert.equal((await call({auth:managerToken,query:{view:'staff',usersBefore:'bad'}})).status,400);
+ const superFirst=await call({query:{view:'staff',search:'staffpage-'}}),superNext=await call({query:{view:'staff',search:'staffpage-',usersBefore:superFirst.body.usersNextCursor}});assert.equal(superFirst.body.users.length,100);assert.equal(superNext.body.users.length,5);
+});
+
+test('Super Admin ledger browser returns exact complete journals with scoped search and keyset pagination',async()=>{
+ const asset='TEST:LEDGER',liability=randomUUID(),business=randomUUID(),manager=randomUUID(),managerToken=createHash('sha256').update(randomUUID()).digest('hex');
+ await pg.query('INSERT INTO ledger_assets(code,decimals) VALUES ($1,2)',[asset]);
+ await pg.query("INSERT INTO ledger_accounts(id,asset,kind,user_id) VALUES($1,$2,'customer_liability',$3),($4,$2,'custody',NULL)",[liability,asset,customer,business]);
+ await pg.exec('BEGIN');
+ for(let n=0;n<35;n++)await pg.query('SELECT ledger_post($1,$2,$3,$4::jsonb,NULL)',[randomUUID(),`ledger-browser-key-${n}`,`private-evidence-${n}`,JSON.stringify([{accountId:liability,asset,units:'-900719925474099312345'},{accountId:business,asset,units:'900719925474099312345'}])]);
+ await pg.exec('COMMIT');
+ const first=await call({query:{view:'ledger',search:asset}});assert.equal(first.status,200);assert.equal(first.body.journals.length,30);assert.ok(first.body.nextCursor);
+ for(const journal of first.body.journals){assert.equal(journal.entries.length,2);assert.equal(journal.entries[0].units,'-900719925474099312345');assert.equal(journal.entries[1].units,'900719925474099312345');assert.equal(journal.payload,undefined);assert.equal(journal.evidence_ref,undefined);}
+ const second=await call({query:{view:'ledger',search:asset,before:first.body.nextCursor}});assert.equal(second.status,200);assert.equal(second.body.journals.length,5);assert.equal(second.body.nextCursor,null);assert.equal(new Set([...first.body.journals,...second.body.journals].map(j=>j.id)).size,35);assert.equal(new Set([...first.body.journals,...second.body.journals].map(j=>String(j.created_at))).size,1);
+ const byId=await call({query:{view:'ledger',search:first.body.journals[0].id}});assert.equal(byId.body.journals.length,1);assert.equal(byId.body.journals[0].entries.length,2);
+ const byCustomer=await call({query:{view:'ledger',search:customer}});assert.ok(byCustomer.body.journals.some(j=>j.id===first.body.journals[0].id));assert.equal(byCustomer.body.journals.find(j=>j.id===first.body.journals[0].id).entries.length,2);
+ const unknownCursor=await call({query:{view:'ledger',search:asset,before:randomUUID()}});assert.equal(unknownCursor.status,200);assert.deepEqual(unknownCursor.body.journals,[]);
+ assert.equal((await call({query:{view:'ledger',before:'invalid'}})).status,400);
+ await pg.query("INSERT INTO app_users(id,email,password_hash,email_verified_at,mfa_secret) VALUES($1,'ledger-limited@example.invalid',$2,now(),'test')",[manager,await hashPassword(password)]);
+ await pg.query("INSERT INTO staff_access(user_id,active,permissions,revision,updated_by) VALUES($1,true,'[\"customers\",\"analytics\"]',1,$2)",[manager,admin]);
+ await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES($1,$2,now()+interval '1 hour',true)",[createHash('sha256').update(managerToken).digest('hex'),manager]);
+ assert.equal((await call({auth:managerToken,query:{view:'ledger',search:asset}})).status,403);assert.equal((await call({auth:null,query:{view:'ledger'}})).status,401);
+});
+
+
+test('incident controls are Super Admin only, password-confirmed, revisioned and atomically audited',async()=>{
+ const input={action:'incident-control',feature:'withdrawals',paused:true,revision:1,reason:'Investigate unusual withdrawal activity',currentPassword:password};
+ assert.equal((await call({method:'POST',data:input,auth:customerToken})).status,403);
+ process.env.SUPER_ADMIN_IDS='';process.env.FUNDING_ADMIN_IDS=admin;assert.equal((await call({method:'POST',data:input})).status,403);process.env.SUPER_ADMIN_IDS=admin;
+ assert.equal((await call({method:'POST',data:input,origin:'https://evil.example'})).status,403);
+ assert.equal((await call({method:'POST',data:{...input,currentPassword:'wrong'}})).status,401);
+ assert.equal((await call({method:'POST',data:{...input,reason:'short'}})).status,400);
+ assert.equal((await call({method:'POST',data:input})).status,200);
+ assert.equal((await call({method:'POST',data:input})).status,409);
+ const state=await call({query:{view:'operations'}});assert.equal(state.body.incidentControls.find(c=>c.feature==='withdrawals').paused,true);
+ await pg.query("UPDATE app_sessions SET mfa_verified=false WHERE user_id=$1",[admin]);assert.equal((await call({method:'POST',data:{...input,paused:false,revision:2}})).status,401);await pg.query("UPDATE app_sessions SET mfa_verified=true WHERE user_id=$1",[admin]);
+ const audit=await call({query:{view:'audit',source:'incident_control'}});assert.ok(audit.body.events.some(e=>e.action==='control.withdrawals.paused'&&e.actor_id===admin));assert.equal(JSON.stringify(audit.body).includes(input.reason),false);
+ await pg.exec("CREATE FUNCTION fail_incident_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit failed'; END; $$; CREATE TRIGGER fail_incident_audit BEFORE INSERT ON incident_control_events FOR EACH ROW EXECUTE FUNCTION fail_incident_audit()");
+ try{assert.equal((await call({method:'POST',data:{...input,paused:false,revision:2}})).status,500);}finally{await pg.exec('DROP TRIGGER fail_incident_audit ON incident_control_events; DROP FUNCTION fail_incident_audit()');}
+ assert.equal((await pg.query("SELECT paused FROM incident_controls WHERE feature='withdrawals'")).rows[0].paused,true);
+ assert.equal((await call({method:'POST',data:{...input,paused:false,revision:2}})).status,200);
+ assert.equal((await pg.query("SELECT count(*)::int n FROM incident_control_events WHERE feature='withdrawals'")).rows[0].n,2);
+ await assert.rejects(pg.exec('DELETE FROM incident_control_events'),/immutable/);
 });

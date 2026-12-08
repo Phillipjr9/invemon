@@ -56,8 +56,19 @@ test('signup automatically sends a single-use verification link; failed delivery
   const failed=await call(auth,{ip:'signup-email-failed',data:{...registration,email:'signup-failed@example.com'}});
   assert.equal(failed.status,201);assert.equal(failed.cookie,undefined);
   assert.equal((await call(auth,{ip:'failed-login',data:{action:'login',email:'signup-failed@example.com',password:registration.password}})).status,403);
-  assert.equal((await pg.query('SELECT * FROM account_action_tokens WHERE user_id=$1',[failed.value.account.serverUserId])).rows.length,0);
+  const retained=(await pg.query('SELECT * FROM account_action_tokens WHERE user_id=$1',[failed.value.account.serverUserId])).rows;assert.equal(retained.length,1);assert.equal(retained[0].token_hash,sha(lastToken()));assert.equal(JSON.stringify(retained).includes(lastToken()),false);
  }finally{deliveryStatus=200;}
+});
+test('public verification resend is generic, sends only verification, and recovers an unverified account',async()=>{
+ const email='signup-failed@example.com';await pg.exec('DELETE FROM app_rate_limits');
+ const before=sent.length;
+ const result=await call(auth,{ip:'resend-known',data:{action:'request-verification-email',email}});
+ assert.equal(result.status,200);assert.equal(sent.length,before+1);assert.equal(sent.at(-1).body.subject,'Verify your Invemon email');assert.deepEqual(sent.at(-1).body.to,[email]);
+ const token=lastToken();const account=(await pg.query('SELECT id FROM app_users WHERE email=$1',[email])).rows[0];const metadata=(await pg.query("SELECT action FROM security_events WHERE user_id=$1 AND action LIKE 'account.link.verify.%'",[account.id])).rows;assert.ok(metadata.some(e=>e.action==='account.link.verify.provider_accepted'));assert.ok(metadata.some(e=>e.action==='account.link.verify.unconfirmed'));assert.equal(JSON.stringify(metadata).includes(token),false);assert.equal((await call(auth,{data:{action:'verify-email',token}})).status,200);
+ assert.equal((await call(auth,{ip:'resend-login',data:{action:'login',email,password:registration.password}})).status,200);
+ const afterLogin=sent.length;const verified=await call(auth,{ip:'resend-verified',data:{action:'request-verification-email',email}}), unknown=await call(auth,{ip:'resend-unknown',data:{action:'request-verification-email',email:'nobody@example.com'}});
+ assert.deepEqual(verified.value,unknown.value);assert.equal(sent.length,afterLogin);
+ assert.equal((await call(auth,{origin:'https://evil.example',data:{action:'request-verification-email',email}})).status,403);
 });
 test('reset response is generic, origin protected; only hashes stored; new links supersede old',async()=>{
  assert.equal((await call(auth,{origin:'https://evil.example',data:{action:'request-reset',email:registration.email}})).status,403);
@@ -87,7 +98,7 @@ test('reset is atomic and single use, revokes sessions, does not verify ownershi
  }else assert.equal(user.email_verified_at instanceof Date,true);
  owner=await call(auth,{ip:'login-new-verified',data:{action:'login',email:registration.email,password:'replacement long password!'}});assert.equal(owner.status,200);
 });
-test('unverified accounts cannot resend links without a session and stay blocked at sign-in',async()=>{
+test('authenticated verification action requires a session and verified accounts do not receive another link',async()=>{
  // No session is issued before verification, so the resend action is
  // unreachable until the visitor signs in after verifying the address.
  assert.equal((await call(auth,{ip:'verify-no-session',data:{action:'request-verification'}})).status,401);
@@ -97,13 +108,13 @@ test('unverified accounts cannot resend links without a session and stay blocked
  assert.equal((await call(auth,{cookie:owner.cookie,ip:'verify',data:{action:'request-verification'}})).status,200);
  assert.deepEqual(sent.at(-1).body.to,[registration.email]);
 });
-test('expired tokens and failed delivery cannot reset; email-scoped throttle enforced',async()=>{
+test('expired tokens fail; unconfirmed provider response keeps the hash and email-scoped throttle is enforced',async()=>{
  const id=owner.value.account.serverUserId,raw='b'.repeat(64);
  await pg.query("INSERT INTO account_action_tokens(user_id,purpose,token_hash,expires_at) VALUES ($1,'reset',$2,now()-interval '1 minute')",[id,sha(raw)]);
  assert.equal((await call(auth,{data:{action:'reset-password',token:raw,password:'expired long password!'}})).status,400);
  deliveryStatus=500;
  const response=await call(auth,{ip:'failure',data:{action:'request-reset',email:registration.email}});assert.equal(response.status,200);
- assert.equal((await pg.query("SELECT * FROM account_action_tokens WHERE user_id=$1 AND purpose='reset'",[id])).rows.length,0);
+ assert.equal((await pg.query("SELECT token_hash FROM account_action_tokens WHERE user_id=$1 AND purpose='reset'",[id])).rows[0].token_hash,sha(lastToken()));
  assert.equal((await call(auth,{ip:'fourth-ip',data:{action:'request-reset',email:registration.email}})).status,429);
  globalThis.fetch=originalFetch;
 });
@@ -126,4 +137,31 @@ test('reset notification failure rolls back token consumption, password and sess
  assert.equal((await pg.query('SELECT password_hash FROM app_users WHERE id=$1',[id])).rows[0].password_hash,before);
  assert.equal((await pg.query('SELECT count(*) FROM account_action_tokens WHERE token_hash=$1',[sha(raw)])).rows[0].count,1);
  assert.equal((await pg.query("SELECT count(*) FROM security_events WHERE action='password.reset'")).rows[0].count,1);
+});
+
+test('unconfirmed sends preserve possibly delivered links without resurrecting consumed or superseded tokens',async()=>{
+ const {randomUUID}=await import('node:crypto');const {requestAccountLink,consumeAccountLink}=await import('../server/account-links.mjs');
+ const id=randomUUID(),email='uncertain-links@example.invalid';await pg.query('INSERT INTO app_users(id,email,password_hash) VALUES($1,$2,$3)',[id,email,'unused']);
+ await pg.exec('DELETE FROM app_rate_limits');
+ let release,started;const wait=new Promise(resolve=>{release=resolve});const received=new Promise(resolve=>{started=resolve});let raw;
+ globalThis.fetch=async(_url,options)=>{raw=JSON.parse(options.body).text.match(/token=([a-f0-9]{64})/)[1];started();await wait;throw new Error('provider timed out');};
+ const first=requestAccountLink({headers:{'x-forwarded-for':'uncertain-a'}},'verify',email);await received;
+ // Simulate the provider delivering before the sender observes a timeout.
+ await consumeAccountLink('verify',raw,'',{});release();assert.deepEqual(await first,{accepted:false});
+ assert.equal((await pg.query('SELECT * FROM account_action_tokens WHERE user_id=$1',[id])).rows.length,0);
+ assert.ok((await pg.query('SELECT email_verified_at FROM app_users WHERE id=$1',[id])).rows[0].email_verified_at);
+ await pg.query('UPDATE app_users SET email_verified_at=NULL WHERE id=$1',[id]);await pg.exec('DELETE FROM app_rate_limits');
+ let finishFirst,firstStarted;const blocked=new Promise(resolve=>{finishFirst=resolve});const firstReceived=new Promise(resolve=>{firstStarted=resolve});let oldToken,newToken,calls=0;
+ globalThis.fetch=async(_url,options)=>{const token=JSON.parse(options.body).text.match(/token=([a-f0-9]{64})/)[1];if(++calls===1){oldToken=token;firstStarted();await blocked;throw new Error('uncertain');}newToken=token;return {ok:true,json:async()=>({id:'accepted'})};};
+ try{const earlier=requestAccountLink({headers:{'x-forwarded-for':'uncertain-b'}},'verify',email);await firstReceived;assert.deepEqual(await requestAccountLink({headers:{'x-forwarded-for':'uncertain-c'}},'verify',email),{accepted:true});finishFirst();assert.deepEqual(await earlier,{accepted:false});
+ assert.notEqual(oldToken,newToken);assert.equal((await pg.query('SELECT token_hash FROM account_action_tokens WHERE user_id=$1',[id])).rows[0].token_hash,sha(newToken));
+ await assert.rejects(()=>consumeAccountLink('verify',oldToken,'',{}));await consumeAccountLink('verify',newToken,'',{});
+ }finally{finishFirst();globalThis.fetch=originalFetch;}
+});
+
+test('invalid origin configuration does not replace an existing account link',async()=>{
+ const {requestAccountLink}=await import('../server/account-links.mjs');const id=owner.value.account.serverUserId,raw='a'.repeat(64);
+ await pg.exec('DELETE FROM app_rate_limits');await pg.query("INSERT INTO account_action_tokens(user_id,purpose,token_hash,expires_at) VALUES($1,'reset',$2,now()+interval '5 minutes') ON CONFLICT(user_id,purpose) DO UPDATE SET token_hash=excluded.token_hash,expires_at=excluded.expires_at",[id,sha(raw)]);
+ const origin=process.env.APP_ORIGIN;try{process.env.APP_ORIGIN='http://invalid.example';await assert.rejects(()=>requestAccountLink({headers:{'x-forwarded-for':'invalid-origin'}},'reset',registration.email));assert.equal((await pg.query("SELECT token_hash FROM account_action_tokens WHERE user_id=$1 AND purpose='reset'",[id])).rows[0].token_hash,sha(raw));}
+ finally{process.env.APP_ORIGIN=origin;}
 });
