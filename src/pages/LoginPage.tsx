@@ -16,6 +16,7 @@ import './auth.css';
 import './login.css';
 import { Wordmark } from './HomePage';
 import './login-editorial.css';
+import Picture from '../components/Picture';
 
 type Props = {
   account: InvestmentAccount | null;
@@ -335,7 +336,7 @@ export default function LoginPage({ account, onAccount, onBack, onComplete, onGo
   return (
     <div className="login-shell">
       <aside className="login-panel editorial-panel">
-        <img className="login-editorial-photo" src="/assets/new-york-flatiron.jpg" alt="New York’s Flatiron Building, looking upward" />
+        <Picture className="login-editorial-photo" name="/assets/new-york-flatiron" fallback="/assets/new-york-flatiron.jpg" widths={[1600]} alt="New York’s Flatiron Building, looking upward" loading="eager" fetchPriority="low" />
         <header className="login-panel-top">
           <button type="button" className="login-brand" onClick={onBack} aria-label="Back to Invemon website"><Wordmark light /></button>
           <button type="button" className="login-website-link" onClick={onBack}><Icon name="arrowLeft" size={15} /> Back to website</button>

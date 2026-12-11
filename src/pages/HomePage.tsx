@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import Icon from '../components/Icon';
 import './home.css';
 import { MobileShowcase, OriginalPhotography } from '../components/VisualSections';
+import Picture from '../components/Picture';
 
 type Props = { onSignup: () => void; onLogin: () => void; onExplore: () => void; onSupport: () => void };
 const regions = {
@@ -37,7 +38,7 @@ export default function HomePage({ onSignup, onLogin, onExplore, onSupport }: Pr
     <main id="iv-main">
       <section className="iv-hero iv-container">
         <div className="iv-hero-copy"><div className="iv-eyebrow"><span /> YOUR AMBITION. A WORLD OF OPPORTUNITY.</div><h1>Build wealth.<br />Keep your<br /><em>world open.</em></h1><p>Invest in the US and look beyond. Bring your investments, your goals, and a global perspective together in one considered place.</p><div className="iv-hero-actions"><button className="iv-btn" onClick={onSignup}>Start your journey <Icon name="arrow" size={18} /></button><button className="iv-text-btn" onClick={onExplore}>Explore the platform <Icon name="external" size={16} /></button></div><div className="iv-hero-footnote"><Icon name="shield" size={17} /> Built for the long view. Not the next hype cycle.</div></div>
-        <div className="iv-hero-art"><img className="iv-hero-phone-original" src="/assets/Phone-Preview-2-B2GNQEM.png" alt="Invemon mobile app concept displaying portfolio performance and an investment watchlist on two phones" width="482" height="818" fetchPriority="high" /></div>
+        <div className="iv-hero-art"><Picture className="iv-hero-phone-original" name="/assets/Phone-Preview-2-B2GNQEM" fallback="/assets/Phone-Preview-2-B2GNQEM.png" widths={[560]} alt="Invemon mobile app concept displaying portfolio performance and an investment watchlist on two phones" width={482} height={818} fetchPriority="high" /></div>
       </section>
       <section className="iv-principles iv-container" aria-label="Our principles"><div><span>01</span><p>A global outlook.<small>US markets and beyond.</small></p></div><div><span>02</span><p>Your goals, in focus.<small>A clear view of your investments.</small></p></div><div><span>03</span><p>Clarity comes first.<small>Understand before you invest.</small></p></div></section>
       <MobileShowcase onExplore={onExplore} />

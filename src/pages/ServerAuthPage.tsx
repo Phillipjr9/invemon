@@ -5,6 +5,7 @@ import TurnstileChallenge, {type ChallengeHandle} from '../components/TurnstileC
 import PasswordInput from '../components/PasswordInput';
 import policies from '../../shared/legal-policies.json';
 import './legal-page.css';
+import Picture from '../components/Picture';
 import { useState, type FormEvent } from 'react';
 import { accountAction,api } from '../services/api';
 import type { InvestmentAccount } from '../components/Dialogs';
@@ -72,7 +73,7 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
   {captcha.status==='unavailable'&&<p role="alert">Bot verification is unavailable. Please try again later.</p>}
  </>;
  return <div className="login-shell server-auth"><aside className="login-panel editorial-panel">
-  <img className="login-editorial-photo" src="/assets/new-york-flatiron.jpg" alt="New York’s Flatiron Building, looking upward" />
+  <Picture className="login-editorial-photo" name="/assets/new-york-flatiron" fallback="/assets/new-york-flatiron.jpg" widths={[1600]} alt="New York’s Flatiron Building, looking upward" loading="eager" fetchPriority="low" />
   <header className="login-panel-top"><button type="button" onClick={onBack} aria-label="Back to website"><Wordmark light /></button></header>
   <div className="login-editorial-copy"><span className="login-editorial-kicker">A LONGER-TERM PERSPECTIVE</span><h2>Great things<br />are built<br /><em>over time.</em></h2><p>Your own space to explore a more considered approach.</p></div>
  </aside><main className="login-main"><div className="login-form-wrap"><section className="login-section">
