@@ -24,7 +24,7 @@ async function loadReport(){
  if(!Array.isArray(report.metricHeaders)||expected.some((name,i)=>report.metricHeaders[i]?.name!==name)||report.metricHeaders.length!==3||report.rows!==undefined&&!Array.isArray(report.rows)||report.rows?.length>1)throw new HttpError(503,'Google Analytics returned an invalid report.');
  const values=report.rows?.[0]?.metricValues;
  if(report.rows?.length&&(!Array.isArray(values)||values.length!==3||values.some(v=>typeof v.value!=='string'||!/^\d+$/.test(v.value))))throw new HttpError(503,'Google Analytics returned an invalid report.');
- return {activeUsers:values?.[0]?.value??'0',sessions:values?.[1]?.value??'0',pageViews:values?.[2]?.value??'0',days:30,timezone:typeof report.metadata?.timeZone==='string'?report.metadata.timeZone:null,subjectToThresholding:report.metadata?.subjectToThresholding===true,sampled:Array.isArray(report.metadata?.samplingMetadatas)&&report.metadata.samplingMetadatas.length>0,asOf:new Date().toISOString()};
+ return {activeUsers:values?.[0]?.value??'0',sessions:values?.[1]?.value??'0',pageViews:values?.[2]?.value??'0',days:30,timezone:typeof report.metadata?.timeZone==='string'?report.metadata.timeZone:null,subjectToThresholding:report.metadata?.subjectToThresholding===true,aggregated:Array.isArray(report.metadata?.samplingMetadatas)&&report.metadata.samplingMetadatas.length>0,asOf:new Date().toISOString()};
 }
 export async function websiteTraffic(){
  if(cached&&Date.now()-cached.at<CACHE_MS){if(cached.error)throw new HttpError(503,cached.error);return cached.value;}

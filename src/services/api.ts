@@ -1,5 +1,5 @@
 import type { InvestmentAccount } from '../components/Dialogs';
-// Customer accounts always use server authentication. Legacy demo mode is not routable.
+// Customer accounts always use server authentication. Legacy local mode is not routable.
 export const SERVER_ACCOUNTS = true;
 export async function api<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
  const response = await fetch(`/api/${path}`, { method, credentials: 'same-origin', headers: data === undefined ? {} : { 'Content-Type': 'application/json' }, body: data === undefined ? undefined : JSON.stringify(data) });

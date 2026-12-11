@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEve
 import Icon from '../components/Icon';
 import type { InvestmentAccount } from '../components/Dialogs';
 import {
-  GOOGLE_DEMO_ACCOUNTS,
+  GOOGLE_LOCAL_ACCOUNTS,
   decodeJwtPayload,
   evaluatePassword,
   findRegisteredUser,
@@ -606,7 +606,7 @@ export default function LoginPage({ account, onAccount, onBack, onComplete, onGo
               </div>
 
               <p className="login-security-note">
-                <Icon name="lock" size={14} /> Product preview. Use sample details, not a password you use elsewhere.
+                <Icon name="lock" size={14} /> Product preview. Use test details, not a password you use elsewhere.
               </p>
             </section>
           )}
@@ -614,7 +614,7 @@ export default function LoginPage({ account, onAccount, onBack, onComplete, onGo
 
         <footer className="login-legal">
           <span>© 2026 Invemon</span>
-          <span>Sample environment · No real-money investing</span>
+          <span>Preview environment</span>
         </footer>
       </main>
 
@@ -626,7 +626,7 @@ export default function LoginPage({ account, onAccount, onBack, onComplete, onGo
               <h3 id="login-chooser-title">Sign in with Google</h3>
               <p>Choose an account to continue to <strong>Invemon Wealth</strong></p>
             </div>
-            {GOOGLE_DEMO_ACCOUNTS.map(item => (
+            {GOOGLE_LOCAL_ACCOUNTS.map(item => (
               <button key={item.email} type="button" className="chooser-account" onClick={() => signInWithGoogleProfile(item)}>
                 <span className="chooser-avatar">{item.avatar}</span>
                 <span>

@@ -1820,7 +1820,7 @@
 :root[data-theme="dark"] .crypto-shortcut p {
     color: #a3b79e
 }
-:root[data-theme="dark"] .db-simulation-note {
+:root[data-theme="dark"] .db-portfolio-note {
     color: #a3b79e !important
 }
 :root[data-theme="dark"] .crypto-overview-link {
@@ -1863,7 +1863,7 @@
     background: #18241e;
     border: 1px solid #364a3c
 }
-:root[data-theme="dark"] .iv-sample {
+:root[data-theme="dark"] .iv-preview {
     color: #a3b79e;
     background: #141f1a
 }
@@ -2302,17 +2302,17 @@
 :root[data-theme="dark"] .db-editorial .db-btn.lime {
     border-color: #465e4c
 }
-:root[data-theme="dark"] .db-sample-notice {
+:root[data-theme="dark"] .db-illustrative-notice {
     color: #a3b79e;
     border-bottom: 1px solid #364a3c
 }
-:root[data-theme="dark"] .db-sample-notice>span:first-child {
+:root[data-theme="dark"] .db-illustrative-notice>span:first-child {
     color: #a3b79e
 }
-:root[data-theme="dark"] .db-sample-notice i {
+:root[data-theme="dark"] .db-illustrative-notice i {
     background: #344c39
 }
-:root[data-theme="dark"] .db-sample-notice>span:last-child {
+:root[data-theme="dark"] .db-illustrative-notice>span:last-child {
     color: #a3b79e
 }
 :root[data-theme="dark"] .db-editorial .db-card {
@@ -2328,7 +2328,7 @@
 :root[data-theme="dark"] .db-portfolio-heading i {
     background: #344c39
 }
-:root[data-theme="dark"] .db-sample-label {
+:root[data-theme="dark"] .db-illustrative-label {
     color: #a3b79e;
     background: #141f1a
 }
@@ -2526,7 +2526,7 @@
     color: #a3b79e;
     background: #344c3944
 }
-:root[data-theme="dark"] .db-editorial .db-simulation-note {
+:root[data-theme="dark"] .db-editorial .db-portfolio-note {
     color: #a3b79e
 }
 :root[data-theme="dark"] .db-editorial .db-wealth-bar-wrap {
@@ -2762,7 +2762,7 @@
 :root[data-theme="dark"] .db-editorial .db-subbar-description {
     color: #a3b79e
 }
-:root[data-theme="dark"] .db-editorial .db-sample-notice p {
+:root[data-theme="dark"] .db-editorial .db-illustrative-notice p {
     color: #a3b79e
 }
 :root[data-theme="dark"] .db-editorial .db-recurring-link {
@@ -3193,17 +3193,17 @@
 :root[data-theme="dark"] .funding-network-note strong {
     color: #f0a093
 }
-:root[data-theme="dark"] .funding-sample-wallet {
+:root[data-theme="dark"] .funding-test-wallet {
     border: 1px dashed #364a3c;
     background: #141f1a
 }
-:root[data-theme="dark"] .funding-sample-wallet>span {
+:root[data-theme="dark"] .funding-test-wallet>span {
     color: #a3b79e
 }
-:root[data-theme="dark"] .funding-sample-wallet code {
+:root[data-theme="dark"] .funding-test-wallet code {
     color: #a3b79e
 }
-:root[data-theme="dark"] .funding-sample-wallet p,:root[data-theme="dark"] .funding-sample-wallet small {
+:root[data-theme="dark"] .funding-test-wallet p,:root[data-theme="dark"] .funding-test-wallet small {
     color: #a3b79e
 }
 :root[data-theme="dark"] .db-modal.tx-sheet .funding-fields .db-field input {
@@ -3214,12 +3214,12 @@
 :root[data-theme="dark"] .db-modal.tx-sheet .funding-fields .db-field input:focus {
     border-color: #465e4c
 }
-:root[data-theme="dark"] .funding-sample-button {
+:root[data-theme="dark"] .funding-test-button {
     color: #a3b79e;
     border: 1px solid #364a3c;
     background: #141f1a
 }
-:root[data-theme="dark"] .funding-sample-button:hover {
+:root[data-theme="dark"] .funding-test-button:hover {
     background: #141f1a
 }
 :root[data-theme="dark"] .funding-format-note {

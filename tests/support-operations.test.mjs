@@ -31,7 +31,7 @@ test('support requires sessions, isolates owners and ignores client role claims'
  owner=await call(auth,{data:{action:'register',policyVersion:policyBundle.version,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,name:'Owner',email:'owner@example.com',password}});
  other=await call(auth,{data:{action:'register',policyVersion:policyBundle.version,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,name:'Other',email:'other@example.com',password}});
  agent=await call(auth,{data:{action:'register',policyVersion:policyBundle.version,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,name:'Agent',email:'agent@example.com',password}});
- const created=await call(auth,{cookie:owner.cookie,data:{action:'support',subject:'Cannot save workspace',message:'My sample workspace save failed.'}});id=created.value.id;
+ const created=await call(auth,{cookie:owner.cookie,data:{action:'support',subject:'Cannot save workspace',message:'My workspace save failed.'}});id=created.value.id;
  assert.equal((await call(support,{method:'GET'})).status,401);
  assert.equal((await call(support,{method:'GET',cookie:other.cookie,query:{id}})).status,404);
  assert.deepEqual((await call(support,{method:'GET',cookie:other.cookie})).value.tickets,[]);

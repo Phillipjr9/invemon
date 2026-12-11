@@ -106,7 +106,7 @@ test('password change requires old password and revokes every session',async()=>
 test('account deletion cascades data and revokes access; auth rate limiting',async()=>{
  assert.equal((await call(auth,{cookie:owner.cookie,data:{action:'delete',currentPassword:'new long password!'}})).status,200);
  assert.equal((await call(workspace,{method:'GET',cookie:owner.cookie})).status,401);
- assert.equal((await pg.query('SELECT * FROM demo_workspaces')).rows.length,0);
+ assert.equal((await pg.query('SELECT * FROM activity_workspaces')).rows.length,0);
  assert.equal((await pg.query('SELECT * FROM support_requests')).rows.length,0);
  assert.equal((await pg.query('SELECT * FROM email_outbox WHERE user_id=$1',[owner.value.account.serverUserId])).rows.length,0);
  await pg.query("INSERT INTO app_rate_limits(key,hits,expires_at) SELECT key,100,expires_at FROM app_rate_limits LIMIT 1 ON CONFLICT(key) DO UPDATE SET hits=100");

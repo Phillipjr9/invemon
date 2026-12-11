@@ -106,7 +106,7 @@ export const PLAN_TIERS = [
   { id: 'Elite', price: '$24.99', period: '/mo', highlight: 'Dedicated advisor · VIP access' },
 ];
 
-export const GOOGLE_DEMO_ACCOUNTS = [
+export const GOOGLE_LOCAL_ACCOUNTS = [
   { name: 'Alex Morgan', email: 'alex.morgan@gmail.com', avatar: 'AM', role: 'Private Wealth Client · Pro Plan' },
   { name: 'Jordan Taylor', email: 'jordan.taylor@gmail.com', avatar: 'JT', role: 'Portfolio Member · Elite Plan' },
 ];

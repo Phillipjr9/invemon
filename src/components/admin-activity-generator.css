@@ -1,0 +1,24 @@
+.admin-activity-generator{border-top:1px solid var(--ad-border);margin-top:24px;padding-top:20px}
+.admin-activity-generator summary{cursor:pointer;font-size:13px;font-weight:600}
+.admin-activity-generator>p{font-size:12px;line-height:1.9;margin:12px 0}
+.admin-activity-generator form{margin-top:16px}
+.admin-activity-generator fieldset{display:grid;gap:16px}
+.admin-activity-generator fieldset>label{display:grid;gap:6px;font-size:12px}
+.admin-activity-generator input,.admin-activity-generator select,.admin-activity-generator textarea{width:100%;padding:9px 10px;border:1px solid var(--ad-border);border-radius:5px;background:var(--ad-bg,transparent);color:inherit;font:inherit}
+.admin-activity-generator .admin-generator-ack{display:flex;align-items:flex-start;gap:10px;line-height:1.8}
+.admin-activity-generator .admin-generator-ack input{width:auto;flex-shrink:0;margin-top:3px}
+.admin-activity-generator fieldset>.db-btn{justify-self:start}
+.admin-activity-generator :is([role=alert],[role=status],.flow-success){border:1px solid var(--ad-border);border-radius:7px;padding:12px;font-size:12px;line-height:1.8;margin:12px 0}
+.admin-generator-result{margin-top:18px;border:1px solid var(--ad-border);border-radius:7px;padding:14px}
+.admin-generator-result h4{margin:0 0 8px;font-size:13px}
+.admin-generator-result ol{list-style:none;margin:10px 0;padding:0;display:grid;gap:6px}
+.admin-generator-result li{display:grid;grid-template-columns:1.4fr 1fr auto auto;gap:10px;align-items:center;font-size:12px;padding:6px 0;border-bottom:1px solid var(--ad-border)}
+.admin-generator-result li span{color:var(--ad-muted,#64748b)}
+.admin-generator-result li em{font-style:normal;font-weight:600}
+.admin-generator-result li small{font-size:11px;color:var(--ad-muted,#64748b)}
+.admin-generator-history{list-style:none;margin:10px 0 0;padding:0}
+.admin-generator-history li{border-bottom:1px solid var(--ad-border);padding:12px 0;font-size:12px;line-height:1.8}
+.admin-generator-history li>strong{display:block}
+.admin-generator-history li>small{display:block;color:var(--ad-muted,#64748b);overflow-wrap:anywhere}
+.admin-generator-history li>p{margin:4px 0}
+@media(max-width:620px){.admin-generator-result li{grid-template-columns:1fr auto;row-gap:2px}.admin-generator-result li small{grid-column:1/-1}}

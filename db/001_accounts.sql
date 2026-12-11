@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS app_sessions (
  created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL
 );
 CREATE INDEX IF NOT EXISTS app_sessions_user_idx ON app_sessions(user_id);
-CREATE TABLE IF NOT EXISTS demo_workspaces (
+CREATE TABLE IF NOT EXISTS activity_workspaces (
  user_id uuid PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
  revision integer NOT NULL DEFAULT 1, snapshot jsonb NOT NULL,
  updated_at timestamptz NOT NULL DEFAULT now()
@@ -26,6 +26,6 @@ CREATE TABLE IF NOT EXISTS security_events (
  id uuid PRIMARY KEY, user_id uuid REFERENCES app_users(id) ON DELETE CASCADE,
  action text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
 );
--- These tables intentionally store an editable SIMULATION snapshot, not a
+-- These tables intentionally store an editable workspace snapshot, not a
 -- financial ledger. Live brokerage/bank/crypto operations must use a separate
 -- provider-authoritative, reconciled ledger and are not enabled by this migration.
