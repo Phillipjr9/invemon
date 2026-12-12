@@ -21,4 +21,5 @@ import notifications from '../server/routes/notifications.mjs';
 import support from '../server/routes/support.mjs';
 import withdrawals from '../server/routes/withdrawals.mjs';
 import workspace from '../server/routes/workspace.mjs';
-export default createApiRouter({news,team,communications,'inventory-trading':inventoryTrading,'order-worker':orderWorker,orders,activity,account,admin,balances,'email-dispatch':emailDispatch,'funding-ipn':fundingIpn,funding,goals,health,maintenance,mfa,notifications,support,withdrawals,workspace});
+import events from '../server/routes/events.mjs';
+export default createApiRouter({news,team,communications,'inventory-trading':inventoryTrading,'order-worker':orderWorker,orders,activity,account,admin,balances,'email-dispatch':emailDispatch,'funding-ipn':fundingIpn,funding,goals,health,maintenance,mfa,notifications,support,withdrawals,workspace,events});
