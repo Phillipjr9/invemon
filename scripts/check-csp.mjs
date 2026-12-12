@@ -12,6 +12,14 @@ const csp = config.headers
 
 if (!csp) throw new Error('vercel.json has no Content-Security-Policy header');
 
+// A policy without semicolons is a single malformed directive: the browser
+// enforces only the first token and blocks every external script.
+if (!csp.includes(';')) {
+  throw new Error(
+    'Content-Security-Policy has no semicolon separators, so it parses as one directive. Directives must be "; " separated.',
+  );
+}
+
 const inline = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)];
 if (!inline.length) {
   console.log('No inline scripts in dist/index.html — CSP needs no hash.');
