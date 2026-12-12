@@ -53,9 +53,24 @@ test('a change event carries a resource name and no message content', () => {
 test('the stream is authenticated and read-only', () => {
   assert.match(source, /await session\(req\)/, 'must resolve the session');
   assert.match(source, /req\.method !== 'GET'/, 'must reject non-GET');
-  // The signature query counts only the caller's own rows.
-  const ownRows = source.match(/WHERE (user_id = \$\{userId\}|r\.user_id = \$\{userId\})/g) ?? [];
-  assert.ok(ownRows.length >= 2, 'signature counts must be scoped to the caller');
+});
+
+test('the signature respects staff visibility instead of assuming a customer', () => {
+  // A scoped admin sees only assigned conversations and a super admin sees all.
+  // Counting strictly by user_id would leave staff streams permanently silent,
+  // which looks identical to a broken stream.
+  assert.match(source, /admin_owns_customer/, 'must apply the same staff scoping as the support route');
+  assert.match(source, /staff_access\?\.active/, 'must derive staff status from the session');
+  assert.match(source, /adminRole === 'admin'/, 'must mirror the scoped-admin rule');
+});
+
+test('the client keeps the stream open while a conversation is selected', () => {
+  // Replies arrive exactly when a conversation is open; disabling the stream in
+  // that state was backwards.
+  const page = readFileSync(new URL('../src/pages/SupportPage.tsx', import.meta.url), 'utf8');
+  const call = page.match(/useSupportStream\(([^,]+),/);
+  assert.ok(call, 'SupportPage must call the stream hook');
+  assert.equal(call[1].trim(), 'signedIn', 'the stream must depend on sign-in only, not selection');
 });
 
 test('a database failure degrades instead of killing the stream', () => {

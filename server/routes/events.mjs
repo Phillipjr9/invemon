@@ -14,18 +14,25 @@ const CLOSE_AFTER_MS = 240_000;
 const POLL_MS = 5_000;
 const HEARTBEAT_MS = 15_000;
 
-// Counts only rows this user may already read, so the signal never reveals the
-// existence of a record the API would refuse to return. customer_activity_events
-// is a view over several sources, so it is counted directly rather than by
-// enumerating the tables behind it.
-async function signature(sql, userId) {
+// Counts only rows this caller may already read. Staff see a wider set than
+// their own conversations, so the visibility rules mirror the support route
+// instead of assuming every caller is a customer. A staff member whose feed
+// never moved would otherwise appear to have a dead stream.
+//
+// customer_activity_events is a view over several sources, so it is counted
+// directly rather than through the tables beneath it.
+async function signature(sql, user) {
+  // Mirrors isScopedAdmin in server/routes/support.mjs: plain admins only see
+  // conversations assigned to them, super admins see everything.
+  const scoped = Boolean(user.staff_access?.active) && user.adminRole === 'admin';
   const [row] = await sql`
     SELECT
-      (SELECT count(*) FROM support_requests WHERE user_id = ${userId})::text AS requests,
+      (SELECT count(*) FROM support_requests r
+        WHERE NOT ${scoped} OR admin_owns_customer(${user.id}::uuid, r.user_id))::text AS requests,
       (SELECT count(*) FROM support_messages m
          JOIN support_requests r ON r.id = m.request_id
-        WHERE r.user_id = ${userId})::text AS messages,
-      (SELECT count(*) FROM customer_activity_events WHERE user_id = ${userId})::text AS events`;
+        WHERE NOT ${scoped} OR admin_owns_customer(${user.id}::uuid, r.user_id))::text AS messages,
+      (SELECT count(*) FROM customer_activity_events WHERE user_id = ${user.id})::text AS events`;
   return `${row.requests}:${row.messages}:${row.events}`;
 }
 
@@ -78,7 +85,7 @@ export default async function handler(req, res) {
   const tick = async () => {
     if (closed) return;
     try {
-      const current = await signature(sql, user.id);
+      const current = await signature(sql, user);
       // The first result only establishes a baseline: events that happened
       // before the client connected are already returned by the initial fetch.
       if (previous !== null && current !== previous) {

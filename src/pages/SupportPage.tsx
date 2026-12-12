@@ -28,7 +28,7 @@ export default function SupportPage({signedIn,onBack,onLogin,isAdmin=false}:{sig
  useEffect(()=>{const warn=(event:BeforeUnloadEvent)=>{if(dirty){event.preventDefault();event.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
  // A change signal only triggers the same refetch the poller performs, so
  // the stream improves latency without changing how data is loaded.
- const streamState = useSupportStream(signedIn && !selected, () => setReload(value => value + 1));
+ const streamState = useSupportStream(signedIn, () => setReload(value => value + 1));
  useEffect(()=>{
   if(!signedIn)return;
   let active=true,inFlight=false;setLoading(true);
