@@ -28,6 +28,7 @@ type Props = {
   view: CryptoView;
   onViewChange: (view: CryptoView) => void;
   onTradeIntent: (intent:'invest'|'swap'|'sell',assetSymbol:string) => void;
+  displayOnly?: boolean;
 };
 
 const PAGE_SIZE = 20;
@@ -97,8 +98,9 @@ function HistoryChart({ data, period }: { data: CryptoHistoryPoint[]; period: Cr
   );
 }
 
-function CryptoDetail({ asset, quote, favorite, onToggle, onClose, onQuote, onTradeIntent, embedded = false }: {
+function CryptoDetail({ asset, quote, favorite, onToggle, onClose, onQuote, onTradeIntent, embedded = false, displayOnly = false }: {
   embedded?: boolean;
+  displayOnly?: boolean;
   asset: CryptoAsset;
   quote: CryptoQuote | undefined;
   favorite: boolean;
@@ -176,7 +178,7 @@ function CryptoDetail({ asset, quote, favorite, onToggle, onClose, onQuote, onTr
         <div className="crypto-detail-chart-head"><h3>Price history</h3><div className="crypto-periods" aria-label="Price history period">{PERIODS.map(item => <button key={item} className={period === item ? 'is-active' : ''} aria-pressed={period === item} onClick={() => setPeriod(item)}>{item}</button>)}</div></div>
         {historyLoading ? <div className="crypto-chart-placeholder"><span className="crypto-spinner" /> Loading price history</div> : historyError ? <div className="crypto-chart-placeholder"><span>{historyError}</span><button onClick={() => setHistoryRetry(value => value + 1)}>Retry</button></div> : history.length ? <HistoryChart key={`${asset.id}-${period}`} data={history} period={period} /> : <div className="crypto-chart-placeholder">No price history is available for this asset.</div>}
         <MarketChart key={asset.id} symbol={asset.symbol} coinId={asset.id} /><div className="crypto-metrics"><div><span>Market cap</span><strong>{formatCryptoCompact(quote?.marketCap ?? null)}</strong></div><div><span>24h volume</span><strong>{formatCryptoCompact(quote?.volume24h ?? null)}</strong></div><div><span>7d change</span><strong><Change value={quote?.change7d ?? null} /></strong></div><div><span>All-time high</span><strong>{formatCryptoPrice(quote?.athPrice ?? null)}</strong></div></div>
-        <section className="crypto-market-trading" aria-label="Internal trading actions"><div><h3>Trade this asset internally</h3><p>Actions use Invemon’s configured business inventory and quote. Internal trades do not send crypto on-chain.</p></div><div className="crypto-market-trade-buttons"><button type="button" disabled={!asset.active} onClick={()=>onTradeIntent('invest',asset.symbol)}>Invest</button><button type="button" disabled={!asset.active} onClick={()=>onTradeIntent('swap',asset.symbol)}>Swap</button><button type="button" disabled={!asset.active} onClick={()=>onTradeIntent('sell',asset.symbol)}>Sell</button></div></section><div className="crypto-detail-actions"><button className={`crypto-primary ${favorite ? 'is-saved' : ''}`}  onClick={onToggle}><Icon name="star" size={16} /> {favorite ? 'Remove from watchlist' : 'Add to watchlist'}</button><a href={`https://coinpaprika.com/coin/${encodeURIComponent(asset.id)}/`} target="_blank" rel="noreferrer">View on CoinPaprika <Icon name="external" size={15} /></a></div>
+        {!displayOnly&&<section className="crypto-market-trading" aria-label="Internal trading actions"><div><h3>Trade this asset internally</h3><p>Actions use Invenmon’s configured business inventory and quote. Internal trades do not send crypto on-chain.</p></div><div className="crypto-market-trade-buttons"><button type="button" disabled={!asset.active} onClick={()=>onTradeIntent('invest',asset.symbol)}>Invest</button><button type="button" disabled={!asset.active} onClick={()=>onTradeIntent('swap',asset.symbol)}>Swap</button><button type="button" disabled={!asset.active} onClick={()=>onTradeIntent('sell',asset.symbol)}>Sell</button></div></section>}<div className="crypto-detail-actions"><button className={`crypto-primary ${favorite ? 'is-saved' : ''}`}  onClick={onToggle}><Icon name="star" size={16} /> {favorite ? 'Remove from watchlist' : 'Add to watchlist'}</button><a href={`https://coinpaprika.com/coin/${encodeURIComponent(asset.id)}/`} target="_blank" rel="noreferrer">View on CoinPaprika <Icon name="external" size={15} /></a></div>
         <p className="crypto-detail-disclaimer">{updatedText ? `Price last updated ${updatedText}. ` : ''}Trading availability is controlled separately in your account.</p>
       </div>
     </div>
@@ -184,7 +186,7 @@ function CryptoDetail({ asset, quote, favorite, onToggle, onClose, onQuote, onTr
   return embedded ? content : createPortal(content, document.body);
 }
 
-export default function CryptoMarket({ favorites, onToggleFavorite, view, onViewChange, onTradeIntent }: Props) {
+export default function CryptoMarket({ favorites, onToggleFavorite, view, onViewChange, onTradeIntent, displayOnly = false }: Props) {
   const [assets, setAssets] = useState<CryptoAsset[]>([]);
   const [quotes, setQuotes] = useState<Map<string, CryptoQuote>>(new Map());
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -289,7 +291,7 @@ export default function CryptoMarket({ favorites, onToggleFavorite, view, onView
 
       {(selected || assets.find(asset=>asset.id==='btc-bitcoin'&&asset.active) || assets.find(asset=>asset.active)) && (()=>{
         const chartAsset = selected || assets.find(asset=>asset.id==='btc-bitcoin'&&asset.active) || assets.find(asset=>asset.active)!;
-        return <section className="crypto-primary-chart" aria-label="Crypto research workspace"><div className="crypto-workspace-heading"><div><span className="crypto-kicker">MARKET RESEARCH</span><h3>A clearer view of every move.</h3><p>Select an asset below to explore its price history. All values are in USD.</p></div><div className="crypto-workspace-controls"><label>Chart asset<select aria-label="Chart asset" value={chartAsset.id} onChange={event=>{const asset=assets.find(item=>item.id===event.target.value);if(asset)setSelected(asset);}}>{!assets.filter(item=>item.active).slice(0,100).some(item=>item.id===chartAsset.id)&&<option value={chartAsset.id}>{chartAsset.name} · {chartAsset.symbol}</option>}{assets.filter(item=>item.active).slice(0,100).map(item=><option key={item.id} value={item.id}>{item.name} · {item.symbol}</option>)}</select></label><a href="#crypto-directory-title">Browse all assets <Icon name="arrow" size={16}/></a></div></div><CryptoDetail embedded key={chartAsset.id} asset={chartAsset} quote={quotes.get(chartAsset.id)} favorite={favoriteIds.has(chartAsset.id)} onToggle={()=>onToggleFavorite(chartAsset.id)} onClose={closeDetail} onQuote={receiveQuote} onTradeIntent={onTradeIntent}/></section>;
+        return <section className="crypto-primary-chart" aria-label="Crypto research workspace"><div className="crypto-workspace-heading"><div><span className="crypto-kicker">MARKET RESEARCH</span><h3>A clearer view of every move.</h3><p>Select an asset below to explore its price history. All values are in USD.</p></div><div className="crypto-workspace-controls"><label>Chart asset<select aria-label="Chart asset" value={chartAsset.id} onChange={event=>{const asset=assets.find(item=>item.id===event.target.value);if(asset)setSelected(asset);}}>{!assets.filter(item=>item.active).slice(0,100).some(item=>item.id===chartAsset.id)&&<option value={chartAsset.id}>{chartAsset.name} · {chartAsset.symbol}</option>}{assets.filter(item=>item.active).slice(0,100).map(item=><option key={item.id} value={item.id}>{item.name} · {item.symbol}</option>)}</select></label><a href="#crypto-directory-title">Browse all assets <Icon name="arrow" size={16}/></a></div></div><CryptoDetail embedded key={chartAsset.id} asset={chartAsset} quote={quotes.get(chartAsset.id)} favorite={favoriteIds.has(chartAsset.id)} onToggle={()=>onToggleFavorite(chartAsset.id)} onClose={closeDetail} onQuote={receiveQuote} onTradeIntent={onTradeIntent} displayOnly={displayOnly}/></section>;
       })()}
 
       <section className="crypto-directory" aria-labelledby="crypto-directory-title">
