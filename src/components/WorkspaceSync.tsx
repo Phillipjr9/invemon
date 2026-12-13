@@ -21,7 +21,7 @@ export default function WorkspaceSync<T>({ snapshot, onRestore }: Props<T>) {
   catch (err) { setMessage(err instanceof Error ? err.message : 'Load failed.'); } finally { setBusy(false); }
  }
  return <section className="db-card db-span-4"><div className="db-card-head"><h2>Cloud workspace</h2></div>
-  <p className="db-small db-muted">Explicit save/load prevents silently overwriting another device. This stores workspace data, not financial balances. Market-directory favorites and appearance remain device-local.</p>
+  <p className="db-small db-muted">Explicit save/load prevents silently overwriting another device. Market-directory favorites and appearance remain device-local.</p>
   <p role="status" className="db-small" style={{ marginTop: 12 }}>{message}</p>
   <div className="db-btn-row" style={{ marginTop: 16 }}><button type="button" className="db-btn" disabled={busy || revision === null} onClick={() => void save()}>Save to cloud</button><button type="button" className="db-btn" disabled={busy} onClick={() => void load()}>Load cloud copy</button><button type="button" className="db-btn" onClick={() => downloadJson('invemon-local-workspace.json', snapshot)}>Export local workspace</button></div>
  </section>;
