@@ -112,6 +112,50 @@ test('the request is capped at five suggestions', async () => {
   assert.equal(limit, '5', 'must request at most five suggestions');
 });
 
+test('multi-valued filter parameters are repeated, never comma-joined', async () => {
+  // Photon declares layer as multi-valued: ?layer=a&layer=b. Sending
+  // ?layer=a,b returns 400 "Invalid layer", which looks like a malformed query
+  // rather than a rejected filter. This shipped once and every lookup failed.
+  const original = globalThis.fetch;
+  let requested = '';
+  globalThis.fetch = url => {
+    requested = String(url);
+    return Promise.resolve({ ok: true, json: async () => ({ features: [] }) });
+  };
+  try {
+    await suggestAddresses('1035 Main Street');
+  } finally {
+    globalThis.fetch = original;
+  }
+  const url = new URL(requested);
+  const layers = url.searchParams.getAll('layer');
+  assert.ok(layers.length > 1, 'layer must be sent once per value');
+  for (const layer of layers) {
+    assert.ok(!layer.includes(','), `layer value must not be comma-joined: ${layer}`);
+  }
+  assert.deepEqual(layers.sort(), ['house', 'locality', 'street']);
+});
+
+test('only documented Photon parameters are sent', async () => {
+  // An invented parameter is either ignored or, worse, rejected. Keep the
+  // request to what the API documents.
+  const original = globalThis.fetch;
+  let requested = '';
+  globalThis.fetch = url => {
+    requested = String(url);
+    return Promise.resolve({ ok: true, json: async () => ({ features: [] }) });
+  };
+  try {
+    await suggestAddresses('1035 Main Street');
+  } finally {
+    globalThis.fetch = original;
+  }
+  const allowed = new Set(['q', 'limit', 'layer']);
+  for (const key of new URL(requested).searchParams.keys()) {
+    assert.ok(allowed.has(key), `undocumented parameter sent: ${key}`);
+  }
+});
+
 test('the lookup is cancellable and honours the caller signal', () => {
   assert.match(source, /AbortController/, 'must abort slow lookups');
   assert.match(source, /timeout\.abort\(\)/, 'must time the request out');

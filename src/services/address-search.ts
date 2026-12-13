@@ -17,6 +17,9 @@ import type { SignupAddress } from '../utils/address';
 const ENDPOINT = 'https://photon.komoot.io/api/';
 export const MIN_QUERY_LENGTH = 3;
 const MAX_SUGGESTIONS = 5;
+// Street-level records and locality names only: postcodes, counties and
+// countries would otherwise dominate the list for a partial street query.
+const LAYERS = ['house', 'street', 'locality'];
 const TIMEOUT_MS = 6000;
 
 export type AddressSuggestion = { id: string; detail: string; address: SignupAddress };
@@ -85,13 +88,12 @@ export async function suggestAddresses(query: string, signal?: AbortSignal): Pro
   const text = query.trim();
   if (text.length < MIN_QUERY_LENGTH) return [];
 
-  const parameters = new URLSearchParams({
-    q: text,
-    limit: String(MAX_SUGGESTIONS),
-    // Restricts results to street-level records and places, so a postcode or a
-    // country name does not dominate the list.
-    layer: 'house,street,locality',
-  });
+  // layer is multi-valued and must be repeated. Comma-joining the values
+  // produces ?layer=house,street,locality, which Photon rejects with
+  // 400 "Invalid layer" - that shapes the failure as a bad query, not a
+  // rejected filter, so it is easy to mistake for a network problem.
+  const parameters = new URLSearchParams({ q: text, limit: String(MAX_SUGGESTIONS) });
+  for (const layer of LAYERS) parameters.append('layer', layer);
 
   // Photon has no per-response timeout, so an unresponsive server would leave
   // the field spinning. The abort controller in the caller also cancels a
