@@ -20,7 +20,9 @@ export default function PaperTradingWorkspace({accountId,instrument,onClearInstr
   return()=>controller.abort();
  },[instrument?.id,instrument?.symbol,instrument?.kind,refresh]);
  const qty=Number(quantity),notional=quote&&Number.isFinite(qty)&&qty>0?qty*quote.price:null;
- const quoteTime=quote?.observedAt?Date.parse(quote.observedAt):NaN,quoteStale=!quote||!Number.isFinite(quoteTime)||(quote.marketOpen!==false&&Date.now()-quoteTime>5*60_000);
+ const [quoteCheckAt,setQuoteCheckAt]=useState(()=>Date.now());
+ useEffect(()=>{if(!quote)return;const timer=window.setInterval(()=>setQuoteCheckAt(Date.now()),15_000);return()=>window.clearInterval(timer);},[quote]);
+ const quoteTime=quote?.observedAt?Date.parse(quote.observedAt):NaN,quoteMaxAge=quote?.marketOpen===false?7*24*60*60_000:5*60_000,quoteStale=!quote||!Number.isFinite(quoteTime)||quoteTime>quoteCheckAt+60_000||quoteCheckAt-quoteTime>quoteMaxAge;
  const positionKey=instrument?`${instrument.kind}:${instrument.symbol.toUpperCase()}`:'';
  const position=instrument?account.positions[positionKey]:undefined;
  const submit=()=>{
@@ -36,7 +38,7 @@ export default function PaperTradingWorkspace({accountId,instrument,onClearInstr
   <p className="paper-device-note">Paper balances and order history are saved only in this browser on this device. They do not affect your portfolio, ledger, withdrawals, or real buying power.</p>
   {instrument&&<div ref={ticketRef} className="paper-ticket" aria-label="Paper order ticket"><div className="paper-ticket-head"><div><span className="paper-badge">SIMULATED ORDER</span><h3>{instrument.name} <small>{instrument.symbol}</small></h3></div><button className="db-btn ghost" onClick={onClearInstrument}>Close ticket</button></div>
    {loading?<p role="status">Loading a reference market price…</p>:error&&!quote?<div className="paper-error" role="alert">{error} <button type="button" onClick={()=>setRefresh(v=>v+1)}>Retry quote</button></div>:quote&&<>
-    <div className="paper-quote"><strong>${quote.price.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:8})}</strong><span>Reference price · {quote.source} · {quote.observedAt?new Date(quote.observedAt).toLocaleString():'provider timestamp unavailable'}</span>{quote.marketOpen===false&&<small>Market is closed; the provider’s latest reported price is used as the simulation reference.</small>}{quoteStale&&quote.marketOpen!==false&&<small role="status">This reference quote is stale or missing a timestamp. Refresh before paper trading.</small>}</div>
+    <div className="paper-quote"><strong>${quote.price.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:8})}</strong><span>Reference price · {quote.source} · {quote.observedAt?new Date(quote.observedAt).toLocaleString():'provider timestamp unavailable'}</span>{quote.marketOpen===false&&<small>Market is closed; the provider’s latest reported price is used as the simulation reference.</small>}{quoteStale&&<small role="status">This reference quote is stale, future-dated, or missing a timestamp. Refresh before paper trading.</small>}</div>
     <div className="paper-ticket-controls"><label>Order side<select value={side} onChange={e=>setSide(e.target.value as 'buy'|'sell')}><option value="buy">Paper buy</option><option value="sell">Paper sell</option></select></label><label>Quantity<input type="number" min="0.000001" step="0.000001" value={quantity} onChange={e=>setQuantity(e.target.value)} inputMode="decimal"/></label><div className="paper-notional"><span>SIMULATED ORDER VALUE</span><strong>{notional===null?'—':formatPaperCash(Math.round(notional*100))}</strong></div></div>
     {side==='sell'&&<p className="paper-device-note">Available simulated quantity: {formatPaperQuantity(position?.quantityMicros||0)} {instrument.symbol}</p>}
     {error&&<p className="paper-error" role="alert">{error}</p>}{notice&&<p role="status" className="paper-notice">{notice}</p>}
