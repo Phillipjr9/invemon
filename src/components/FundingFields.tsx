@@ -43,7 +43,7 @@ export default function FundingFields({ draft, onChange, direction, country, ass
       <label className="db-field funding-quantity">Amount ({draft.coin})<div><input aria-label={`Amount (${draft.coin})`} type="text" inputMode="decimal" autoComplete="off" value={draft.quantity} onChange={e => update({ quantity: e.target.value })} placeholder={coin.initial} /><span>{draft.coin}</span></div></label>
       <div className="funding-quote"><span>≈ {Number.isFinite(Number(draft.quantity)) ? (Number(draft.quantity) * price).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }) : '—'} USD · Reference price</span><small>Deposits add crypto holdings. Withdrawals remove crypto holdings. USD cash is not converted.</small>{direction === 'withdraw' && <strong>Available: {held.toLocaleString('en-US', { maximumFractionDigits: coin.decimals })} {draft.coin}</strong>}</div>
       <label className="funding-ack"><input type="checkbox" checked={draft.acknowledged} onChange={e => update({ acknowledged: e.target.checked })} /><span>I confirm {draft.coin} on {draft.network}{draft.coin === 'XRP' ? ' and the destination tag' : ''}. I understand this is a test transfer, not a real transfer.</span></label>
-      <p className="funding-format-note">Fee: 0 {draft.coin}. Real network/provider fees and confirmation times vary. Minimum test value $1; maximum $1,000,000. Assets and networks shown are test choices, not a promise of live availability.</p>
+      <p className="funding-format-note">Fee: 0 {draft.coin}. Real network/provider fees and confirmation times vary. Minimum value $1; maximum $1,000,000. Live availability is confirmed before payment.</p>
     </>}
   </section>;
 }
