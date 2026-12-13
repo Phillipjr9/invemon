@@ -1,4 +1,4 @@
-import {db,headers,guard,session,body,HttpError,fail,rateLimit,checkPassword} from '../core.mjs';
+import {db,headers,guard,session,body,HttpError,fail,rateLimit} from '../core.mjs';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default async function handler(req,res){
  headers(res);
@@ -24,7 +24,6 @@ export default async function handler(req,res){
   }
   if(typeof input.id!=='string'||!uuid.test(input.id))throw new HttpError(400,'Invalid order ID.');
   if(!user.email_verified_at||!user.mfa_secret||!user.mfa_verified)throw new HttpError(403,'Verified email and an MFA-verified session are required.');
-  if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
   await sql`SELECT cancel_execution_order(${input.id}::uuid,${user.id}::uuid)`;
   return res.status(200).json({cancelled:true});
  }catch(error){

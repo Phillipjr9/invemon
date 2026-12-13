@@ -1,66 +1,120 @@
-"""Render deterministic dimensional email illustrations and the exact homepage brand mark.
-Development dependency: Pillow. Output PNGs require no email-client scripting or SVG support.
+"""Render the cohesive Invenmon email illustration collection as static PNGs.
+Requires Pillow. Artwork uses layered translucent glass surfaces, soft ambient light,
+and clean line icons; exported PNGs work in restrictive email clients.
 """
-from PIL import Image, ImageDraw, ImageFilter
 from pathlib import Path
+from PIL import Image, ImageDraw, ImageFilter
 import math
+
 ROOT=Path(__file__).resolve().parent.parent/'public/assets/email'
 ROOT.mkdir(parents=True,exist_ok=True)
-S=3
+W,H=1120,520
+INK=(25,70,55); MINT=(116,158,125); PALE=(236,243,226); GOLD=(215,186,124)
 
-def scene(kind):
- im=Image.new('RGB',(560*S,260*S),'#e9eee0')
- shadow=Image.new('RGBA',im.size);d=ImageDraw.Draw(shadow)
- d.ellipse((170*S,211*S,400*S,236*S),fill=(25,70,55,55));shadow=shadow.filter(ImageFilter.GaussianBlur(10*S));im.paste(shadow,(0,0),shadow)
- d=ImageDraw.Draw(im)
- def poly(p,c):d.polygon([(int(x*S),int(y*S)) for x,y in p],fill=c)
- def line(p,c='#d3bf8c',w=4):d.line([(int(x*S),int(y*S)) for x,y in p],fill=c,width=w*S,joint='curve')
- def oval(box,c):d.ellipse(tuple(int(v*S) for v in box),fill=c)
- def panel(x,y,w,h,c='#fafbf5',depth=12):
-  poly([(x,y),(x+w,y),(x+w+depth,y-depth),(x+depth,y-depth)],'#d5dfc8')
-  poly([(x+w,y),(x+w+depth,y-depth),(x+w+depth,y+h-depth),(x+w,y+h)],'#91a986')
-  poly([(x,y),(x+w,y),(x+w,y+h),(x,y+h)],c)
- def check(x,y):line([(x-14,y),(x-3,y+10),(x+20,y-17)],'#d6bd86',6)
- # Subtle orbit and pedestal unite the collection, while each object is unique.
- d.arc((125*S,23*S,435*S,230*S),190,340,fill='#cbd7bc',width=1*S)
- oval((165,205,405,241),'#cad7ba');oval((165,198,405,231),'#dce5cf')
- if kind=='welcome':
-  panel(214,67,132,119,'#fafbf5');line([(235,91),(307,91)],'#b5c5a5',3);line([(235,104),(294,104)],'#b5c5a5',3)
-  panel(191,120,178,80,'#194637');poly([(191,120),(280,170),(369,120)],'#3d7054');poly([(191,200),(280,150),(369,200)],'#2c6045');oval((264,157,297,190),'#d7bb81');check(280,172)
- elif kind in ('sign_in','verify'):
-  pts=[(280,42),(347,68),(341,137),(323,172),(280,201),(237,172),(219,137),(213,68)]
-  poly([(x+13,y-8) for x,y in pts],'#12392c');poly(pts,'#2e6249');poly([(280,54),(334,76),(328,135),(312,161),(280,184)],'#3f7658')
+def rounded(draw,box,radius,fill,outline=None,width=1):
+ draw.rounded_rectangle(box,radius=radius,fill=fill,outline=outline,width=width)
+def line(draw,points,fill=INK,width=6):
+ draw.line(points,fill=fill,width=width,joint='curve')
+def make_canvas(seed):
+ im=Image.new('RGB',(W,H),(239,243,232))
+ # Gentle radial atmosphere behind the glass objects.
+ glow=Image.new('RGBA',(W,H),(0,0,0,0)); gd=ImageDraw.Draw(glow)
+ gd.ellipse((300+seed*13,55,810+seed*13,520),fill=(112,158,120,75))
+ gd.ellipse((460,110,700,440),fill=(255,255,255,110))
+ glow=glow.filter(ImageFilter.GaussianBlur(100)); im=Image.alpha_composite(im.convert('RGBA'),glow)
+ d=ImageDraw.Draw(im,'RGBA')
+ # Faint orbit and small light points unify all eight illustrations.
+ d.arc((280,45,840,505),198,342,fill=(87,132,96,78),width=2)
+ for x,y,r in [(324,155,4),(790,316,5),(738,91,3),(381,387,3)]:d.ellipse((x-r,y-r,x+r,y+r),fill=(210,184,128,185))
+ return im
+
+def glass(im,box,r=26,tint=(255,255,255,118),edge=(255,255,255,225),shadow=True):
+ x0,y0,x1,y1=box
+ if shadow:
+  layer=Image.new('RGBA',(W,H),(0,0,0,0));sd=ImageDraw.Draw(layer)
+  sd.rounded_rectangle((x0+4,y0+16,x1+4,y1+16),radius=r,fill=(21,57,43,55))
+  im.alpha_composite(layer.filter(ImageFilter.GaussianBlur(20)))
+ d=ImageDraw.Draw(im,'RGBA')
+ d.rounded_rectangle(box,radius=r,fill=tint,outline=edge,width=2)
+ # Refracted highlight along the upper edge; short to avoid a hard beveled look.
+ d.arc((x0+5,y0+5,x1-5,y1-5),190,278,fill=(255,255,255,195),width=3)
+ d.line((x0+r,y0+3,x1-r,y0+3),fill=(255,255,255,145),width=2)
+
+def icon_shield(d,cx,cy,scale=1):
+ p=[(cx,cy-80*scale),(cx+64*scale,cy-55*scale),(cx+59*scale,cy+9*scale),(cx+42*scale,cy+43*scale),(cx,cy+70*scale),(cx-42*scale,cy+43*scale),(cx-59*scale,cy+9*scale),(cx-64*scale,cy-55*scale),(cx,cy-80*scale)]
+ d.line(p,fill=(35,91,64,245),width=max(4,int(7*scale)),joint='curve')
+ d.line([(cx-28*scale,cy),(cx-7*scale,cy+21*scale),(cx+34*scale,cy-25*scale)],fill=GOLD+(255,),width=max(4,int(8*scale)),joint='curve')
+
+def render(kind,index):
+ im=make_canvas(index);d=ImageDraw.Draw(im,'RGBA')
+ # Shared glass pedestal, softly lit rather than a hard 3D base.
+ d.ellipse((354,405,766,467),fill=(255,255,255,95),outline=(255,255,255,145),width=2)
+ d.ellipse((387,419,733,454),fill=(105,146,109,35))
+ if kind in ('sign_in','verify'):
+  glass(im,(394,72,726,415),44,(255,255,255,82));d=ImageDraw.Draw(im,'RGBA')
   if kind=='sign_in':
-   oval((254,83,288,117),'#dfc894');panel(245,120,56,32,'#d5bd85',5);oval((306,146,351,191),'#f8faf1');check(327,170)
-  else:check(277,124);oval((314,153,352,191),'#d5bd85');line([(333,160),(333,177)],'#194637',3);oval((331,181,335,185),'#194637')
- elif kind in ('password_changed','reset'):
-  d.arc((235*S,45*S,314*S,139*S),180,360,fill='#a5ba93',width=14*S)
-  d.arc((242*S,49*S,321*S,143*S),180,360,fill='#d9c18b',width=10*S)
-  panel(222,100,112,99,'#194637');oval((268,125,286,143),'#dfc894');poly([(273,137),(281,137),(284,158),(270,158)],'#dfc894')
-  if kind=='password_changed':oval((307,163,355,211),'#f8faf1');check(329,189)
+   d.ellipse((492,131,628,267),fill=(103,151,110,72),outline=(255,255,255,210),width=3)
+   d.ellipse((516,155,604,243),fill=(241,246,231,220));d.ellipse((547,175,575,203),fill=(50,94,67,255));d.rounded_rectangle((534,205,588,229),radius=16,fill=(50,94,67,255))
+   icon_shield(d,560,325,.72)
   else:
-   oval((315,158,343,186),'#d5bd85');line([(331,181),(356,206),(365,197)],'#d5bd85',8);line([(346,196),(354,188)],'#d5bd85',6)
+   # floating verification mail card + check badge
+   glass(im,(429,134,691,330),25,(249,251,243,165),shadow=False)
+   d.rounded_rectangle((461,165,659,302),radius=15,outline=(45,95,67,220),width=6)
+   d.line([(466,174),(560,245),(654,174)],fill=(45,95,67,220),width=6)
+   d.ellipse((594,269,698,373),fill=(232,243,225,238),outline=(255,255,255,255),width=4);icon_shield(d,646,321,.42)
+ elif kind in ('password_changed','reset'):
+  glass(im,(392,85,728,415),44,(255,255,255,86));d=ImageDraw.Draw(im,'RGBA')
+  d.arc((470,131,650,300),180,360,fill=(42,94,66,240),width=19)
+  d.arc((484,147,636,289),180,360,fill=(221,194,139,225),width=8)
+  d.rounded_rectangle((456,219,664,368),radius=28,fill=(42,94,66,235),outline=(255,255,255,210),width=3)
+  d.ellipse((542,260,578,296),fill=(245,240,219,255));d.rounded_rectangle((551,286,569,331),radius=8,fill=(245,240,219,255))
+  if kind=='password_changed':d.ellipse((615,302,711,398),fill=(241,246,232,240),outline=(255,255,255,255),width=4);line(d,[(642,350),(661,368),(691,332)],GOLD+(255,),8)
+  else:d.line([(631,326),(677,372),(708,340)],fill=GOLD+(255,),width=9);d.ellipse((620,312,646,338),fill=GOLD+(255,))
  elif kind=='support_received':
-  panel(197,63,140,91,'#194637');poly([(218,154),(218,176),(247,154)],'#194637')
-  for x in [228,265,302]:oval((x,99,x+9,108),'#d7c28b')
-  panel(270,133,90,57,'#fafbf5',9);poly([(327,190),(350,205),(350,190)],'#fafbf5');line([(284,151),(341,151)],'#acbd9d',3);line([(284,164),(325,164)],'#acbd9d',3)
+  glass(im,(345,105,775,383),46,(255,255,255,80));d=ImageDraw.Draw(im,'RGBA')
+  glass(im,(390,152,638,296),30,(39,91,65,226),shadow=False)
+  d.polygon([(438,289),(420,331),(483,294)],fill=(39,91,65,226))
+  for x in (451,506,561):d.ellipse((x,212,x+15,227),fill=(239,225,185,245))
+  glass(im,(536,260,725,365),25,(250,251,245,201),shadow=False)
+  d.line((566,292,692,292),fill=(73,119,82,195),width=6);d.line((566,322,661,322),fill=(73,119,82,135),width=6)
  elif kind=='workspace_saved':
-  panel(200,64,155,119,'#194637');panel(215,79,122,80,'#e4ebd8',5)
-  for x,h in [(235,23),(263,40),(291,55)]:panel(x,145-h,17,h,'#72946c',4)
-  panel(227,190,106,9,'#a5b996',6);line([(278,181),(278,190)],'#78936e',8)
-  oval((320,146,369,195),'#fafbf5');check(343,172)
- else:
-  panel(220,83,115,111,'#194637');poly([(220,83),(277,48),(335,83),(277,119)],'#537d57');poly([(277,119),(335,83),(335,194),(277,225)],'#123b2d')
-  line([(277,52),(277,115),(277,221)],'#d8bf87',10);line([(225,86),(277,117),(331,86)],'#e2cb99',7)
-  for x,y,r in [(203,53,6),(369,104,5),(346,39,4)]:oval((x-r,y-r,x+r,y+r),'#c5ad77')
- for x,y,r in [(165,113,5),(391,164,7),(367,55,3)]:oval((x-r,y-r,x+r,y+r),'#b5c7a4')
- return im.resize((1120,520),Image.Resampling.LANCZOS)
-for kind in ['welcome','sign_in','password_changed','support_received','workspace_saved','preview','verify','reset']:
- scene(kind).save(ROOT/f'{kind}.png',optimize=True)
-# Homepage Wordmark's original 29×30 geometry, rasterized on a light tile for dark inboxes.
-im=Image.new('RGB',(120,120),'#eef1e7');d=ImageDraw.Draw(im)
-def p(x,y):return ((x+5.5)*3,(y+5)*3)
-d.polygon([p(x,y) for x,y in [(2,25),(2,13),(9,17),(9,5),(17,10),(17,1),(27,7),(27,25),(17,30)]],fill='#194637')
-d.line([p(9,17),p(17,22),p(17,10)],fill='#f7f8f2',width=4);d.line([p(17,22),p(17,30)],fill='#f7f8f2',width=4)
-im.save(ROOT/'invemon-icon.png',optimize=True)
-print('Rendered eight individual illustrations and homepage logo icon.')
+  glass(im,(355,79,765,397),38,(255,255,255,88));d=ImageDraw.Draw(im,'RGBA')
+  glass(im,(406,128,714,328),24,(244,248,238,210),shadow=False)
+  d.line((439,286,681,286),fill=(56,100,69,125),width=3);d.line((439,160,439,286),fill=(56,100,69,125),width=3)
+  for x,h,col in [(469,52,(136,174,130,210)),(520,83,(65,121,79,220)),(571,104,(185,197,137,220)),(622,133,(44,93,65,235))]:
+   d.rounded_rectangle((x,286-h,x+28,286),radius=9,fill=col,outline=(255,255,255,180),width=2)
+  line(d,[(465,239),(523,216),(572,222),(644,172)],GOLD+(245,),5)
+  d.ellipse((629,157,659,187),fill=(255,255,255,230),outline=GOLD+(230,),width=3)
+ elif kind=='welcome':
+  glass(im,(380,98,740,390),42,(255,255,255,92));d=ImageDraw.Draw(im,'RGBA')
+  glass(im,(435,137,685,313),24,(252,252,247,220),shadow=False)
+  d.rounded_rectangle((468,168,651,179),radius=5,fill=(99,138,92,115));d.rounded_rectangle((468,193,616,202),radius=4,fill=(99,138,92,75));d.rounded_rectangle((468,215,630,224),radius=4,fill=(99,138,92,75))
+  d.polygon([(400,249),(560,347),(720,249),(720,354),(400,354)],fill=(35,92,63,223))
+  d.polygon([(400,249),(560,319),(720,249),(560,365)],fill=(76,131,88,217),outline=(255,255,255,185))
+  d.ellipse((535,292,585,342),fill=(222,194,137,245),outline=(255,255,255,205),width=3)
+ elif kind=='preview':
+  glass(im,(382,78,738,405),46,(255,255,255,84));d=ImageDraw.Draw(im,'RGBA')
+  d.rounded_rectangle((440,189,680,365),radius=24,fill=(48,104,72,230),outline=(255,255,255,230),width=3)
+  d.polygon([(420,181),(560,116),(700,181),(560,244)],fill=(92,145,98,238),outline=(255,255,255,230))
+  d.polygon([(542,170),(578,170),(578,365),(542,365)],fill=(226,201,150,245))
+  d.polygon([(442,190),(542,233),(542,251),(442,207)],fill=(238,220,176,238));d.polygon([(578,233),(678,190),(678,207),(578,251)],fill=(238,220,176,238))
+  d.ellipse((529,219,591,281),fill=(239,223,181,255),outline=(255,255,255,235),width=3)
+ # Small, restrained sparkles give the collection a glassmorphic light language.
+ d=ImageDraw.Draw(im,'RGBA')
+ for x,y,r in [(343,115,5),(778,183,4),(725,99,3)]:
+  d.ellipse((x-r,y-r,x+r,y+r),fill=(255,255,255,225));d.line((x-r*2,y,x+r*2,y),fill=(219,194,143,180),width=2)
+ return im.convert('RGB')
+
+for i,kind in enumerate(['welcome','sign_in','password_changed','support_received','workspace_saved','preview','verify','reset']):
+ render(kind,i).save(ROOT/f'{kind}.png',optimize=True)
+# Header mark: keep the familiar Invenmon silhouette, now rendered with a restrained
+# frosted-glass treatment so it remains recognizable at small email-header sizes.
+icon=Image.new('RGBA',(256,256),(238,243,229,255));d=ImageDraw.Draw(icon,'RGBA')
+# Soft glass tile, generous breathing room.
+d.rounded_rectangle((22,22,234,234),radius=48,fill=(248,250,242,255),outline=(255,255,255,255),width=4)
+d.polygon([(54,179),(54,91),(92,114),(92,59),(145,91),(145,39),(205,74),(205,179),(145,213)],fill=(25,70,55,255))
+d.polygon([(92,114),(145,145),(145,91),(92,59)],fill=(58,112,75,245))
+d.line([(92,114),(145,145),(145,91)],fill=(226,239,222,255),width=7)
+d.line([(145,145),(145,213)],fill=(226,239,222,255),width=7)
+icon.resize((128,128),Image.Resampling.LANCZOS).convert('RGB').save(ROOT/'invenmon-icon.png',optimize=True)
+print('Rendered eight glassmorphism email illustrations and the Invenmon email mark.')

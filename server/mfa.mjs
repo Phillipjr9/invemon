@@ -1,6 +1,6 @@
 import { randomBytes,createCipheriv,createDecipheriv } from 'node:crypto';
 import * as OTPAuth from 'otpauth';
-import { db,sha,HttpError,checkPassword,rateLimit,issueSession,randomUUID } from './core.mjs';
+import { db,sha,HttpError,rateLimit,issueSession,randomUUID } from './core.mjs';
 
 export const mfaConfigured=()=>/^[a-f0-9]{64}$/i.test(process.env.MFA_ENCRYPTION_KEY||'');
 function key(){if(!mfaConfigured())throw new HttpError(503,'Authenticator security is not configured. Contact support.');return Buffer.from(process.env.MFA_ENCRYPTION_KEY,'hex');}
@@ -53,7 +53,6 @@ export async function manageMfa(req,res,user,input){
  const sql=db();await rateLimit(req,'mfa-management',15);
  if(input.action==='status')return {enabled:Boolean(user.mfa_secret),configured:mfaConfigured(),recoveryCodesRemaining:Array.isArray(user.mfa_recovery_hashes)?user.mfa_recovery_hashes.length:0};
  if(!['setup','confirm','disable','regenerate'].includes(input.action))throw new HttpError(400,'Unsupported authenticator action.');
- if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
  if(input.action==='setup'){
   if(!user.email_verified_at)throw new HttpError(403,'Verify your email before enabling an authenticator.');
   if(user.mfa_secret)throw new HttpError(409,'Authenticator is already enabled.');

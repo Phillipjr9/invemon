@@ -38,8 +38,8 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
  const [recover, setRecover] = useState(false), [recoverVerify,setRecoverVerify]=useState(false), [notice, setNotice] = useState('');
  // Set after signup when the server requires email verification before sign-in.
  const [verifying,setVerifying]=useState(''),[resendBusy,setResendBusy]=useState(false);
- const [mfaRequired, setMfaRequired] = useState(false);
- // The server rechecks the password with the second factor; retain it only in memory.
+ const [otpRequired,setOtpRequired]=useState(false),[mfaRequired,setMfaRequired]=useState(false);
+ // Credentials stay only in memory while the email OTP and optional authenticator code are verified.
  const pendingLogin=useRef<{email:string;password:string}|null>(null);
  const submit = async (event: FormEvent<HTMLFormElement>) => {
   event.preventDefault(); if (busy) return;
@@ -47,7 +47,7 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
   try { if (recover) { await accountAction(recoverVerify?'request-verification-email':'request-reset', {email:data.email,...(recoverVerify?{turnstileToken:getCaptcha()}:{})}); setNotice(recoverVerify?'If an eligible account exists and delivery succeeds, a verification link will arrive shortly. Check spam too.':'If an eligible account exists and delivery succeeds, a reset link will arrive shortly. Check spam too.'); return; }
    const turnstileToken=getCaptcha();
    const result = await accountAction(register ? 'register' : 'login', register ? {...data,turnstileToken,policyVersion:policies.version,termsAccepted:data.termsAccepted==='on',privacyAcknowledged:data.privacyAcknowledged==='on',riskAcknowledged:data.riskAcknowledged==='on',adultConfirmed:data.adultConfirmed==='on'} : {...data,turnstileToken});
-   if (result.mfaRequired && !register && !recover) { pendingLogin.current={email:String(data.email),password:String(data.password)}; setMfaRequired(true); setNotice(''); return; }
+   if (result.emailOtpRequired && !register && !recover) { pendingLogin.current={email:String(data.email),password:String(data.password)}; setOtpRequired(true);setMfaRequired(Boolean(result.mfaRequired));setNotice(`A one-time sign-in code was sent to ${String(data.email)}. It expires in 10 minutes.`); return; }
    // With email delivery configured the server deliberately issues no session
    // until the address is verified. Signing the visitor in here would only
    // produce a dashboard that fails every authenticated request.
@@ -56,18 +56,24 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
    onComplete(result.account); }
   catch (err) { setError(err instanceof Error ? err.message : 'Unable to sign in.'); } finally { if(!recover||recoverVerify)resetCaptcha();setBusy(false); }
  };
- const submitMfa = async (event: FormEvent<HTMLFormElement>) => {
+ const submitOtp = async (event: FormEvent<HTMLFormElement>) => {
   event.preventDefault(); if(busy || !pendingLogin.current)return;
-  const code=String(new FormData(event.currentTarget).get('code')||'');
+  const form=new FormData(event.currentTarget),emailCode=String(form.get('emailCode')||''),code=String(form.get('code')||'');
   setBusy(true);setError('');
   try {
-   const result=await accountAction('login',{...pendingLogin.current,code,turnstileToken:getCaptcha()});
-   if(!result.account)throw new Error('Unable to verify the code. Try again.');
-   pendingLogin.current=null;onComplete(result.account);
-  } catch(err) {setError(err instanceof Error?err.message:'Unable to verify the code.');}
+   const result=await accountAction('login',{...pendingLogin.current,emailCode,...(mfaRequired?{code}:{}),turnstileToken:getCaptcha()});
+   if(!result.account)throw new Error('Unable to verify the sign-in code. Try again.');
+   pendingLogin.current=null;setOtpRequired(false);setMfaRequired(false);onComplete(result.account);
+  } catch(err) {setError(err instanceof Error?err.message:'Unable to verify the sign-in code.');}
   finally {resetCaptcha();setBusy(false);}
  };
- const cancelMfa=()=>{pendingLogin.current=null;setMfaRequired(false);setError('');setNotice('');};
+ const resendOtp=async()=>{
+  if(busy||!pendingLogin.current)return;setBusy(true);setError('');setNotice('');
+  try{await accountAction('login',{...pendingLogin.current,turnstileToken:getCaptcha()});setNotice('A new sign-in code was sent if your account is eligible. The previous code is no longer valid.');}
+  catch(err){setError(err instanceof Error?err.message:'Unable to send another code. Try again later.');}
+  finally{resetCaptcha();setBusy(false);}
+ };
+ const cancelOtp=()=>{pendingLogin.current=null;setOtpRequired(false);setMfaRequired(false);setError('');setNotice('');};
  const captchaChallenge=<>
   {captcha.status==='enabled'&&captcha.siteKey&&<TurnstileChallenge ref={challengeRef} siteKey={captcha.siteKey} onToken={setCaptchaToken}/>}
   {captcha.status==='unavailable'&&<p role="alert">Bot verification is unavailable. Please try again later.</p>}
@@ -77,8 +83,8 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
   <header className="login-panel-top"><button type="button" onClick={onBack} aria-label="Back to website"><Wordmark light /></button></header>
   <div className="login-editorial-copy"><span className="login-editorial-kicker">A LONGER-TERM PERSPECTIVE</span><h2>Great things<br />are built<br /><em>over time.</em></h2><p>Your own space to explore a more considered approach.</p></div>
  </aside><main className="login-main"><div className="login-form-wrap"><section className="login-section">
-  <span className="login-welcome">{register ? 'YOUR NEXT CHAPTER' : 'WELCOME BACK'}</span><h1>{verifying ? 'Check your inbox' : mfaRequired ? 'Verify your identity' : recover ? (recoverVerify?'Resend email verification':'Recover your account') : register ? 'Create your account' : 'Sign in to Invemon'}</h1>
-  <p className="login-lede">{mfaRequired ? 'Enter your authenticator code or one unused recovery code to finish signing in.' : 'Secure account access. Funding and internal crypto trading depend on enabled services, eligibility and available inventory. Registration does not open a brokerage account.'}</p>
+  <span className="login-welcome">{register ? 'YOUR NEXT CHAPTER' : 'WELCOME BACK'}</span><h1>{verifying||otpRequired ? 'Check your inbox' : recover ? (recoverVerify?'Resend email verification':'Recover your account') : register ? 'Create your account' : 'Sign in to Invenmon'}</h1>
+  <p className="login-lede">{otpRequired ? `Enter the code sent to ${pendingLogin.current?.email||'your email'} to finish signing in${mfaRequired?' and also provide your authenticator or recovery code':''}.` : 'Secure account access. Funding and internal crypto trading depend on enabled services, eligibility and available inventory. Registration does not open a brokerage account.'}</p>
   {error && <p className="login-alert is-error" role="alert">{error}</p>}
   {notice && <p role="status" className="login-alert">{notice}</p>}
   {verifying ? <>
@@ -87,13 +93,15 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
    {captchaChallenge}
    <button className="login-back" type="button" disabled={resendBusy} onClick={async()=>{setResendBusy(true);setError('');setNotice('');try{await accountAction('request-verification-email',{email:verifying,turnstileToken:getCaptcha()});setNotice('If the account is eligible and delivery succeeds, a verification link will arrive shortly.');}catch(err){setError(err instanceof Error?err.message:'Unable to request another link. Try again later.');}finally{resetCaptcha();setResendBusy(false);}}}>Resend verification email</button>
    <button className="login-back" type="button" onClick={()=>{setVerifying('');setNotice('');onSwitch();}}>Go to sign in</button>
-  </> : mfaRequired ? <>
-   <form className="login-form" onSubmit={submitMfa}>
-    <div className="login-field"><label htmlFor="server-mfa">Authenticator or recovery code</label><input id="server-mfa" name="code" autoComplete="one-time-code" maxLength={40} required spellCheck={false} autoCapitalize="none" autoFocus /></div>
+  </> : otpRequired ? <>
+   <form className="login-form" onSubmit={submitOtp}>
+    <div className="login-field"><label htmlFor="server-email-otp">Email sign-in code</label><input id="server-email-otp" name="emailCode" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" maxLength={6} required autoFocus /></div>
+    {mfaRequired&&<div className="login-field"><label htmlFor="server-mfa">Authenticator or recovery code</label><input id="server-mfa" name="code" autoComplete="one-time-code" maxLength={40} required spellCheck={false} autoCapitalize="none" /></div>}
     {captchaChallenge}
     <button className="login-primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : 'Verify and sign in'}</button>
    </form>
-   <button className="login-back" type="button" disabled={busy} onClick={cancelMfa}>Back to sign in</button>
+   <button className="login-back" type="button" disabled={busy} onClick={()=>void resendOtp()}>Send a new code</button>
+   <button className="login-back" type="button" disabled={busy} onClick={cancelOtp}>Back to sign in</button>
   </> : <>
   <form ref={formRef} className="login-form" onSubmit={submit}>
    {register && <div className="login-field"><label htmlFor="server-name">Full name</label><input id="server-name" name="name" required minLength={2} maxLength={100} autoComplete="name" /></div>}
@@ -104,14 +112,13 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
     <div className="login-field"><label htmlFor="server-referral">Referral code (optional)</label><input id="server-referral" name="referralCode" maxLength={36} autoComplete="off" spellCheck={false}/><small>Referral rewards are credited after the invited person's first verified deposit.</small></div>
     <div className="login-field"><label htmlFor="server-risk">Investment risk profile</label><select id="server-risk" name="risk" defaultValue="Balanced">{RISK_BLUEPRINTS.map(risk => <option key={risk.id}>{risk.id}</option>)}</select></div>
     <div className="login-field"><label htmlFor="server-monthly">Monthly investment target (USD)</label><input id="server-monthly" name="monthlyAmount" type="number" min="0" max="1000000" step="1" defaultValue="250" required /></div>
-    <fieldset className="signup-legal" disabled={busy}><legend>Policies</legend><p>Read the linked policies before choosing. Links open in a new tab so your signup stays here.</p><label><input type="checkbox" name="termsAccepted" required/><span>I agree to the <a href="#terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and <a href="#funding-conditions" target="_blank" rel="noopener noreferrer">Funding &amp; Withdrawal Conditions</a>.</span></label><label><input type="checkbox" name="privacyAcknowledged" required/><span>I acknowledge the <a href="#privacy" target="_blank" rel="noopener noreferrer">Privacy Notice</a>. This is not marketing consent.</span></label><label><input type="checkbox" name="riskAcknowledged" required/><span>I have read the <a href="#risk" target="_blank" rel="noopener noreferrer">Risk Disclosure</a> and understand I can lose the full amount committed.</span></label><label><input type="checkbox" name="adultConfirmed" required/><span>I confirm I am at least 18 and have legal capacity to enter this agreement.</span></label></fieldset></>}
+    <fieldset className="signup-legal" disabled={busy}><legend>Policies</legend><label><input type="checkbox" name="termsAccepted" required/><span>I agree to the <a href="#terms" target="_blank" rel="noopener noreferrer">Terms</a> and <a href="#funding-conditions" target="_blank" rel="noopener noreferrer">Funding Conditions</a>.</span></label><label><input type="checkbox" name="privacyAcknowledged" required/><span>I acknowledge the <a href="#privacy" target="_blank" rel="noopener noreferrer">Privacy Notice</a>.</span></label><label><input type="checkbox" name="riskAcknowledged" required/><span>I understand I could lose the full amount committed under the <a href="#risk" target="_blank" rel="noopener noreferrer">Risk Disclosure</a>.</span></label><label><input type="checkbox" name="adultConfirmed" required/><span>I am at least 18 and have legal capacity to agree.</span></label></fieldset></>}
    <button className="login-primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : recover ? (recoverVerify?'Send verification link':'Send reset link') : register ? 'Create account' : 'Log in'}</button>
   </form>
   {!recover&&<GoogleSignIn key={register?'signup':'login'} register={register} busy={busy} setBusy={setBusy} signupData={googleSignupData} getCaptcha={getCaptcha} resetCaptcha={resetCaptcha} onComplete={onComplete}/>}
   {(!recover||recoverVerify)&&captchaChallenge}
-  {!register && <button className="login-back" type="button" disabled={busy} onClick={() => { setRecover(!recover); setRecoverVerify(false); setMfaRequired(false); setError(''); setNotice(''); }}>{recover ? 'Return to password sign-in' : 'Forgot your password?'}</button>}
-  {!register&&!recover&&<button className="login-back" type="button" disabled={busy} onClick={()=>{setRecover(true);setRecoverVerify(true);setError('');setNotice('');}}>Resend verification email</button>}
-  <button className="login-back" type="button" disabled={busy} onClick={onSwitch}>{register ? 'Already registered? Sign in' : 'New to Invemon? Create an account'}</button>
+  {!register && <button className="login-back" type="button" disabled={busy} onClick={() => { setRecover(!recover); setRecoverVerify(false); setMfaRequired(false);setOtpRequired(false);pendingLogin.current=null; setError(''); setNotice(''); }}>{recover ? 'Return to password sign-in' : 'Forgot your password?'}</button>}
+  <button className="login-back" type="button" disabled={busy} onClick={onSwitch}>{register ? 'Already registered? Sign in' : 'New to Invenmon? Create an account'}</button>
   </>}
   <button className="login-back" type="button" disabled={busy} onClick={onBack}>Back to website</button>
  </section></div></main></div>;

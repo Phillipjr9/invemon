@@ -25,10 +25,11 @@ async function call(handler,{method='POST',data,cookie,origin='https://invemon.e
 }
 const {sha,checkPassword}=await import('../server/core.mjs');
 const registration={action:'register',policyVersion:policyBundle.version,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,email:'links@example.com',password:'original long password!',name:'Link Owner'};
-let owner, sent=[], deliveryStatus=200;
+let owner, sent=[], deliveryStatus=200,loginOtp='';
 const originalFetch=globalThis.fetch;
-globalThis.fetch=async(url,options)=>{ sent.push({url,body:JSON.parse(options.body)});return {ok:deliveryStatus===200,json:async()=>({id:'test-email'})}; };
+globalThis.fetch=async(url,options)=>{ const body=JSON.parse(options.body);sent.push({url,body});if(body.subject==='Your Invenmon sign-in code')loginOtp=body.text.match(/Sign-in code: (\d{6})/)?.[1]||'';return {ok:deliveryStatus===200,json:async()=>({id:'test-email'})}; };
 function lastToken(){return sent.at(-1).body.text.match(/token=([a-f0-9]{64})/)[1];}
+async function otpLogin(email,password,ip){const challenge=await call(auth,{ip:`${ip}-challenge`,data:{action:'login',email,password}});assert.equal(challenge.status,200);assert.equal(challenge.value.emailOtpRequired,true);assert.match(loginOtp,/^\d{6}$/);return call(auth,{ip:`${ip}-code`,data:{action:'login',email,password,emailCode:loginOtp}});}
 test('link requests fail closed when email is not configured',async()=>{
  delete process.env.RESEND_API_KEY;delete process.env.EMAIL_FROM;
  owner=await call(auth,{data:registration});assert.equal(owner.status,201);
@@ -39,7 +40,7 @@ test('signup automatically sends a single-use verification link; failed delivery
  const email='signup-verify@example.com';
  const result=await call(auth,{ip:'signup-auto',data:{...registration,email}});
  assert.equal(result.status,201);assert.equal(result.value.account.emailVerified,false);
- assert.equal(sent.at(-1).body.subject,'Verify your Invemon email');
+assert.equal(sent.at(-1).body.subject,'Verify your Invenmon email');
  assert.deepEqual(sent.at(-1).body.to,[email]);
  const token=lastToken();
  assert.ok(sent.at(-1).body.text.includes('https://invemon.example/#verify?token='));
@@ -49,8 +50,11 @@ test('signup automatically sends a single-use verification link; failed delivery
  assert.equal((await call(auth,{ip:'unverified-login',data:{action:'login',email,password:registration.password}})).status,403);
  assert.equal((await call(auth,{data:{action:'verify-email',token}})).status,200);
  assert.equal((await call(auth,{data:{action:'verify-email',token}})).status,400);
- const signedIn=await call(auth,{ip:'verified-login',data:{action:'login',email,password:registration.password}});
- assert.equal(signedIn.status,200);assert.equal(signedIn.value.account.emailVerified,true);
+ const codeRequest=await call(auth,{ip:'verified-login',data:{action:'login',email,password:registration.password}});
+ assert.equal(codeRequest.status,200);assert.equal(codeRequest.value.emailOtpRequired,true);assert.equal(codeRequest.value.mfaRequired,false);assert.equal(codeRequest.cookie,undefined);
+ assert.match(loginOtp,/^\d{6}$/);assert.equal(sent.at(-1).body.subject,'Your Invenmon sign-in code');assert.deepEqual(sent.at(-1).body.to,[email]);
+ const signedIn=await call(auth,{ip:'verified-login-code',data:{action:'login',email,password:registration.password,emailCode:loginOtp}});
+ assert.equal(signedIn.status,200);assert.equal(signedIn.value.account.emailVerified,true);assert.ok(signedIn.cookie);
  deliveryStatus=500;
  try {
   const failed=await call(auth,{ip:'signup-email-failed',data:{...registration,email:'signup-failed@example.com'}});
@@ -63,9 +67,11 @@ test('public verification resend is generic, sends only verification, and recove
  const email='signup-failed@example.com';await pg.exec('DELETE FROM app_rate_limits');
  const before=sent.length;
  const result=await call(auth,{ip:'resend-known',data:{action:'request-verification-email',email}});
- assert.equal(result.status,200);assert.equal(sent.length,before+1);assert.equal(sent.at(-1).body.subject,'Verify your Invemon email');assert.deepEqual(sent.at(-1).body.to,[email]);
+ assert.equal(result.status,200);assert.equal(sent.length,before+1);assert.equal(sent.at(-1).body.subject,'Verify your Invenmon email');assert.deepEqual(sent.at(-1).body.to,[email]);
  const token=lastToken();const account=(await pg.query('SELECT id FROM app_users WHERE email=$1',[email])).rows[0];const metadata=(await pg.query("SELECT action FROM security_events WHERE user_id=$1 AND action LIKE 'account.link.verify.%'",[account.id])).rows;assert.ok(metadata.some(e=>e.action==='account.link.verify.provider_accepted'));assert.ok(metadata.some(e=>e.action==='account.link.verify.unconfirmed'));assert.equal(JSON.stringify(metadata).includes(token),false);assert.equal((await call(auth,{data:{action:'verify-email',token}})).status,200);
- assert.equal((await call(auth,{ip:'resend-login',data:{action:'login',email,password:registration.password}})).status,200);
+ const resendLogin=await call(auth,{ip:'resend-login',data:{action:'login',email,password:registration.password}});
+ assert.equal(resendLogin.status,200);assert.equal(resendLogin.value.emailOtpRequired,true);assert.match(loginOtp,/^\d{6}$/);
+ const resendSession=await call(auth,{ip:'resend-login-code',data:{action:'login',email,password:registration.password,emailCode:loginOtp}});assert.equal(resendSession.status,200);assert.ok(resendSession.cookie);
  const afterLogin=sent.length;const verified=await call(auth,{ip:'resend-verified',data:{action:'request-verification-email',email}}), unknown=await call(auth,{ip:'resend-unknown',data:{action:'request-verification-email',email:'nobody@example.com'}});
  assert.deepEqual(verified.value,unknown.value);assert.equal(sent.length,afterLogin);
  assert.equal((await call(auth,{origin:'https://evil.example',data:{action:'request-verification-email',email}})).status,403);
@@ -96,7 +102,7 @@ test('reset is atomic and single use, revokes sessions, does not verify ownershi
   assert.equal((await call(auth,{ip:'login-new',data:{action:'login',email:registration.email,password:'replacement long password!'}})).status,403);
   await pg.query('UPDATE app_users SET email_verified_at=now() WHERE id=$1',[user.id]);
  }else assert.equal(user.email_verified_at instanceof Date,true);
- owner=await call(auth,{ip:'login-new-verified',data:{action:'login',email:registration.email,password:'replacement long password!'}});assert.equal(owner.status,200);
+ owner=await otpLogin(registration.email,'replacement long password!','login-new-verified');assert.equal(owner.status,200);
 });
 test('authenticated verification action requires a session and verified accounts do not receive another link',async()=>{
  // No session is issued before verification, so the resend action is

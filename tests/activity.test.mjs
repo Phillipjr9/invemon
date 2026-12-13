@@ -96,6 +96,7 @@ test('timeline filters use owner-scoped UTC date ranges and stable category pagi
  const ids=[...page.entries,...second.entries].map(e=>e.id);assert.equal(ids.length,new Set(ids).size);assert.ok(second.entries.every(e=>e.kind==='accounting'));
  assert.deepEqual((await call({auth:otherToken,url:`/api/activity?category=accounting&before=${page.nextCursor}`})).body.entries,[]);
  const withdrawals=(await call({url:'/api/activity?category=withdrawals'})).body.entries;assert.ok(withdrawals.length);assert.ok(withdrawals.every(e=>e.kind.startsWith('withdrawal_')));
+ const events=(await call({url:'/api/activity?category=events'})).body.entries;assert.ok(events.length);assert.ok(events.every(e=>e.kind!=='accounting'));
 });
 test('support updates appear only to their owner and exclude private messages',async()=>{
  const ticket=randomUUID(),publicId=randomUUID(),internalId=randomUUID();

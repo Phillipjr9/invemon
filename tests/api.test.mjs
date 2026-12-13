@@ -23,6 +23,18 @@ async function call(handler,{method='POST',data,cookie,origin='https://invemon.e
  await handler({method,body:data,headers:{origin,cookie,'content-type':'application/json','x-forwarded-for':ip}},{setHeader(k,v){headers[k.toLowerCase()]=v;},status(s){status=s;return this;},json(v){value=v;return this;}});
  return {status,value,headers,cookie:headers['set-cookie']?.split(';')[0]};
 }
+async function loginWithEmailOtp(email,password,ip='email-otp-test'){
+ const originalFetch=globalThis.fetch,oldApi=process.env.RESEND_API_KEY,oldFrom=process.env.EMAIL_FROM;
+ let code='';process.env.RESEND_API_KEY='test-resend-key';process.env.EMAIL_FROM='Invenmon <no-reply@invenmon.example>';
+ globalThis.fetch=async(url,options)=>{assert.equal(url,'https://api.resend.com/emails');const body=JSON.parse(options.body);if(body.subject==='Your Invenmon sign-in code')code=body.text.match(/Sign-in code: (\d{6})/)?.[1]||'';return{ok:true,json:async()=>({id:'test-email-id'})};};
+ try{
+  await pg.query('UPDATE app_users SET email_verified_at=now() WHERE email=$1',[email]);
+  const first=await call(auth,{ip,data:{action:'login',email,password}});assert.equal(first.status,200);assert.equal(first.value.emailOtpRequired,true);assert.equal(first.cookie,undefined);assert.match(code,/^\d{6}$/);
+  const verified=await call(auth,{ip:`${ip}-verify`,data:{action:'login',email,password,emailCode:code}});assert.equal(verified.status,200);assert.ok(verified.cookie);
+  assert.equal((await pg.query('SELECT * FROM email_login_codes WHERE user_id=(SELECT id FROM app_users WHERE email=$1)',[email])).rows.length,0,'successful OTP is consumed');
+  const replay=await call(auth,{ip:`${ip}-replay`,data:{action:'login',email,password,emailCode:code}});assert.equal(replay.status,401,'a sign-in OTP cannot be reused');return{first,verified,code};
+ }finally{globalThis.fetch=originalFetch;if(oldApi===undefined)delete process.env.RESEND_API_KEY;else process.env.RESEND_API_KEY=oldApi;if(oldFrom===undefined)delete process.env.EMAIL_FROM;else process.env.EMAIL_FROM=oldFrom;}
+}
 const registration={action:'register',policyVersion:policyBundle.version,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,email:'owner@example.com',password:'a long unique password!',name:'Owner',country:'United States',risk:'Growth',address:{line1:'123 Test Street',line2:'Unit 2',city:'Newark',region:'New Jersey',postalCode:'07102',country:'United States',verified:true,lat:99}};
 let owner,other;
 test('same-origin guard and unauthenticated workspace access',async()=>{
@@ -81,7 +93,7 @@ test('individual session revocation rejects other owners and revokes only the se
  assert.match(foreign,/^[a-f0-9]{64}$/);
  assert.equal((await call(auth,{cookie:owner.cookie,data:{action:'revoke-session',sessionId:foreign}})).status,404);
  assert.equal((await call(auth,{cookie:owner.cookie,data:{action:'revoke-session',sessionId:'invalid'}})).status,400);
- const second=await call(auth,{data:{action:'login',email:registration.email,password:registration.password}});
+ const {verified:second}=await loginWithEmailOtp(registration.email,registration.password,'session-login');
  const overview=(await call(auth,{cookie:owner.cookie,data:{action:'security-overview'}})).value;
  const target=overview.sessions.find(s=>!s.current);assert.ok(target);
  const result=await call(auth,{cookie:owner.cookie,data:{action:'revoke-session',sessionId:target.id}});
@@ -96,12 +108,11 @@ test('retained ledger records prevent automatic deletion with a useful error and
  assert.equal(result.status,409);assert.match(result.value.error,/retained/);
  assert.equal((await call(auth,{method:'GET',cookie:other.cookie})).value.account.serverUserId,other.value.account.serverUserId);
 });
-test('password change requires old password and revokes every session',async()=>{
- assert.equal((await call(auth,{cookie:owner.cookie,data:{action:'password',currentPassword:'wrong',password:'new long password!'}})).status,401);
- assert.equal((await call(auth,{cookie:owner.cookie,data:{action:'password',currentPassword:registration.password,password:'new long password!'}})).status,200);
+test('password change does not ask for the old password and revokes every session',async()=>{
+ assert.equal((await call(auth,{cookie:owner.cookie,data:{action:'password',password:'new long password!'}})).status,200);
  assert.equal((await call(workspace,{method:'GET',cookie:owner.cookie})).status,401);
  assert.equal((await call(auth,{data:{action:'login',email:registration.email,password:registration.password}})).status,401);
- owner=await call(auth,{data:{action:'login',email:registration.email,password:'new long password!'}});assert.equal(owner.status,200);
+ owner=(await loginWithEmailOtp(registration.email,'new long password!','password-change-login')).verified;assert.equal(owner.status,200);
 });
 test('account deletion cascades data and revokes access; auth rate limiting',async()=>{
  assert.equal((await call(auth,{cookie:owner.cookie,data:{action:'delete',currentPassword:'new long password!'}})).status,200);
@@ -136,10 +147,11 @@ test('residential address validation rejects partial and invalid addresses befor
 });
 
 test('Turnstile protects password login, registration and Google challenge with server-side verification',async()=>{
- const originalFetch=globalThis.fetch,originalGoogle=process.env.GOOGLE_CLIENT_ID;
- process.env.TURNSTILE_ENABLED='true';process.env.TURNSTILE_SITE_KEY='site-public';process.env.TURNSTILE_SECRET_KEY='private-secret';process.env.GOOGLE_CLIENT_ID='test.apps.googleusercontent.com';
- const used=new Set();let calls=0;
+ const originalFetch=globalThis.fetch,originalGoogle=process.env.GOOGLE_CLIENT_ID,oldResend=process.env.RESEND_API_KEY,oldFrom=process.env.EMAIL_FROM;
+ process.env.TURNSTILE_ENABLED='true';process.env.TURNSTILE_SITE_KEY='site-public';process.env.TURNSTILE_SECRET_KEY='private-secret';process.env.GOOGLE_CLIENT_ID='test.apps.googleusercontent.com';process.env.RESEND_API_KEY='test-resend-key';process.env.EMAIL_FROM='Invenmon <no-reply@invenmon.example>';
+ const used=new Set();let calls=0,loginCode='';
  globalThis.fetch=async (url,options)=>{
+  if(url==='https://api.resend.com/emails'){const message=JSON.parse(options.body);loginCode=message.text.match(/Sign-in code: (\d{6})/)?.[1]||'';return{ok:true,json:async()=>({id:'test-email-id'})};}
   assert.equal(url,'https://challenges.cloudflare.com/turnstile/v0/siteverify');const data=JSON.parse(options.body);assert.equal(data.secret,'private-secret');calls++;
   if(data.response==='outage')throw new Error('network unavailable');
   const replay=used.has(data.response);used.add(data.response);
@@ -152,7 +164,9 @@ test('Turnstile protects password login, registration and Google challenge with 
   assert.equal((await call(auth,{ip:'captcha-outage',data:{action:'register',turnstileToken:'outage'}})).status,503);
   const created=await call(auth,{ip:'captcha-register',data:{...registration,email:'turnstile@example.invalid',turnstileToken:'registration-token'}});assert.equal(created.status,201);
   assert.equal((await call(auth,{ip:'captcha-replay',data:{action:'login',email:'turnstile@example.invalid',password:registration.password,turnstileToken:'registration-token'}})).status,400);
-  const logged=await call(auth,{ip:'captcha-login',data:{action:'login',email:'turnstile@example.invalid',password:registration.password,turnstileToken:'login-token'}});assert.equal(logged.status,200);assert.ok(logged.cookie);
+  await pg.query("UPDATE app_users SET email_verified_at=now() WHERE email='turnstile@example.invalid'");
+  const challenge=await call(auth,{ip:'captcha-login',data:{action:'login',email:'turnstile@example.invalid',password:registration.password,turnstileToken:'login-token'}});assert.equal(challenge.status,200);assert.equal(challenge.value.emailOtpRequired,true);assert.match(loginCode,/^\d{6}$/);
+  const logged=await call(auth,{ip:'captcha-login-code',data:{action:'login',email:'turnstile@example.invalid',password:registration.password,emailCode:loginCode,turnstileToken:'login-code-token'}});assert.equal(logged.status,200);assert.ok(logged.cookie);
   assert.equal((await call(auth,{ip:'captcha-mfa',data:{action:'login',email:'turnstile@example.invalid',password:registration.password,code:'123456'}})).status,400);
   assert.equal((await call(auth,{ip:'captcha-resend',data:{action:'request-verification-email',email:'no@example.invalid'}})).status,400);
   const google=await call(auth,{ip:'captcha-google',data:{action:'google-challenge',turnstileToken:'google-token'}});assert.equal(google.status,200);assert.ok(google.value.nonce);
@@ -160,6 +174,7 @@ test('Turnstile protects password login, registration and Google challenge with 
   assert.ok(calls>=7);
  }finally{
   globalThis.fetch=originalFetch;delete process.env.TURNSTILE_ENABLED;delete process.env.TURNSTILE_SITE_KEY;delete process.env.TURNSTILE_SECRET_KEY;
+  if(oldResend===undefined)delete process.env.RESEND_API_KEY;else process.env.RESEND_API_KEY=oldResend;if(oldFrom===undefined)delete process.env.EMAIL_FROM;else process.env.EMAIL_FROM=oldFrom;
   if(originalGoogle===undefined)delete process.env.GOOGLE_CLIENT_ID;else process.env.GOOGLE_CLIENT_ID=originalGoogle;
  }
 });

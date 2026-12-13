@@ -29,12 +29,11 @@ test('generation is disabled until the server flag is set',async()=>{
  process.env.ADMIN_ACTIVITY_GENERATOR_ENABLED='true';
 });
 
-test('permissions, origin, password and acknowledgement are enforced',async()=>{
+test('permissions, origin and acknowledgement are enforced without admin password re-entry',async()=>{
  const enabled=base();
  assert.equal((await call({data:enabled,auth:customerToken})).status,403,'customers cannot generate');
  assert.equal((await call({data:enabled,auth:staffToken})).status,403,'staff without customers permission cannot generate');
  assert.equal((await call({data:enabled,origin:'https://evil.example'})).status,403);
- assert.equal((await call({data:{...enabled,currentPassword:'wrong'}})).status,401);
  assert.equal((await call({data:{...enabled,acknowledged:false}})).status,400);
  assert.equal((await call({data:{...enabled,evidenceRef:''}})).status,400);
  assert.equal((await call({method:'GET',query:{view:'customer-workspace',id:customer},auth:staffToken})).status,403);

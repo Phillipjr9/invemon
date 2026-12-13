@@ -4,7 +4,9 @@
 
 Public hash routes: `#terms`, `#privacy`, `#risk`, `#funding-conditions`.
 
-`shared/legal-policies.json` is the single content/version source for the public reader and server-side evidence. Bundle `2026-11-30.1` includes Terms of Service (eligibility, security, permitted conduct, quotes/fees, dispute/closure principles), Privacy Notice (data categories/purposes, provider sharing, cookies/storage, retention/rights), Risk Disclosure (volatility, counterparty/inventory, liquidity, network/security/tax risks), and Funding & Withdrawal Conditions (NOWPayments instructions/reconciliation, holds, manual review/payout status, errors/refunds/complaints).
+`shared/legal-policies.json` is the single content/version source for the public reader and server-side evidence. Bundle `2026-12-11.1` includes Terms of Service (eligibility, security, permitted conduct, quotes/fees, dispute/closure principles), Privacy Notice (data categories/purposes, provider sharing, cookies/storage, retention/rights), Risk Disclosure (volatility, counterparty/inventory, liquidity, network/security/tax risks), and Funding & Withdrawal Conditions (NOWPayments instructions/reconciliation, holds, manual review/payout status, errors/refunds/complaints).
+
+Bundle `2026-12-11.1` republishes the same policy-document substance with the concise acceptance wording now shown at signup and when existing users renew acceptance. No Terms, Privacy Notice, Risk Disclosure or Funding & Withdrawal Conditions provisions were substantively changed. This version bump makes prior acceptance stale and requests renewed acceptance for gated operations.
 
 The documents explain the implemented internal inventory model, source-fee/rounding behavior, and approval-not-payment. They do not invent brokerage/custody licensing, insurance, guaranteed returns, verified reserves, payment timelines, arbitration venues, a legal business entity/address, or blanket waivers of mandatory rights. They do not add an identity-document collection flow, KYC provider, new financial provider, marketing opt-in or blanket tracking consent. Optional Google Tag Manager loading is controlled separately by browser-specific Privacy choices, and its container configuration requires review. A Privacy Notice acknowledgment is not blanket processing or marketing consent. Adult confirmation is self-attestation, NOT independent age/eligibility verification.
 
@@ -14,7 +16,7 @@ The documents explain the implemented internal inventory model, source-fee/round
 
 `ServerAuthPage` shows four separate required, unchecked controls:
 1. Agreement to Terms + Funding & Withdrawal Conditions.
-2. Acknowledgment of the Privacy Notice (explicitly not marketing consent).
+2. Acknowledgment of the Privacy Notice (the notice states this is not marketing consent).
 3. Acknowledgment of the Risk Disclosure/full-loss risk.
 4. Confirmation of age 18+ and legal capacity.
 

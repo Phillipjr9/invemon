@@ -1,7 +1,7 @@
 import {withdrawalTimeline} from '../withdrawal-timeline.mjs';
 import {requireCurrentPolicy} from '../legal.mjs';
 import {attemptUserNotifications} from '../notifications.mjs';
-import {db,headers,guard,session,body,HttpError,fail,rateLimit,checkPassword,randomUUID} from '../core.mjs';
+import {db,headers,guard,session,body,HttpError,fail,rateLimit,randomUUID} from '../core.mjs';
 import {destinationEncryptionConfigured,validateDestination,encryptDestination,atomicWithdrawalAmount} from '../withdrawals.mjs';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default async function handler(req,res){
@@ -27,7 +27,6 @@ export default async function handler(req,res){
   }
   if(!user.email_verified_at||!user.mfa_secret||!user.mfa_verified)throw new HttpError(403,'Verified email and an MFA-verified session are required.');
   const input=body(req);if(!['save-destination','request','cancel'].includes(input.action))throw new HttpError(400,'Unsupported withdrawal action.');
-  if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
   if(input.action!=='cancel')await requireCurrentPolicy(sql,user.id);
   if(input.action==='save-destination'){
    const destination=validateDestination(input);

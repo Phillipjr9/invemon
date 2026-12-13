@@ -21,10 +21,9 @@ await pg.query("INSERT INTO dealer_pairs VALUES($1,'USD:BANK','BTC:BITCOIN',$2,$
 let count=0;async function call(target,data,auth=token){let status=200,result;const req={method:data?'POST':'GET',url:`/api/${target}`,body:data,headers:{cookie:auth?`__Host-invemon-session=${auth}`:'',origin:'https://invemon.example','content-type':'application/json','x-forwarded-for':`192.0.2.${++count}`}};const res={setHeader(){},status(n){status=n;return this;},json(v){result=v;return this;}};await (target==='recurring-buys'?handler:worker)(req,res);return{status,body:result};}
 function workerCall(auth='Bearer '+(process.env.CRON_SECRET||'')){let status=200,result;return worker({method:'GET',headers:{authorization:auth}},{setHeader(){},status(n){status=n;return this;},json(v){result=v;return this;}}).then(()=>({status,body:result}));}
 
-test('plans require a confirmed quote, MFA/password and explicit authorization; first buy and plan are atomic',async()=>{
+test('plans require a confirmed quote, MFA and explicit authorization; first buy and plan are atomic',async()=>{
  assert.equal((await call('recurring-buys')).body.enabled,true);
  const quote=await call('recurring-buys',{action:'quote',pairId:pair,amount:'1.00'});assert.equal(quote.status,201);assert.equal(quote.body.quote.source_units,'100');
- const bad=await call('recurring-buys',{action:'activate',planId:randomUUID(),quoteId:quote.body.quote.id,cadence:'monthly',currentPassword:'wrong'});assert.equal(bad.status,401);
  assert.equal((await pg.query('SELECT count(*) FROM recurring_buy_plans')).rows[0].count,0);
  const planId=randomUUID(),activated=await call('recurring-buys',{action:'activate',planId,quoteId:quote.body.quote.id,cadence:'weekly',currentPassword:password});
  assert.equal(activated.status,200);assert.equal(activated.body.firstPurchaseSettled,true);
@@ -44,14 +43,13 @@ test('scheduled worker authenticates, settles due plan once, records event and s
  const paused=await workerCall();assert.equal(paused.body.results[0].outcome,'paused');assert.equal((await pg.query('SELECT failure_count FROM recurring_buy_plans WHERE id=$1',[plan.id])).rows[0].failure_count,0);
  await pg.query("UPDATE incident_controls SET paused=false WHERE feature='internal_trading'");assert.equal((await workerCall()).body.results[0].outcome,'executed');
 });
-test('monthly cap skips a run without charging or pausing; cancellation is owner-scoped and password protected',async()=>{
+test('monthly cap skips a run without charging or pausing; cancellation is owner-scoped',async()=>{
  const [plan]=(await pg.query("SELECT id FROM recurring_buy_plans WHERE state='active'")).rows;
  await pg.query("UPDATE recurring_buy_plans SET next_run_at=now()-interval '1 second',monthly_spent_units=49950,spend_month=date_trunc('month',now() AT TIME ZONE 'UTC')::date WHERE id=$1",[plan.id]);
  const before=(await pg.query('SELECT count(*) FROM dealer_trades')).rows[0].count;
  const ran=await workerCall();assert.equal(ran.body.results[0].outcome,'skipped');assert.equal((await pg.query('SELECT count(*) FROM dealer_trades')).rows[0].count,before);
  assert.equal((await pg.query("SELECT count(*) FROM recurring_buy_events WHERE plan_id=$1 AND event_type='skipped'",[plan.id])).rows[0].count,1);
- assert.equal((await call('recurring-buys',{action:'cancel',planId:plan.id,currentPassword:'bad'})).status,401);
- assert.equal((await call('recurring-buys',{action:'cancel',planId:plan.id,currentPassword:password},'f'.repeat(64))).status,401);
+ assert.equal((await call('recurring-buys',{action:'cancel',planId:plan.id},'f'.repeat(64))).status,401);
  const cancelled=await call('recurring-buys',{action:'cancel',planId:plan.id,currentPassword:password});assert.equal(cancelled.status,200);assert.equal((await pg.query('SELECT state FROM recurring_buy_plans WHERE id=$1',[plan.id])).rows[0].state,'cancelled');
 });
 test('only internal USD to crypto pairs and one active plan are permitted',async()=>{

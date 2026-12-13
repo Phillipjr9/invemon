@@ -9,6 +9,7 @@ import ThemeToggle from './components/ThemeToggle';
 import { type InvestmentAccount } from './components/Dialogs';
 import HomePage from './pages/HomePage';
 import { SERVER_ACCOUNTS, api, accountAction } from './services/api';
+import {LOCAL_DASHBOARD_PREVIEW, LOCAL_PREVIEW_ACCOUNT} from './services/local-dashboard-preview';
 
 // Routes are split so the landing page never downloads the admin console,
 // statement renderer or crypto workspaces. Each import is its own chunk.
@@ -28,16 +29,17 @@ const getView = (): View => {
   return ['policies', 'admin-login', 'signup', 'login', 'dashboard', 'emails', 'reset', 'verify', 'support', 'funding', 'admin', 'withdrawals', 'terms', 'privacy', 'risk', 'funding-conditions'].includes(path) ? path as View : 'home';
 };
 export default function App() {
-  const [view, setView] = useState<View>(getView);
-  const [sessionReady, setSessionReady] = useState(!SERVER_ACCOUNTS);
+  const [view, setView] = useState<View>(()=>LOCAL_DASHBOARD_PREVIEW?'dashboard':getView());
+  const [sessionReady, setSessionReady] = useState(!SERVER_ACCOUNTS || LOCAL_DASHBOARD_PREVIEW);
   const [sessionError, setSessionError] = useState('');
   const [signingOut, setSigningOut] = useState(false);
   const [account, setAccount] = useState<InvestmentAccount | null>(() => {
+    if (LOCAL_DASHBOARD_PREVIEW) return LOCAL_PREVIEW_ACCOUNT;
     if (SERVER_ACCOUNTS) return null;
     try { return JSON.parse(localStorage.getItem('invemon-account') || 'null'); } catch { return null; }
   });
   useEffect(() => {
-    if (!SERVER_ACCOUNTS) return;
+    if (!SERVER_ACCOUNTS || LOCAL_DASHBOARD_PREVIEW) return;
     let active = true;
     api<{account: InvestmentAccount | null}>('account').then(result => { if (active) setAccount(result.account); }).catch(err => { if (active) setSessionError(err.message); }).finally(() => { if (active) setSessionReady(true); });
     return () => { active = false; };
@@ -57,7 +59,7 @@ export default function App() {
     if (signingOut) return;
     setSigningOut(true); setSessionError('');
     try {
-      if (SERVER_ACCOUNTS && account?.serverUserId) await accountAction('logout');
+      if (SERVER_ACCOUNTS && !LOCAL_DASHBOARD_PREVIEW && account?.serverUserId) await accountAction('logout');
       try { localStorage.removeItem('invemon-account'); } catch { /* The server session is already revoked. */ }
       setAccount(null); home();
     } catch (err) { setSessionError(err instanceof Error ? err.message : 'Sign out failed.'); }
@@ -71,6 +73,7 @@ export default function App() {
   const route = (label:string,node:React.ReactNode)=><ErrorBoundary key={`${view}:${label}`} label={label}>{node}</ErrorBoundary>;
   return <SuperAdminContext.Provider value={account?.adminRole==='super_admin'}>
     <ThemeToggle />
+    {LOCAL_DASHBOARD_PREVIEW&&<aside role="status" style={{position:'sticky',top:0,zIndex:10000,padding:'8px 16px',textAlign:'center',background:'#f3e8c8',color:'#382f1e',fontSize:13}}>Synthetic local preview · Sample balances and activity only — not real account data. Read-only; nothing is saved. <button type="button" onClick={()=>{setAccount(LOCAL_PREVIEW_ACCOUNT);navigate('dashboard');}} style={{marginLeft:12,textDecoration:'underline'}}>Open dashboard</button></aside>}
     {view==='policies'&&route('Policy acceptance',<PolicyAcceptance/>)}
     {(view==='terms'||view==='privacy'||view==='risk'||view==='funding-conditions')&&route('Legal document',<Suspense fallback={<RouteFallback label="Loading document"/>}><LegalPage documentId={view}/></Suspense>)}
     {view === 'admin' && !sessionReady && <main className="login-main" role="status">Checking your account session…</main>}

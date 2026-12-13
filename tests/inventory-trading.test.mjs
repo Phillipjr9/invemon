@@ -24,7 +24,7 @@ await pg.query("INSERT INTO dealer_pairs VALUES($1,'USD:BANK','BTC:BITCOIN',$2,$
 let calls=0;
 async function call(data,auth=token,origin='https://invemon.example',url,ip=`192.0.2.${++calls}`){let status=200,body;await handler({method:data?'POST':'GET',url,body:data,headers:{cookie:auth?`__Host-invemon-session=${auth}`:'',origin,'content-type':'application/json','x-forwarded-for':ip}},{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;}});return{status,body};}
 const getQuote=(amount='10.00',pairId=pair)=>call({action:'quote',pairId,amount});
-const accept=(quoteId,auth=token)=>call({action:'accept',quoteId,currentPassword:password},auth);
+const accept=(quoteId,auth=token)=>call({action:'accept',quoteId},auth);
 const pool=async id=>(await pg.query('SELECT debit_units FROM ledger_account_balances WHERE id=$1',[id])).rows[0].debit_units;
 let quote;
 test('no default enablement, unknown actions and stock transactions are blocked',async()=>{
@@ -73,9 +73,8 @@ test('existing holds protect customer funds, and direct ledger debits cannot ove
  const before=await pool(targetPool);
  await assert.rejects(journal('bypass-inventory',[{accountId:targetPool,asset:'BTC:BITCOIN',units:'10000'},{accountId:targetCustody,asset:'BTC:BITCOIN',units:'-10000'}]),/Insufficient dealer/);assert.equal(await pool(targetPool),before);
 });
-test('fee rounding, precision, disabled pairs, MFA and passwords are enforced',async()=>{
+test('fee rounding, precision, disabled pairs and MFA are enforced',async()=>{
  const q=(await getQuote('0.11')).body.quote;assert.equal(q.fee_units,'1');assert.equal(q.target_units,'1');
- assert.equal((await call({action:'accept',quoteId:q.id,currentPassword:'wrong'})).status,401);
  await pg.query('UPDATE app_users SET email_verified_at=NULL WHERE id=$1',[user]);assert.equal((await accept(q.id)).status,403);await pg.query('UPDATE app_users SET email_verified_at=now() WHERE id=$1',[user]);
  await pg.query('UPDATE dealer_pairs SET enabled=false WHERE id=$1',[pair]);assert.equal((await accept(q.id)).status,409);await pg.query('UPDATE dealer_pairs SET enabled=true WHERE id=$1',[pair]);
  assert.equal((await getQuote('1.001')).status,400);assert.equal((await getQuote('0')).status,409);

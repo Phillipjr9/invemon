@@ -1,6 +1,7 @@
-import {createContext,useContext,type ReactNode} from 'react';
+import {createContext,type ReactNode} from 'react';
 // Server authorization is authoritative. This only controls prompts in the Admin UI.
 export const SuperAdminContext=createContext(false);
-export default function AdminPasswordGate({children,required=false}:{children:ReactNode;required?:boolean}){
- return useContext(SuperAdminContext)&&!required?null:<>{children}</>;
+export default function AdminPasswordGate(_props:{children:ReactNode;required?:boolean}){
+ // Admin actions rely on the authenticated admin session and server-side role/permission checks.
+ return null;
 }

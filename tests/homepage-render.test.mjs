@@ -13,14 +13,14 @@ test('homepage renders without undefined browser hooks',async()=>{
  assert.match(html,/Build wealth/);
 });
 
-test('admin password prompts remain visible to limited staff but not Super Admin',async()=>{
+test('admin password re-entry prompts are absent for every authenticated admin role',async()=>{
  const result=await build({entryPoints:['src/components/AdminPasswordGate.tsx'],bundle:true,write:false,platform:'node',format:'cjs',jsx:'automatic',external:['react']});
  const module={exports:{}};
  new Function('require','module','exports',result.outputFiles[0].text)(createRequire(import.meta.url),module,module.exports);
  const {default:Gate,SuperAdminContext}=module.exports;
  const render=value=>renderToString(React.createElement(SuperAdminContext.Provider,{value},React.createElement(Gate,null,React.createElement('input',{type:'password'}))));
- assert.match(render(false),/password/);assert.doesNotMatch(render(true),/password/);
- const required=renderToString(React.createElement(SuperAdminContext.Provider,{value:true},React.createElement(Gate,{required:true},React.createElement('input',{type:'password'}))));assert.match(required,/password/);
+ assert.equal(render(false),'');assert.equal(render(true),'');
+ const required=renderToString(React.createElement(SuperAdminContext.Provider,{value:true},React.createElement(Gate,{required:true},React.createElement('input',{type:'password'}))));assert.equal(required,'');
 });
 
 test('homepage navigation background follows the page theme without a tinted overlay',async()=>{

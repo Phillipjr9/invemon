@@ -28,3 +28,4 @@
 @media(prefers-reduced-motion:reduce){.admin-sidebar nav button,.admin-shortcuts button{transition:none}}
 .admin-page .admin-safety-card h2{color:#edf5e9}.admin-chart-grid .funding-card>p{min-height:72px}
 @media(max-width:980px){.admin-chart-grid .funding-card>p{min-height:0}}
+.admin-ledger-journal-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.admin-ledger-journal-heading strong{overflow-wrap:anywhere}.admin-ledger-journal-heading .db-btn{white-space:nowrap}

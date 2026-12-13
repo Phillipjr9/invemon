@@ -25,19 +25,24 @@ after(async()=>{globalThis.fetch=originalFetch;await pg.close();});
 async function call(handler,{method='POST',data,cookieValue=cookie,authorization,origin='https://invemon.example'}={}){let status=200,result;await handler({method,body:data,headers:{origin,cookie:cookieValue,authorization,'content-type':'application/json','x-forwarded-for':'10.0.0.1'}},{setHeader(){},status(s){status=s;return this;},json(v){result=v;}});return {status,result};}
 async function enqueue(type='welcome',userId=owner,key=randomUUID()){return notifications.notificationInsert(sql,userId,type,{name:'Alex',reference:'SAMPLE'},key);}
 async function clear(){await pg.query('DELETE FROM email_outbox');calls.length=0;providerStatus=200;}
+test('email sign-in OTP template renders the one-time code and expiry clearly',()=>{
+ const mail=renderEmail('login_otp',{name:'Alex',code:'482916'},'https://invemon.example');
+ assert.equal(mail.subject,'Your Invenmon sign-in code');assert.match(mail.html,/482916/);assert.match(mail.text,/Sign-in code: 482916/);assert.match(mail.text,/expires in 10 minutes/);assert.ok(mail.text.includes('https://invemon.example/#login'));
+ assert.equal(renderEmail('login_otp',{code:'<script>'}).text.includes('<script>'),false);
+});
 test('every branded HTML/plain-text template has supported art and safe links',()=>{
  const images=new Set();
  for(const type of EMAIL_TEMPLATE_TYPES){
   const email=renderEmail(type,{name:'<script>alert("x")</script>',reference:'<img src=x>',occurredAt:'not-a-date',token:'a'.repeat(64)});
   assert.ok(email.subject);assert.ok(email.text.includes('Never share'));assert.ok(email.html.length<45000);
   assert.equal(email.html.includes('<script>'),false);assert.equal(email.html.includes('<img src=x>'),false);
-  assert.match(email.html,/role="presentation"/);assert.match(email.html,/invemon-icon.png/);
-  const art=type==='invite_setup'?'welcome':type==='trade_settled'?'workspace_saved':(type.startsWith('withdrawal_')||type.startsWith('payment_')||type.startsWith('admin_')||type.startsWith('promotion_reward_')||type==='secure_message'||type==='account_notice'||type==='deposit_credited')?'support_received':type;
+  assert.match(email.html,/role="presentation"/);assert.match(email.html,/invenmon-icon.png/);assert.ok(fs.existsSync(new URL('../public/assets/email/invenmon-icon.png',import.meta.url)));
+  const art=type==='login_otp'?'sign_in':type==='invite_setup'?'welcome':type==='trade_settled'?'workspace_saved':(type.startsWith('withdrawal_')||type.startsWith('payment_')||type.startsWith('admin_')||type.startsWith('promotion_reward_')||type==='secure_message'||type==='account_notice'||type==='deposit_credited')?'support_received':type;
   assert.ok(email.html.includes(`/assets/email/${art}.png`));images.add(type);
   assert.ok(fs.existsSync(new URL(`../public/assets/email/${art}.png`,import.meta.url)));
-  assert.ok(email.html.includes(['verify','reset','invite_setup'].includes(type)?`/#${type==='invite_setup'?'reset':type}?token=${'a'.repeat(64)}`:type==='admin_signup_alert'?'/#admin':['support_received','secure_message'].includes(type)?'/#support':'/#dashboard'));
+  assert.ok(email.html.includes(type==='login_otp'?'/#login':['verify','reset','invite_setup'].includes(type)?`/#${type==='invite_setup'?'reset':type}?token=${'a'.repeat(64)}`:type==='admin_signup_alert'?'/#admin':['support_received','secure_message'].includes(type)?'/#support':'/#dashboard'));
  }
- assert.equal(images.size,33);
+ assert.equal(images.size,34);
  assert.throws(()=>renderEmail('unknown'));
  assert.throws(()=>renderEmail('welcome',{},'javascript:alert(1)'));
 });

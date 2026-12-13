@@ -12,7 +12,7 @@ import {requireAdmin,adminPermissions} from '../admin-roles.mjs';
 import {attemptUserNotifications} from '../notifications.mjs';
 import {adminSignupNotificationsView,manageAdminSignupNotifications} from '../admin-notifications.mjs';
 import {inventoryView,inventoryChange} from '../admin-inventory.mjs';
-import {db,headers,guard,session,body,HttpError,fail,rateLimit,checkPassword,randomUUID} from '../core.mjs';
+import {db,headers,guard,session,body,HttpError,fail,rateLimit,randomUUID} from '../core.mjs';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default async function handler(req,res){
  headers(res);
@@ -120,7 +120,6 @@ export default async function handler(req,res){
   if(input.action==='review')requireAdmin(user,{superOnly:true});
   if(input.action!=='review')throw new HttpError(400,'Unsupported admin action.');
   if(typeof input.id!=='string'||!uuid.test(input.id)||!Number.isInteger(input.revision)||input.revision<0||!['reviewing','approved','rejected'].includes(input.decision)||typeof input.note!=='string'||input.note.trim().length<1||input.note.length>2000)throw new HttpError(400,'Provide a request, revision, decision and a note of 1–2,000 characters.');
-  if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password for this admin action.');
   try{
    const result=await sql`SELECT admin_review_withdrawal(${randomUUID()}::uuid,${input.id}::uuid,${user.id}::uuid,${input.revision},${input.decision},${input.note.trim()}) AS revision`;
    try{

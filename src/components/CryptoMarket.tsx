@@ -27,6 +27,7 @@ type Props = {
   onToggleFavorite: (id: string) => void;
   view: CryptoView;
   onViewChange: (view: CryptoView) => void;
+  onTradeIntent: (intent:'invest'|'swap'|'sell',assetSymbol:string) => void;
 };
 
 const PAGE_SIZE = 20;
@@ -96,7 +97,7 @@ function HistoryChart({ data, period }: { data: CryptoHistoryPoint[]; period: Cr
   );
 }
 
-function CryptoDetail({ asset, quote, favorite, onToggle, onClose, onQuote, embedded = false }: {
+function CryptoDetail({ asset, quote, favorite, onToggle, onClose, onQuote, onTradeIntent, embedded = false }: {
   embedded?: boolean;
   asset: CryptoAsset;
   quote: CryptoQuote | undefined;
@@ -104,6 +105,7 @@ function CryptoDetail({ asset, quote, favorite, onToggle, onClose, onQuote, embe
   onToggle: () => void;
   onClose: () => void;
   onQuote: (quote: CryptoQuote) => void;
+  onTradeIntent: (intent:'invest'|'swap'|'sell',assetSymbol:string) => void;
 }) {
   const [period, setPeriod] = useState<CryptoPeriod>('1W');
   const [history, setHistory] = useState<CryptoHistoryPoint[]>([]);
@@ -174,15 +176,15 @@ function CryptoDetail({ asset, quote, favorite, onToggle, onClose, onQuote, embe
         <div className="crypto-detail-chart-head"><h3>Price history</h3><div className="crypto-periods" aria-label="Price history period">{PERIODS.map(item => <button key={item} className={period === item ? 'is-active' : ''} aria-pressed={period === item} onClick={() => setPeriod(item)}>{item}</button>)}</div></div>
         {historyLoading ? <div className="crypto-chart-placeholder"><span className="crypto-spinner" /> Loading price history</div> : historyError ? <div className="crypto-chart-placeholder"><span>{historyError}</span><button onClick={() => setHistoryRetry(value => value + 1)}>Retry</button></div> : history.length ? <HistoryChart key={`${asset.id}-${period}`} data={history} period={period} /> : <div className="crypto-chart-placeholder">No price history is available for this asset.</div>}
         <MarketChart key={asset.id} symbol={asset.symbol} coinId={asset.id} /><div className="crypto-metrics"><div><span>Market cap</span><strong>{formatCryptoCompact(quote?.marketCap ?? null)}</strong></div><div><span>24h volume</span><strong>{formatCryptoCompact(quote?.volume24h ?? null)}</strong></div><div><span>7d change</span><strong><Change value={quote?.change7d ?? null} /></strong></div><div><span>All-time high</span><strong>{formatCryptoPrice(quote?.athPrice ?? null)}</strong></div></div>
-        <div className="crypto-detail-actions"><button className={`crypto-primary ${favorite ? 'is-saved' : ''}`} onClick={onToggle}><Icon name="star" size={16} /> {favorite ? 'Remove from watchlist' : 'Add to watchlist'}</button><a href={`https://coinpaprika.com/coin/${encodeURIComponent(asset.id)}/`} target="_blank" rel="noreferrer">View on CoinPaprika <Icon name="external" size={15} /></a></div>
-        <p className="crypto-detail-disclaimer">{updatedText ? `Price last updated ${updatedText}. ` : ''}Data by CoinPaprika; prices may be delayed. Trading availability is controlled separately in your account.</p>
+        <section className="crypto-market-trading" aria-label="Internal trading actions"><div><h3>Trade this asset internally</h3><p>Actions use Invemon’s configured business inventory and quote. Internal trades do not send crypto on-chain.</p></div><div className="crypto-market-trade-buttons"><button type="button" disabled={!asset.active} onClick={()=>onTradeIntent('invest',asset.symbol)}>Invest</button><button type="button" disabled={!asset.active} onClick={()=>onTradeIntent('swap',asset.symbol)}>Swap</button><button type="button" disabled={!asset.active} onClick={()=>onTradeIntent('sell',asset.symbol)}>Sell</button></div></section><div className="crypto-detail-actions"><button className={`crypto-primary ${favorite ? 'is-saved' : ''}`}  onClick={onToggle}><Icon name="star" size={16} /> {favorite ? 'Remove from watchlist' : 'Add to watchlist'}</button><a href={`https://coinpaprika.com/coin/${encodeURIComponent(asset.id)}/`} target="_blank" rel="noreferrer">View on CoinPaprika <Icon name="external" size={15} /></a></div>
+        <p className="crypto-detail-disclaimer">{updatedText ? `Price last updated ${updatedText}. ` : ''}Trading availability is controlled separately in your account.</p>
       </div>
     </div>
   );
   return embedded ? content : createPortal(content, document.body);
 }
 
-export default function CryptoMarket({ favorites, onToggleFavorite, view, onViewChange }: Props) {
+export default function CryptoMarket({ favorites, onToggleFavorite, view, onViewChange, onTradeIntent }: Props) {
   const [assets, setAssets] = useState<CryptoAsset[]>([]);
   const [quotes, setQuotes] = useState<Map<string, CryptoQuote>>(new Map());
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -287,11 +289,11 @@ export default function CryptoMarket({ favorites, onToggleFavorite, view, onView
 
       {(selected || assets.find(asset=>asset.id==='btc-bitcoin'&&asset.active) || assets.find(asset=>asset.active)) && (()=>{
         const chartAsset = selected || assets.find(asset=>asset.id==='btc-bitcoin'&&asset.active) || assets.find(asset=>asset.active)!;
-        return <section className="crypto-primary-chart" aria-label="Crypto research workspace"><div className="crypto-workspace-heading"><div><span className="crypto-kicker">MARKET RESEARCH</span><h3>A clearer view of every move.</h3><p>Select an asset below to explore its price history. All values are in USD.</p></div><div className="crypto-workspace-controls"><label>Chart asset<select aria-label="Chart asset" value={chartAsset.id} onChange={event=>{const asset=assets.find(item=>item.id===event.target.value);if(asset)setSelected(asset);}}>{!assets.filter(item=>item.active).slice(0,100).some(item=>item.id===chartAsset.id)&&<option value={chartAsset.id}>{chartAsset.name} · {chartAsset.symbol}</option>}{assets.filter(item=>item.active).slice(0,100).map(item=><option key={item.id} value={item.id}>{item.name} · {item.symbol}</option>)}</select></label><a href="#crypto-directory-title">Browse all assets <Icon name="arrow" size={16}/></a></div></div><CryptoDetail embedded key={chartAsset.id} asset={chartAsset} quote={quotes.get(chartAsset.id)} favorite={favoriteIds.has(chartAsset.id)} onToggle={()=>onToggleFavorite(chartAsset.id)} onClose={closeDetail} onQuote={receiveQuote}/></section>;
+        return <section className="crypto-primary-chart" aria-label="Crypto research workspace"><div className="crypto-workspace-heading"><div><span className="crypto-kicker">MARKET RESEARCH</span><h3>A clearer view of every move.</h3><p>Select an asset below to explore its price history. All values are in USD.</p></div><div className="crypto-workspace-controls"><label>Chart asset<select aria-label="Chart asset" value={chartAsset.id} onChange={event=>{const asset=assets.find(item=>item.id===event.target.value);if(asset)setSelected(asset);}}>{!assets.filter(item=>item.active).slice(0,100).some(item=>item.id===chartAsset.id)&&<option value={chartAsset.id}>{chartAsset.name} · {chartAsset.symbol}</option>}{assets.filter(item=>item.active).slice(0,100).map(item=><option key={item.id} value={item.id}>{item.name} · {item.symbol}</option>)}</select></label><a href="#crypto-directory-title">Browse all assets <Icon name="arrow" size={16}/></a></div></div><CryptoDetail embedded key={chartAsset.id} asset={chartAsset} quote={quotes.get(chartAsset.id)} favorite={favoriteIds.has(chartAsset.id)} onToggle={()=>onToggleFavorite(chartAsset.id)} onClose={closeDetail} onQuote={receiveQuote} onTradeIntent={onTradeIntent}/></section>;
       })()}
 
       <section className="crypto-directory" aria-labelledby="crypto-directory-title">
-        <div className="crypto-directory-top"><div><span className="crypto-kicker">EXPLORE THE MARKET</span><h3 id="crypto-directory-title">Cryptocurrencies</h3><p>{assets.length ? `${activeCount.toLocaleString()} active assets in the provider catalogue` : 'A wider view of digital assets'}</p></div><button className="crypto-refresh" onClick={() => setReload(value => value + 1)} disabled={catalogLoading || marketLoading}><Icon name="repeat" size={17} /> {catalogLoading || marketLoading ? 'Updating...' : 'Refresh prices'}</button></div>
+        <div className="crypto-directory-top"><div><span className="crypto-kicker">EXPLORE THE MARKET</span><h3 id="crypto-directory-title">Cryptocurrencies</h3><p>{assets.length ? `${activeCount.toLocaleString()} active assets in the provider catalogue` : 'A wider view of digital assets'}</p></div></div>
         <div className="crypto-toolbar"><div className="crypto-tabs" role="group" aria-label="Cryptocurrency lists"><button className={view === 'all' ? 'is-active' : ''} aria-pressed={view === 'all'} onClick={() => changeView('all')}>All crypto</button><button className={view === 'watchlist' ? 'is-active' : ''} aria-pressed={view === 'watchlist'} onClick={() => changeView('watchlist')}><Icon name="star" size={14} /> Watchlist <span>{favorites.length}</span></button></div><label className="crypto-search"><Icon name="search" size={18} /><input type="search" placeholder="Search coin or symbol" aria-label="Search cryptocurrencies" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label></div>
         <div className="crypto-filters"><div className="crypto-count" aria-live="polite">{busy ? 'Loading cryptocurrency data...' : `${filteredAssets.length.toLocaleString()} ${view === 'watchlist' ? 'saved' : 'listed'} ${filteredAssets.length === 1 ? 'asset' : 'assets'}`}</div><div className="crypto-filter-controls"><label><span>Status</span><select value={assetStatus} onChange={event => { setAssetStatus(event.target.value as AssetStatus); setPage(1); }} aria-label="Filter cryptocurrency status"><option value="active">Active</option><option value="all">All listed</option><option value="inactive">Inactive</option></select></label><label><span>Sort by</span><select value={sort} onChange={event => { setSort(event.target.value as SortOrder); setPage(1); }} aria-label="Sort cryptocurrencies"><option value="rank">Market rank</option><option value="name">Name</option><option value="price">Highest price</option><option value="gainers">Top gainers (24h)</option><option value="losers">Top losers (24h)</option><option value="volume">24h volume</option></select></label></div></div>
 

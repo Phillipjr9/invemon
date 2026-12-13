@@ -1,7 +1,6 @@
 import {useUnsavedChanges} from '../hooks/useUnsavedChanges';
 import Icon from './Icon';
 import './security-panels.css';
-import PasswordInput from './PasswordInput';
 import { useEffect, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
 import { api } from '../services/api';
@@ -11,9 +10,9 @@ type Status = { enabled: boolean; configured: boolean; recoveryCodesRemaining: n
 type Result = { enabled?: boolean; secret?: string; uri?: string; recoveryCodes?: string[] };
 export default function AuthenticatorSecurity({ account, onAccount, onDirtyChange }: { account: InvestmentAccount; onAccount: (account: InvestmentAccount | null) => void; onDirtyChange?:(dirty:boolean)=>void }) {
  const [status, setStatus] = useState<Status | null>(null), [pending, setPending] = useState<Result | null>(null);
- const [codes, setCodes] = useState<string[]>([]), [qr, setQr] = useState(''), [password, setPassword] = useState(''), [code, setCode] = useState('');
+ const [codes, setCodes] = useState<string[]>([]), [qr, setQr] = useState(''), [code, setCode] = useState('');
  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
- useUnsavedChanges(Boolean(password||code||pending||codes.length||busy),onDirtyChange);
+ useUnsavedChanges(Boolean(code||pending||codes.length||busy),onDirtyChange);
  useEffect(() => {
   let active = true;
   api<Status>('mfa', 'POST', { action: 'status' }).then(result => { if (active) setStatus(result); }).catch(err => { if (active) setError(err.message); });
@@ -31,8 +30,8 @@ export default function AuthenticatorSecurity({ account, onAccount, onDirtyChang
   if (action === 'disable' && !window.confirm('Disable authenticator protection? This signs out your other sessions and removes recovery codes.')) return;
   setBusy(true); setError(''); setNotice('');
   try {
-   const result = await api<Result>('mfa', 'POST', { action, currentPassword: password, code });
-   if (action === 'setup') { setPending(result); setNotice('Scan with your authenticator, then enter your current password and a generated code. Setup expires in 10 minutes.'); }
+   const result = await api<Result>('mfa', 'POST', { action, code });
+   if (action === 'setup') { setPending(result); setNotice('Scan with your authenticator, then enter a generated code to confirm setup. Setup expires in 10 minutes.'); }
    else {
     const enabled = Boolean(result.enabled); setPending(null); setCodes(result.recoveryCodes || []);
     setStatus({ configured: true, enabled, recoveryCodesRemaining: result.recoveryCodes?.length || 0 });
@@ -40,7 +39,7 @@ export default function AuthenticatorSecurity({ account, onAccount, onDirtyChang
     setNotice(enabled ? 'Authenticator protection updated. Other sessions have been signed out.' : 'Authenticator disabled. Other sessions have been signed out.');
    }
   } catch (err) { setError(err instanceof Error ? err.message : 'Unable to update authenticator security.'); }
-  finally { setBusy(false); setPassword(''); setCode(''); }
+  finally { setBusy(false); setCode(''); }
  }
  return <details className="authenticator-security" ><summary><span className="security-panel-icon"><Icon name="lock" size={21}/></span><span><span>Authenticator &amp; recovery codes</span><small>Add a second layer of protection to your sign-in.</small></span><Icon name="chevron" size={17}/></summary>
   <p className="db-small db-muted" style={{ marginTop: 12 }}>An authenticator app adds a second sign-in factor. Password-reset emails do not remove it. Keep recovery codes somewhere safe outside this device.</p>
@@ -50,11 +49,10 @@ export default function AuthenticatorSecurity({ account, onAccount, onDirtyChang
    {!account.emailVerified && !status.enabled ? <p className="db-small">Verify your email before enabling an authenticator.</p> : <form className="dialog-form" onSubmit={event => void submit(event)}>
     <fieldset disabled={busy} style={{ border: 0, padding: 0, minWidth: 0 }}>
      {pending && <div className="security-enrollment"><p className="db-small">Scan this QR code in an authenticator app. It is generated locally, not by an external image service.</p>{qr && <img src={qr} width={220} height={220} alt="Authenticator enrollment QR code containing your private setup key" style={{ maxWidth: '100%', height: 'auto' }} />}<p className="db-small">Or enter this private setup key manually:</p><code style={{ display: 'block', overflowWrap: 'anywhere', margin: '10px 0' }}>{pending.secret}</code></div>}
-     <label className="db-field">Confirm password<PasswordInput autoComplete="current-password" required maxLength={128} value={password} onChange={event => setPassword(event.target.value)} /></label>
      {(pending || status.enabled) && <label className="db-field">Current authenticator code<input type="text" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" required maxLength={6} value={code} onChange={event => setCode(event.target.value)} /></label>}
      <div className="db-btn-row" style={{ marginTop: 16 }}>
       {status.enabled ? <><button className="db-btn" type="submit" value="regenerate">Replace recovery codes</button><button className="db-btn" type="submit" value="disable">Disable authenticator</button></> : <button className="db-btn" type="submit" value={pending ? 'confirm' : 'setup'}>{pending ? 'Confirm authenticator' : 'Set up authenticator'}</button>}
-      {pending && <button className="db-btn" type="button" onClick={() => { setPending(null); setPassword(''); setCode(''); }}>Hide setup key</button>}
+      {pending && <button className="db-btn" type="button" onClick={() => { setPending(null); setCode(''); }}>Hide setup key</button>}
      </div>
     </fieldset>
    </form>}

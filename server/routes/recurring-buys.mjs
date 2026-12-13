@@ -1,4 +1,4 @@
-import {db,headers,guard,session,body,HttpError,fail,rateLimit,checkPassword,randomUUID} from '../core.mjs';
+import {db,headers,guard,session,body,HttpError,fail,rateLimit,randomUUID} from '../core.mjs';
 import {requireCurrentPolicy,POLICY_VERSION,POLICY_DIGEST} from '../legal.mjs';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default async function handler(req,res){
@@ -34,13 +34,11 @@ export default async function handler(req,res){
    if(!process.env.CRON_SECRET||process.env.CRON_SECRET.length<32||process.env.VERCEL_ENV==='preview')throw new HttpError(503,'Recurring purchase scheduler is not configured for this deployment.');
    await requireCurrentPolicy(sql,user.id);
    if(!user.email_verified_at||!user.mfa_secret||!user.mfa_verified)throw new HttpError(403,'Verified email and an MFA-verified session are required.');
-   if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
    const rows=await sql`SELECT activate_recurring_buy(${input.planId}::uuid,${user.id}::uuid,${input.quoteId}::uuid,${input.cadence},${POLICY_VERSION},${POLICY_DIGEST}) AS journal_id`;
    return res.status(200).json({activated:true,journalId:rows[0].journal_id,firstPurchaseSettled:true,monthlyCapUsd:'500.00'});
   }
   if(typeof input.planId!=='string'||!uuid.test(input.planId))throw new HttpError(400,'Invalid recurring plan ID.');
   if(!user.email_verified_at||!user.mfa_secret||!user.mfa_verified)throw new HttpError(403,'Verified email and an MFA-verified session are required.');
-  if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
   await sql`SELECT cancel_recurring_buy(${input.planId}::uuid,${user.id}::uuid)`;
   return res.status(200).json({cancelled:true});
  }catch(error){

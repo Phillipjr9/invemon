@@ -52,8 +52,8 @@ test('writes enforce origin, validation and no customer role escalation',async()
  assert.equal((await call({method:'POST',auth:customerToken,data:{action:'review',role:'admin'}})).status,403);
  assert.equal((await call()).body.requests[0].revision,0);
 });
-test('approval keeps funds held and creates only an immutable review and audit event',async()=>{
- assert.equal((await review(0,'reviewing',{currentPassword:undefined})).status,401);assert.equal((await review(0,'reviewing',{currentPassword:'wrong'})).status,401);assert.equal((await review(0,'reviewing')).status,200);const approved=await review(1,'approved');assert.equal(approved.status,200);assert.equal(approved.body.payoutInitiated,false);
+test('authenticated Super Admin reviews need no second password prompt and keep funds held',async()=>{
+ assert.equal((await review(0,'reviewing',{currentPassword:undefined})).status,200);const approved=await review(1,'approved');assert.equal(approved.status,200);assert.equal(approved.body.payoutInitiated,false);
  const balance=(await pg.query('SELECT * FROM ledger_spendable_balances WHERE id=$1',[account])).rows[0];assert.equal(balance.reserved_units,'2500');assert.equal(balance.total_units,'10000');
  assert.equal((await pg.query('SELECT count(*) FROM ledger_journals')).rows[0].count,1);
  assert.equal((await review(1,'rejected')).status,409);
@@ -87,10 +87,9 @@ test('order holds and already-released withdrawals cannot be reviewed',async()=>
 
 let dealerInventory,cryptoInventory,policy;
 const dealerCall=(operation,config,extra={})=>call({method:'POST',data:{action:'inventory',operation,config,note:'Reviewed internal policy test only',currentPassword:password,...extra}});
-test('inventory controls require finance authorization, origin and password; default view is honest empty',async()=>{
+test('inventory controls require finance authorization and origin, not a second password; default view is honest empty',async()=>{
  const view=await call({query:{view:'inventory'}});assert.equal(view.status,200);assert.deepEqual(view.body.inventories,[]);assert.equal(view.body.fundingEnabled,false);
  assert.equal((await call({query:{view:'inventory'},auth:customerToken})).status,403);
- assert.equal((await dealerCall('inventory.register',{asset:'USD:BANK'},{currentPassword:'wrong'})).status,401);
  assert.equal((await dealerCall('inventory.register',{asset:'USD:BANK'})).status,409,'asset is not registered yet');
  assert.equal((await call({method:'POST',origin:'https://evil.example',data:{action:'inventory'}})).status,403);
  assert.equal((await dealerCall('set-balance',{})).status,400);
@@ -174,7 +173,6 @@ const adjustment=(extra={})=>call({method:'POST',data:{action:'balance-adjustmen
 test('real adjustments are fail closed and Super Admin only',async()=>{
  assert.equal((await adjustment()).status,503);process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED='true';
  process.env.SUPER_ADMIN_IDS='';assert.equal((await adjustment()).status,404);process.env.SUPER_ADMIN_IDS=admin;
- assert.equal((await adjustment({currentPassword:'wrong'})).status,401);assert.equal((await adjustment({currentPassword:undefined})).status,401);
  assert.equal((await adjustment({acknowledged:false})).status,400);
  assert.equal((await adjustment({amount:'1.001'})).status,400);
  assert.equal((await adjustment({amount:'0'})).status,400);
@@ -221,7 +219,6 @@ const staffOperation=(operation,extra={})=>call({method:'POST',data:{action:'sta
 let invited,grantRevision=0;
 test('staff grants are Super Admin only and invitations fail closed without email delivery',async()=>{
  process.env.SUPER_ADMIN_IDS='';assert.equal((await call({query:{view:'staff'}})).status,200);assert.equal((await staffOperation('staff.set')).status,403);process.env.SUPER_ADMIN_IDS=admin;
- assert.equal((await staffOperation('user.create',{name:'Invited Person',email:'invited@example.invalid',currentPassword:'wrong'})).status,401);
  assert.equal((await staffOperation('user.create',{name:'Invited Person',email:'invited@example.invalid'})).status,503);
  assert.equal((await staffOperation('staff.set',{userId:admin})).status,403);
  assert.equal((await staffOperation('staff.set',{userId:customer,role:'super_admin'})).status,400);
@@ -233,7 +230,7 @@ test('manual invitations create no money, legal acceptance, email verification o
  try{
   const requestId=randomUUID();const payload={requestId,name:'Invited Person',email:'invited@example.invalid',role:'admin',permissions:['customers']};
   const result=await staffOperation('user.create',payload);assert.equal(result.status,200);assert.equal(result.body.id,requestId);assert.equal(result.body.customerFundsChanged,false);assert.equal(result.body.emailStatus,'requested');invited=requestId;
-  const invite=sent.find(m=>m.subject==='You are invited to set up your Invemon account'),verify=sent.find(m=>m.subject==='Verify your Invemon email');assert.ok(invite&&verify);assert.deepEqual(invite.to,['invited@example.invalid']);assert.match(invite.text,/#reset\?token=[a-f0-9]{64}/);assert.match(verify.text,/#verify\?token=[a-f0-9]{64}/);assert.equal(JSON.stringify(invite).includes(password),false);
+  const invite=sent.find(m=>m.subject==='You are invited to set up your Invenmon account'),verify=sent.find(m=>m.subject==='Verify your Invenmon email');assert.ok(invite&&verify);assert.deepEqual(invite.to,['invited@example.invalid']);assert.match(invite.text,/#reset\?token=[a-f0-9]{64}/);assert.match(verify.text,/#verify\?token=[a-f0-9]{64}/);assert.equal(JSON.stringify(invite).includes(password),false);
   assert.equal((await staffOperation('user.create',payload)).status,200,'same request does not duplicate account');
   assert.equal((await staffOperation('user.create',{...payload,email:'changed@example.invalid'})).status,409);
   const u=(await pg.query('SELECT * FROM app_users WHERE id=$1',[invited])).rows[0];assert.equal(u.email_verified_at,null);assert.equal(u.mfa_secret,null);assert.equal(u.profile.name,'Invited Person');
@@ -331,7 +328,7 @@ test('registered account directory has stable non-overlapping pages and safe fie
 });
 test('bounded email action requires confirmation, records intent and preserves retry limits',async()=>{
  assert.equal((await call({method:'POST',data:{action:'dispatch-due-emails',currentPassword:password}})).status,400);
- assert.equal((await call({method:'POST',data:{action:'dispatch-due-emails',acknowledged:true,currentPassword:'incorrect'}})).status,401);
+ assert.equal((await call({method:'POST',data:{action:'dispatch-due-emails',acknowledged:true}})).status,503);
  assert.equal((await call({method:'POST',data:{action:'dispatch-due-emails',acknowledged:true,currentPassword:password}})).status,503);
  let sent=0;const originalFetch=globalThis.fetch;globalThis.fetch=async()=>{sent++;return {ok:true,json:async()=>({id:randomUUID()})};};
  process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='test@example.invalid';
@@ -352,7 +349,6 @@ test('limited Admin can invite their customers but cannot grant staff access or 
  const create=(data=payload,auth=limitedToken)=>call({method:'POST',auth,data});
  const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>({id:'test-limited-invitation'})});process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='test@example.invalid';
  try{
-  assert.equal((await create({...payload,currentPassword:'wrong'})).status,401);
   for(const extra of [{role:'admin',permissions:['customers']},{role:'super_admin'},{permissions:['customers']},{operation:'staff.set',userId:customer}])assert.equal((await create({...payload,...extra})).status,403);
   assert.equal((await create()).status,200);assert.equal((await create()).status,200,'stable retry succeeds without duplicate customer');
   assert.equal((await create(payload,otherToken)).status,409,'another Admin cannot adopt this operation ID');
@@ -448,7 +444,7 @@ test('expanded limited Admin actions stay assigned-customer scoped and excluded 
   assert.equal((await call({auth,query:{view:'inventory'}})).status,200);
   const inv=(await pg.query('SELECT account_id FROM dealer_inventory_accounts LIMIT 1')).rows[0];assert.ok(inv);
   assert.equal((await call({auth,method:'POST',data:{action:'inventory',operation:'inventory.evidence',id:inv.account_id,note:'Limited Admin reviewed inventory evidence',config:{reference:'limited-admin-evidence'},currentPassword:password}})).status,200);
-  assert.equal((await call({auth,method:'POST',data:{action:'inventory',operation:'inventory.evidence',id:randomUUID(),note:'Reviewed inventory evidence',config:{reference:'review-only'},currentPassword:'wrong'}})).status,401);
+  assert.equal((await call({auth,method:'POST',data:{action:'inventory',operation:'inventory.evidence',id:randomUUID(),note:'Reviewed inventory evidence',config:{reference:'review-only'}}})).status,404);
   assert.equal((await call({auth,method:'POST',data:{action:'staff-management',operation:'staff.set',userId:unowned,requestId:randomUUID(),role:'admin',permissions:['customers'],revision:0,active:true,reason:'Forbidden privilege grant attempt',currentPassword:password}})).status,403);
   const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>({id:'test-setup-mail'})});process.env.RESEND_API_KEY='test-only';process.env.EMAIL_FROM='test@example.invalid';
   try{const setup={action:'staff-management',operation:'setup.send',userId:owned,requestId:randomUUID(),reason:'Resend customer account setup links',currentPassword:password};assert.equal((await call({auth,method:'POST',data:setup})).status,200);assert.equal((await call({auth,method:'POST',data:{...setup,userId:unowned,requestId:randomUUID()}})).status,404);}finally{globalThis.fetch=originalFetch;delete process.env.RESEND_API_KEY;delete process.env.EMAIL_FROM;}
@@ -593,7 +589,7 @@ test('website traffic is restricted to MFA-verified Super Admins even if staff c
  assert.equal(response.status,503);assert.match(response.body.error,/not configured/);
 });
 
-test('only an email-verified, MFA-verified Super Admin session skips admin password confirmation',async()=>{
+test('admin writes rely on the authenticated email- and MFA-verified session without a second password prompt',async()=>{
  const {isAuthenticatedSuperAdmin}=await import('../server/admin-roles.mjs');
  const old=process.env.SUPER_ADMIN_IDS;process.env.SUPER_ADMIN_IDS=admin;
  const verified={id:admin,email_verified_at:new Date(),mfa_secret:'configured',mfa_verified:true};
@@ -613,7 +609,8 @@ test('staff account and event pages preserve ties and limited-admin ownership sc
  const next=await call({auth:managerToken,query:{view:'staff',search:'staffpage-',usersBefore:first.body.usersNextCursor,eventsBefore:first.body.eventsNextCursor}});assert.equal(next.status,200);assert.equal(next.body.users.length,5);assert.equal(next.body.events.length,5);assert.equal(new Set([...first.body.users,...next.body.users].map(x=>x.id)).size,105);assert.equal(new Set([...first.body.events,...next.body.events].map(x=>x.id)).size,105);
  assert.deepEqual((await call({auth:managerToken,query:{view:'staff',search:'staffpage-',usersBefore:outsider}})).body.users,[]);
  assert.equal((await call({auth:managerToken,query:{view:'staff',usersBefore:'bad'}})).status,400);
- const superFirst=await call({query:{view:'staff',search:'staffpage-'}}),superNext=await call({query:{view:'staff',search:'staffpage-',usersBefore:superFirst.body.usersNextCursor}});assert.equal(superFirst.body.users.length,100);assert.equal(superNext.body.users.length,5);
+ await pg.query('DELETE FROM app_rate_limits');
+ const superFirst=await call({query:{view:'staff',search:'staffpage-'}});assert.equal(superFirst.status,200,JSON.stringify(superFirst.body));const superNext=await call({query:{view:'staff',search:'staffpage-',usersBefore:superFirst.body.usersNextCursor}});assert.equal(superNext.status,200,JSON.stringify(superNext.body));assert.equal(superFirst.body.users.length,100);assert.equal(superNext.body.users.length,5);
 });
 
 test('Super Admin ledger browser returns exact complete journals with scoped search and keyset pagination',async()=>{
@@ -627,6 +624,9 @@ test('Super Admin ledger browser returns exact complete journals with scoped sea
  for(const journal of first.body.journals){assert.equal(journal.entries.length,2);assert.equal(journal.entries[0].units,'-900719925474099312345');assert.equal(journal.entries[1].units,'900719925474099312345');assert.equal(journal.payload,undefined);assert.equal(journal.evidence_ref,undefined);}
  const second=await call({query:{view:'ledger',search:asset,before:first.body.nextCursor}});assert.equal(second.status,200);assert.equal(second.body.journals.length,5);assert.equal(second.body.nextCursor,null);assert.equal(new Set([...first.body.journals,...second.body.journals].map(j=>j.id)).size,35);assert.equal(new Set([...first.body.journals,...second.body.journals].map(j=>String(j.created_at))).size,1);
  const byId=await call({query:{view:'ledger',search:first.body.journals[0].id}});assert.equal(byId.body.journals.length,1);assert.equal(byId.body.journals[0].entries.length,2);
+ const providerPayment=`provider-payment-${randomUUID()}`,invoice=`provider-invoice-${randomUUID()}`;
+ await pg.query("INSERT INTO funding_requests(id,user_id,environment,amount_usd,provider_id,provider_payment_id,credited_journal_id,status) VALUES($1,$2,'production',1,$3,$4,$5,'finished')",[randomUUID(),customer,invoice,providerPayment,first.body.journals[0].id]);
+ const byProviderRef=await call({query:{view:'ledger',search:providerPayment}});assert.equal(byProviderRef.body.journals.length,1);assert.equal(byProviderRef.body.journals[0].id,first.body.journals[0].id);assert.ok(byProviderRef.body.journals[0].external_references.some(r=>r.reference===providerPayment));assert.ok(byProviderRef.body.journals[0].external_references.some(r=>r.reference===invoice));
  const byCustomer=await call({query:{view:'ledger',search:customer}});assert.ok(byCustomer.body.journals.some(j=>j.id===first.body.journals[0].id));assert.equal(byCustomer.body.journals.find(j=>j.id===first.body.journals[0].id).entries.length,2);
  const unknownCursor=await call({query:{view:'ledger',search:asset,before:randomUUID()}});assert.equal(unknownCursor.status,200);assert.deepEqual(unknownCursor.body.journals,[]);
  assert.equal((await call({query:{view:'ledger',before:'invalid'}})).status,400);
@@ -637,12 +637,11 @@ test('Super Admin ledger browser returns exact complete journals with scoped sea
 });
 
 
-test('incident controls are Super Admin only, password-confirmed, revisioned and atomically audited',async()=>{
+test('incident controls are Super Admin only, revisioned and atomically audited without password re-entry',async()=>{
  const input={action:'incident-control',feature:'withdrawals',paused:true,revision:1,reason:'Investigate unusual withdrawal activity',currentPassword:password};
  assert.equal((await call({method:'POST',data:input,auth:customerToken})).status,403);
  process.env.SUPER_ADMIN_IDS='';process.env.FUNDING_ADMIN_IDS=admin;assert.equal((await call({method:'POST',data:input})).status,403);process.env.SUPER_ADMIN_IDS=admin;
  assert.equal((await call({method:'POST',data:input,origin:'https://evil.example'})).status,403);
- assert.equal((await call({method:'POST',data:{...input,currentPassword:'wrong'}})).status,401);
  assert.equal((await call({method:'POST',data:{...input,reason:'short'}})).status,400);
  assert.equal((await call({method:'POST',data:input})).status,200);
  assert.equal((await call({method:'POST',data:input})).status,409);

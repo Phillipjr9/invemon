@@ -1,5 +1,5 @@
 import policyBundle from '../shared/legal-policies.json' with {type:'json'};
-import { test, mock } from 'node:test';
+import { test, mock, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
@@ -21,6 +21,16 @@ async function call(handler,{method='POST',data,cookie,origin='https://invemon.e
 }
 const {authenticator,validStep,encryptSecret,decryptSecret}=await import('../server/mfa.mjs');
 const {sha}=await import('../server/core.mjs');
+process.env.RESEND_API_KEY='test-resend-key';process.env.EMAIL_FROM='Invenmon <no-reply@invenmon.example>';
+let mailedOtp='';const originalFetch=globalThis.fetch;
+globalThis.fetch=async(url,options)=>{assert.equal(url,'https://api.resend.com/emails');const mail=JSON.parse(options.body);if(mail.subject==='Your Invenmon sign-in code')mailedOtp=mail.text.match(/Sign-in code: (\d{6})/)?.[1]||'';return{ok:true,json:async()=>({id:'test-email-id'})};};
+after(async()=>{globalThis.fetch=originalFetch;delete process.env.RESEND_API_KEY;delete process.env.EMAIL_FROM;await pg.close();});
+async function signIn(email,password,code,ip='mfa-signin'){
+ const user=(await pg.query('SELECT id FROM app_users WHERE email=$1',[email])).rows[0];
+ await pg.query('DELETE FROM app_rate_limits WHERE key=ANY($1::text[])',[[sha(`login-code-send-${user.id}:${ip}-challenge`),sha(`login-code-email-${sha(email)}:login-code-email`)]]);
+ const challenge=await call(auth,{ip:`${ip}-challenge`,data:{action:'login',email,password}});assert.equal(challenge.status,200);assert.equal(challenge.value.emailOtpRequired,true);assert.match(mailedOtp,/^\d{6}$/);
+ return call(auth,{ip,data:{action:'login',email,password,emailCode:mailedOtp,...(code?{code}:{})}});
+}
 const password='a long unique password!';
 let owner,oldCookie,secret,recovery,uid,enrollmentCode;
 const getUser=async()=> (await pg.query('SELECT * FROM app_users WHERE id=$1',[uid])).rows[0];
@@ -40,12 +50,13 @@ test('authenticated encryption binds secret to user and requires the configured 
  delete process.env.MFA_ENCRYPTION_KEY;assert.throws(()=>decryptSecret(value,'user-a'),/not configured/);
  process.env.MFA_ENCRYPTION_KEY='c'.repeat(64);
 });
-test('setup requires session, password, verified email and server key; only encrypted pending secret stored',async()=>{
+test('setup requires session, verified email and server key; only encrypted pending secret stored',async()=>{
+ delete process.env.RESEND_API_KEY;delete process.env.EMAIL_FROM;
  owner=await call(auth,{data:{action:'register',policyVersion:policyBundle.version,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,email:'mfa@example.com',name:'MFA Owner',password}});uid=owner.value.account.serverUserId;oldCookie=owner.cookie;
  assert.equal((await call(mfa,{data:{action:'setup',currentPassword:password}})).status,401);
- assert.equal((await call(mfa,{cookie:owner.cookie,data:{action:'setup',currentPassword:'wrong'}})).status,401);
  assert.equal((await call(mfa,{cookie:owner.cookie,data:{action:'setup',currentPassword:password}})).status,403);
  await pg.query('UPDATE app_users SET email_verified_at=now() WHERE id=$1',[uid]);
+ process.env.RESEND_API_KEY='test-resend-key';process.env.EMAIL_FROM='Invenmon <no-reply@invenmon.example>';
  delete process.env.MFA_ENCRYPTION_KEY;
  assert.equal((await call(mfa,{cookie:owner.cookie,data:{action:'setup',currentPassword:password}})).status,503);
  process.env.MFA_ENCRYPTION_KEY='c'.repeat(64);
@@ -68,10 +79,10 @@ test('confirmation checks expiry/code, enables MFA and revokes all pre-enrollmen
 });
 test('MFA login rejects reused TOTP and consumes a recovery code at most once concurrently',async()=>{
  const login={action:'login',email:'mfa@example.com',password};
- assert.equal((await call(auth,{data:{...login,code:'000invalid'}})).status,401);
- // Replay the actual consumed code, not a newly generated code if the clock crossed a 30s boundary.
- assert.equal((await call(auth,{data:{...login,code:enrollmentCode}})).status,401);
- const result=await Promise.all([1,2].map(i=>call(auth,{ip:`recovery-${i}`,data:{...login,code:recovery[0]}})));
+ const badTotp=await signIn(login.email,password,'000invalid','bad-totp');assert.equal(badTotp.status,401);
+ // A fresh email OTP cannot make a previously accepted TOTP valid again.
+ const replayTotp=await signIn(login.email,password,enrollmentCode,'replay-totp');assert.equal(replayTotp.status,401);
+ const result=await Promise.all([1,2].map(i=>signIn(login.email,password,recovery[0],`recovery-${i}`)));
  assert.deepEqual(result.map(r=>r.status).sort(),[200,401]);
  assert.equal((await getUser()).mfa_recovery_hashes.length,9);
  const success=result.find(r=>r.status===200);assert.ok(success.cookie);
@@ -83,10 +94,10 @@ test('MFA login rejects reused TOTP and consumes a recovery code at most once co
 test('password-reset links do not remove MFA or issue a password-only session',async()=>{
  await pg.query("INSERT INTO account_action_tokens(user_id,purpose,token_hash,expires_at) VALUES ($1,'reset',$2,now()+interval '30 minutes')",[uid,sha('f'.repeat(64))]);
  assert.equal((await call(auth,{data:{action:'reset-password',token:'f'.repeat(64),password:'replacement long password!'}})).status,200);
- const login=await call(auth,{data:{action:'login',email:'mfa@example.com',password:'replacement long password!'}});assert.equal(login.value.mfaRequired,true);assert.equal(login.cookie,undefined);
- const recovered=await call(auth,{data:{action:'login',email:'mfa@example.com',password:'replacement long password!',code:recovery[1]}});assert.equal(recovered.status,200);owner.cookie=recovered.cookie;
+ const challenge=await call(auth,{data:{action:'login',email:'mfa@example.com',password:'replacement long password!'}});assert.equal(challenge.value.emailOtpRequired,true);assert.equal(challenge.value.mfaRequired,true);assert.equal(challenge.cookie,undefined);
+ const recovered=await signIn('mfa@example.com','replacement long password!',recovery[1],'reset-recovery');assert.equal(recovered.status,200);owner.cookie=recovered.cookie;
 });
-test('rotation and disable need password plus fresh authenticator code, not a recovery code',async()=>{
+test('rotation and disable need a fresh authenticator code, not a password or recovery code',async()=>{
  const pwd='replacement long password!';
  assert.equal((await call(mfa,{ip:'rotate',cookie:owner.cookie,data:{action:'regenerate',currentPassword:pwd,code:recovery[2]}})).status,401);
  // Simulate a new code window without delaying the suite for 30 seconds.
@@ -94,10 +105,10 @@ test('rotation and disable need password plus fresh authenticator code, not a re
  const rotated=await call(mfa,{ip:'rotate',cookie:owner.cookie,data:{action:'regenerate',currentPassword:pwd,code:authenticator(secret).generate()}});assert.equal(rotated.status,200);owner.cookie=rotated.cookie;
  assert.equal(rotated.value.recoveryCodes.length,10);assert.equal((await getUser()).mfa_recovery_hashes.includes(sha(recovery[2].replace(/-/g,''))),false);
  delete process.env.MFA_ENCRYPTION_KEY;
- assert.equal((await call(auth,{ip:'missing-key',data:{action:'login',email:'mfa@example.com',password:pwd,code:rotated.value.recoveryCodes[0]}})).status,503);
+ assert.equal((await signIn('mfa@example.com',pwd,rotated.value.recoveryCodes[0],'missing-key')).status,503);
  process.env.MFA_ENCRYPTION_KEY='c'.repeat(64);
  await pg.query('UPDATE app_users SET mfa_last_step=-1 WHERE id=$1',[uid]);
  const disabled=await call(mfa,{ip:'disable',cookie:owner.cookie,data:{action:'disable',currentPassword:pwd,code:authenticator(secret).generate()}});assert.equal(disabled.status,200);assert.equal(disabled.value.enabled,false);owner.cookie=disabled.cookie;
  const user=await getUser();assert.equal(user.mfa_secret,null);assert.deepEqual(user.mfa_recovery_hashes,[]);
- assert.equal((await call(auth,{data:{action:'login',email:'mfa@example.com',password:pwd}})).status,200);
+ assert.equal((await signIn('mfa@example.com',pwd,null,'post-disable')).status,200);
 });

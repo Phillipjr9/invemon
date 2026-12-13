@@ -1,7 +1,7 @@
 import {requireCustomerScope} from './admin-customer-management.mjs';
 import {attemptUserNotifications} from './notifications.mjs';
 const requireStaffTarget=id=>['SUPER_ADMIN_IDS','FUNDING_ADMIN_IDS'].some(key=>(process.env[key]||'').split(',').map(v=>v.trim()).includes(id));
-import {checkPassword,HttpError,randomUUID} from './core.mjs';
+import {HttpError,randomUUID} from './core.mjs';
 import {decimalToUnits} from './ledger.mjs';
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 export async function customerWorkspace(sql,user,id){
@@ -24,7 +24,6 @@ export async function adjustCustomerBalance(sql,user,input){
  if(!target||requireStaffTarget(input.customerId))throw new HttpError(403,'Customer adjustments cannot target staff accounts.');
  if(process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED!=='true')throw new HttpError(503,'Real balance adjustments are disabled. Apply migration 021 and complete operational review before enabling.');
  if(!uuid(input.id)||!uuid(input.customerId)||typeof input.asset!=='string'||input.asset.length>80||typeof input.expectedUnits!=='string'||! /^(0|[1-9][0-9]{0,77})$/.test(input.expectedUnits)||!['credit','debit'].includes(input.direction)||typeof input.reason!=='string'||input.reason.trim().length<10||input.reason.length>2000||typeof input.evidenceRef!=='string'||input.evidenceRef.trim().length<3||input.evidenceRef.length>200||input.acknowledged!==true)throw new HttpError(400,'Provide a stable request ID, customer, asset, amount, current balance, reason, unique evidence reference and acknowledgement.');
- if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password for this adjustment.');
  const assets=await sql`SELECT decimals FROM ledger_assets WHERE code=${input.asset}`;
  if(!assets.length)throw new HttpError(400,'Select a registered ledger asset and network.');
  let units;try{units=decimalToUnits(input.amount,assets[0].decimals);if(BigInt(units)===0n||units.length>38)throw new Error();}catch{throw new HttpError(400,'Enter a positive amount within asset precision and adjustment limits.');}

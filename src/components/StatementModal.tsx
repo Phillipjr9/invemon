@@ -4,6 +4,8 @@ import {formatLedgerUnits,isLedgerBalances,type LedgerBalance} from '../utils/le
 import {buildSummary,MAX_PAGES,type StatementEntry as Entry,type StatementPeriod as Period} from '../utils/statement-summary';
 import type {InvestmentAccount} from './Dialogs';
 import Icon from './Icon';
+import AssetLogo from './AssetLogo';
+import type {jsPDF as JsPdfDocument} from 'jspdf';
 import './statement-modal.css';
 
 type ActivityPage={entries:Entry[];nextCursor:string|null;notice:string};
@@ -17,6 +19,19 @@ const PERIODS:{id:Period;label:string}[]=[
 const fmtDate=(iso:string)=>new Date(iso).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
 const fmtDateTime=(iso:string)=>new Date(iso).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
 const entryLabel=(entry:Entry)=>entry.admin?'Manual balance update':entry.reversal?'Reversal entry':'Accounting entry';
+const pngCache=new Map<string,Promise<string|null>>();
+function imageData(path:string){
+ let pending=pngCache.get(path);if(!pending){pending=(async()=>{try{const response=await fetch(path,{credentials:'same-origin'});if(!response.ok)return null;const blob=await response.blob();return await new Promise<string|null>(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(typeof reader.result==='string'?reader.result:null);reader.onerror=()=>resolve(null);reader.readAsDataURL(blob);});}catch{return null;}})();pngCache.set(path,pending);}return pending;
+}
+function assetImagePath(asset:string){
+ const symbol=(asset.split(':')[0]||asset).toUpperCase();if(!/^[A-Z0-9]{1,12}$/.test(symbol))return null;
+ return [`/assets/asset-logos/${symbol}.png`,`/assets/crypto-logos/${symbol.toLowerCase()}.png`];
+}
+async function addAssetMark(doc:JsPdfDocument,asset:string,x:number,y:number){
+ const candidates=assetImagePath(asset);let data:string|null=null;for(const path of candidates||[]){data=await imageData(path);if(data)break;}
+ if(data){doc.addImage(data,'PNG',x,y,16,16);return;}
+ doc.setFillColor(226,235,219);doc.circle(x+8,y+8,8,'F');doc.setFont('helvetica','bold');doc.setFontSize(5.5);doc.setTextColor(57,83,56);doc.text((asset.split(':')[0]||asset).slice(0,4).toUpperCase(),x+8,y+10,{align:'center'});
+}
 
 async function downloadPdf(account:InvestmentAccount,period:Period,summary:ReturnType<typeof buildSummary>){
  const {jsPDF}=await import('jspdf');
@@ -28,14 +43,16 @@ async function downloadPdf(account:InvestmentAccount,period:Period,summary:Retur
  const MUTED:[number,number,number]=[100,116,139];
  const LINE:[number,number,number]=[203,213,225];
 
- // Header band + wordmark
- doc.setFillColor(...FOREST);doc.rect(0,0,pageW,10,'F');
- doc.setFont('helvetica','bold');doc.setFontSize(20);doc.setTextColor(...INK);
- doc.text('INVEMON',margin,y);
+ // Branded document header with the approved local wordmark asset.
+ doc.setFillColor(...FOREST);doc.rect(0,0,pageW,8,'F');
+ const brand=await imageData('/assets/Logo-brand-light.png');
+ if(brand)doc.addImage(brand,'PNG',margin,25,112,28);
+ else{doc.setFont('helvetica','bold');doc.setFontSize(19);doc.setTextColor(...FOREST);doc.text('INVEMON',margin,46);}
+ doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...FOREST);
+ doc.text('ACCOUNT DOCUMENT',pageW-margin,34,{align:'right'});
  doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...MUTED);
- doc.text('Investment Account',pageW-margin,y-8,{align:'right'});
- doc.text('Account statement',pageW-margin,y+4,{align:'right'});
- y+=22;doc.setDrawColor(...LINE);doc.line(margin,y,pageW-margin,y);y+=18;
+ doc.text('Statement of posted ledger activity',pageW-margin,48,{align:'right'});
+ y=72;doc.setDrawColor(...LINE);doc.line(margin,y,pageW-margin,y);y+=22;
 
  const periodLabel=summary.start?`${fmtDate(summary.start.toISOString())} – ${fmtDate(new Date().toISOString())}`:`All activity through ${fmtDate(new Date().toISOString())}`;
  doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(...INK);
@@ -50,40 +67,41 @@ async function downloadPdf(account:InvestmentAccount,period:Period,summary:Retur
  if(summary.incomplete){doc.setTextColor(180,35,24);doc.text('Partial history: opening balances and totals are not verifiable for this date range.',margin,y);y+=6;}
  y+=20;
 
- // Balance summary box
+ // Balance summary table, paginated independently from transaction detail.
  const rows=summary.rows;
- const boxH=rows.length?30+rows.length*16:34;
- doc.setFillColor(247,248,242);doc.setDrawColor(...LINE);doc.rect(margin,y,pageW-margin*2,boxH,'FD');
- doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(...FOREST);
- doc.text(summary.incomplete?'BALANCE SUMMARY (PARTIAL)':'BALANCE SUMMARY',margin+10,y+16);
- if(summary.incomplete){doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(180,35,24);doc.text('Opening balances unverified',pageW-margin-10,y+16,{align:'right'});doc.setFont('helvetica','bold');doc.setFontSize(8.5);}
- doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...MUTED);
- doc.text('ASSET',margin+10,y+30);
- doc.text('OPENING',margin+180,y+30);
- doc.text('NET CHANGE',margin+300,y+30);
- doc.text('CLOSING',pageW-margin-10,y+30,{align:'right'});
- let rowY=y+46;
- doc.setFontSize(8.5);
- for(const row of rows){
-  doc.setTextColor(...INK);doc.text(row.asset,margin+10,rowY);
-  doc.setTextColor(51,65,85);
-  doc.text(formatLedgerUnits(row.opening.toString(),row.decimals),margin+180,rowY);
+ const drawBalanceHeader=(continued=false)=>{
+  doc.setFillColor(247,248,242);doc.setDrawColor(...LINE);doc.rect(margin,y,pageW-margin*2,22,'FD');
+  doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(...FOREST);
+  doc.text(`${summary.incomplete?'BALANCE SUMMARY (PARTIAL)':'BALANCE SUMMARY'}${continued?' · CONTINUED':''}`,margin+10,y+15);
+  if(summary.incomplete){doc.setFont('helvetica','normal');doc.setFontSize(7.2);doc.setTextColor(180,35,24);doc.text('Opening balances unverified',pageW-margin-10,y+15,{align:'right'});}
+  y+=25;doc.setFillColor(241,245,239);doc.rect(margin,y,pageW-margin*2,18,'F');
+  doc.setFont('helvetica','bold');doc.setFontSize(7.5);doc.setTextColor(...MUTED);
+  doc.text('ASSET',margin+30,y+12);doc.text('OPENING',margin+268,y+12,{align:'right'});doc.text('NET CHANGE',margin+390,y+12,{align:'right'});doc.text('CLOSING',pageW-margin-10,y+12,{align:'right'});y+=25;
+ };
+ drawBalanceHeader();
+ if(!rows.length){doc.setTextColor(...MUTED);doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.text('No asset balances recorded.',margin+10,y+4);y+=18;}
+ for(let rowIndex=0;rowIndex<rows.length;rowIndex++){
+  const row=rows[rowIndex];
+  if(y+18>pageH-55){doc.addPage();doc.setFillColor(...FOREST);doc.rect(0,0,pageW,6,'F');doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...MUTED);doc.text('INVEMON · ACCOUNT STATEMENT',margin,30);y=42;drawBalanceHeader(true);}
+  if(rowIndex%2===1){doc.setFillColor(250,251,248);doc.rect(margin,y-12,pageW-margin*2,18,'F');}
+  await addAssetMark(doc,row.asset,margin+8,y-12);
+  doc.setTextColor(...INK);doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.text(row.asset,margin+30,y);
+  doc.setFont('helvetica','normal');doc.setTextColor(51,65,85);
+  doc.text(formatLedgerUnits(row.opening.toString(),row.decimals),margin+268,y,{align:'right'});
   doc.setTextColor(row.net>=0n?25:180,row.net>=0n?70:30,row.net>=0n?55:30);
-  doc.text(`${row.net>0n?'+':''}${formatLedgerUnits(row.net.toString(),row.decimals)}`,margin+300,rowY);
-  doc.setTextColor(...INK);
-  doc.text(formatLedgerUnits(row.closing.toString(),row.decimals),pageW-margin-10,rowY,{align:'right'});
-  rowY+=16;
+  doc.text(`${row.net>0n?'+':''}${formatLedgerUnits(row.net.toString(),row.decimals)}`,margin+390,y,{align:'right'});
+  doc.setTextColor(...INK);doc.text(formatLedgerUnits(row.closing.toString(),row.decimals),pageW-margin-10,y,{align:'right'});
+  doc.setDrawColor(...LINE);doc.line(margin,y+5,pageW-margin,y+5);y+=18;
  }
- if(!rows.length){doc.setTextColor(...MUTED);doc.text('No asset balances recorded.',margin+10,y+30);}
- y+=boxH+20;
+ y+=20;
 
  // Transaction detail
  const drawTableHeader=()=>{
   doc.setFillColor(241,245,249);doc.rect(margin,y,pageW-margin*2,20,'F');
   doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(51,65,85);
   doc.text('DATE',margin+6,y+13);
-  doc.text('DESCRIPTION',margin+90,y+13);
-  doc.text('ASSET CHANGES',margin+300,y+13);
+  doc.text('DESCRIPTION / REFERENCE',margin+96,y+13);
+  doc.text('ASSET & CHANGE',margin+276,y+13);
   y+=24;
  };
  doc.setFont('helvetica','bold');doc.setFontSize(10.5);doc.setTextColor(...INK);
@@ -93,20 +111,37 @@ async function downloadPdf(account:InvestmentAccount,period:Period,summary:Retur
  if(!txs.length){
   doc.setTextColor(...MUTED);doc.text('No transactions posted during this statement period.',margin+6,y+10);y+=20;
  }else{
-  txs.forEach((entry,idx)=>{
-   if(y>pageH-60){doc.addPage();y=48;drawTableHeader();doc.setFont('helvetica','normal');doc.setFontSize(8.5);}
-   if(idx%2===1){doc.setFillColor(250,251,252);doc.rect(margin,y-10,pageW-margin*2,16,'F');}
-   doc.setTextColor(51,65,85);doc.text(String(entry.created_at).slice(0,10),margin+6,y);
-   doc.setTextColor(15,23,42);doc.text(entryLabel(entry).slice(0,40),margin+90,y);
-   const changes=entry.changes.map(c=>`${BigInt(c.units)>0n?'+':''}${formatLedgerUnits(c.units,c.decimals)} ${c.asset}`).join('  ·  ');
-   doc.setTextColor(51,65,85);doc.text(changes.slice(0,72),margin+300,y);
-   y+=16;
-  });
+  for(let idx=0;idx<txs.length;idx++){
+   const entry=txs[idx],amountX=margin+276;
+   doc.setFont('helvetica','normal');doc.setFontSize(8.2);
+   const amountWidth=pageW-margin-amountX-22;
+   const renderedChanges=entry.changes.map(change=>{const text=`${BigInt(change.units)>0n?'+':''}${formatLedgerUnits(change.units,change.decimals)} ${change.asset}`;return {change,lines:doc.splitTextToSize(text,amountWidth) as string[]};});
+   const amountLineCount=renderedChanges.reduce((count,item)=>count+item.lines.length,0);
+   const rowHeight=Math.max(27,amountLineCount*11+10);
+   if(y+rowHeight>pageH-58){doc.addPage();doc.setFillColor(...FOREST);doc.rect(0,0,pageW,6,'F');doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...MUTED);doc.text('INVEMON · ACCOUNT STATEMENT (CONTINUED)',margin,30);y=42;drawTableHeader();doc.setFont('helvetica','normal');doc.setFontSize(8.5);}
+   if(idx%2===1){doc.setFillColor(249,251,247);doc.rect(margin,y-11,pageW-margin*2,rowHeight,'F');}
+   doc.setTextColor(75,91,79);doc.text(String(entry.created_at).slice(0,10),margin+6,y);
+   doc.setFont('helvetica','bold');doc.setTextColor(...INK);doc.text(entryLabel(entry),margin+96,y);
+   doc.setFont('helvetica','normal');doc.setFontSize(6.8);doc.setTextColor(...MUTED);doc.text(`Ref. ${entry.id}`,margin+96,y+11);
+   doc.setFontSize(8.2);
+   if(!entry.changes.length){doc.setTextColor(...MUTED);doc.text('No asset changes listed',amountX+22,y);}
+   let changeLine=0;
+   for(const item of renderedChanges){
+    const {change,lines}=item,lineY=y+changeLine*11;
+    await addAssetMark(doc,change.asset,amountX,lineY-7);
+    doc.setFont('helvetica','normal');doc.setFontSize(8.2);
+    doc.setTextColor(BigInt(change.units)>=0n?25:180,BigInt(change.units)>=0n?70:30,BigInt(change.units)>=0n?55:30);
+    doc.text(lines,amountX+21,lineY);
+    changeLine+=lines.length;
+   }
+   y+=rowHeight;
+  }
  }
  y+=8;
  doc.setFontSize(7.5);doc.setTextColor(...MUTED);
  const disclaimer='This statement reflects posted accounting entries only. It is not a trade confirmation, settlement guarantee, custody record, or tax document.';
  const lines=doc.splitTextToSize(disclaimer,pageW-margin*2);
+ if(y+lines.length*10>pageH-46){doc.addPage();doc.setFillColor(...FOREST);doc.rect(0,0,pageW,6,'F');y=44;}
  doc.text(lines,margin,y);
 
  const totalPages=doc.getNumberOfPages();
@@ -182,7 +217,7 @@ export default function StatementModal({account,onClose}:{account:InvestmentAcco
  return <div className="statement-overlay" role="dialog" aria-modal="true" aria-label="Download account statement" onClick={onClose}>
   <div className="statement-sheet" onClick={event=>event.stopPropagation()}>
    <header className="statement-toolbar">
-    <div className="statement-title"><Icon name="file" size={18}/><div><h2>Account statement</h2><p>Posted accounting entries. Not a tax or settlement document.</p></div></div>
+    <div className="statement-title"><img className="statement-brand-logo" src="/assets/Logo-brand-light.png" alt="Invemon"/><div><span>ACCOUNT DOCUMENT</span><h2>Account statement</h2><p>Posted accounting entries. Not a tax or settlement document.</p></div></div>
     <button type="button" className="statement-close" onClick={onClose} aria-label="Close statement dialog"><Icon name="close" size={18}/></button>
    </header>
    <div className="statement-body">
@@ -204,7 +239,7 @@ export default function StatementModal({account,onClose}:{account:InvestmentAcco
       <h3>Balance summary</h3>
       {!summary.rows.length?<p>No asset balances recorded.</p>:<div className="statement-table-scroll"><table>
        <thead><tr><th>Asset</th><th>Opening</th><th>Net change</th><th>Closing</th></tr></thead>
-       <tbody>{summary.rows.map(row=><tr key={row.asset}><td>{row.asset}</td><td>{formatLedgerUnits(row.opening.toString(),row.decimals)}</td><td className={row.net>=0n?'positive':'negative'}>{row.net>0n?'+':''}{formatLedgerUnits(row.net.toString(),row.decimals)}</td><td>{formatLedgerUnits(row.closing.toString(),row.decimals)}</td></tr>)}</tbody>
+       <tbody>{summary.rows.map(row=><tr key={row.asset}><td><span className="statement-asset-cell"><AssetLogo symbol={row.asset.split(':')[0]} size={24}/><span>{row.asset}</span></span></td><td>{formatLedgerUnits(row.opening.toString(),row.decimals)}</td><td className={row.net>=0n?'positive':'negative'}>{row.net>0n?'+':''}{formatLedgerUnits(row.net.toString(),row.decimals)}</td><td>{formatLedgerUnits(row.closing.toString(),row.decimals)}</td></tr>)}</tbody>
       </table></div>}
      </div>
      <div className="statement-detail">
@@ -212,7 +247,7 @@ export default function StatementModal({account,onClose}:{account:InvestmentAcco
       {!summary.entries.length?<p>No transactions posted during this period.</p>:<ol>
        {summary.entries.map(entry=><li key={entry.id}>
         <div><strong>{entryLabel(entry)}</strong><time dateTime={entry.created_at}>{fmtDateTime(entry.created_at)}</time></div>
-        <ul>{entry.changes.map(change=><li key={change.asset}><span>{change.asset}</span><strong className={BigInt(change.units)>=0n?'positive':'negative'}>{BigInt(change.units)>0n?'+':''}{formatLedgerUnits(change.units,change.decimals)}</strong></li>)}</ul>
+        <ul>{entry.changes.map(change=><li key={change.asset}><span className="statement-asset-cell"><AssetLogo symbol={change.asset.split(':')[0]} size={22}/>{change.asset}</span><strong className={BigInt(change.units)>=0n?'positive':'negative'}>{BigInt(change.units)>0n?'+':''}{formatLedgerUnits(change.units,change.decimals)}</strong></li>)}</ul>
         <small>Reference {entry.id}</small>
        </li>)}
       </ol>}

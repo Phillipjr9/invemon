@@ -32,13 +32,13 @@ export default function SupportPage({signedIn,onBack,onLogin,isAdmin=false}:{sig
  useEffect(()=>{
   if(!signedIn)return;
   let active=true,inFlight=false;setLoading(true);
-  const load=async(initial=false)=>{if(inFlight)return;inFlight=true;try{const r=await api<{staff:boolean;tickets:Ticket[]}>('support');if(active){setStaff(r.staff);setTickets(r.tickets);setRefreshError('');}}catch(e){if(active){if(initial)setError(e instanceof Error?e.message:'Unable to load conversations.');else setRefreshError('Automatic updates are unavailable. Refresh to try again.');}}finally{inFlight=false;if(active&&initial)setLoading(false);}};
+  const load=async(initial=false)=>{if(inFlight)return;inFlight=true;try{const r=await api<{staff:boolean;tickets:Ticket[]}>('support');if(active){setStaff(r.staff);setTickets(r.tickets);setRefreshError('');}}catch(e){if(active){if(initial)setError(e instanceof Error?e.message:'Unable to load conversations.');else setRefreshError('Automatic updates are unavailable. They will retry automatically.');}}finally{inFlight=false;if(active&&initial)setLoading(false);}};
   void load(true);const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void load();},15000);return()=>{active=false;window.clearInterval(timer);};
  },[signedIn,reload]);
  useEffect(()=>{
   if(!selected||!signedIn){setTicket(null);setMessages([]);setDetailLoading(false);return;}
   let active=true,inFlight=false;setDetailLoading(true);setTicket(null);setMessages([]);
-  const load=async(initial=false)=>{if(inFlight)return;inFlight=true;try{const r=await api<{staff:boolean;ticket:Ticket;messages:Message[]}>(`support?id=${encodeURIComponent(selected)}`);if(active){setStaff(r.staff);setTicket(r.ticket);setMessages(r.messages);if(initial)setNextStatus(r.ticket.status);setRefreshError('');}}catch(e){if(active){if(initial)setError(e instanceof Error?e.message:'Unable to load conversation.');else setRefreshError('Automatic updates are unavailable. Refresh to try again.');}}finally{inFlight=false;if(active&&initial)setDetailLoading(false);}};
+  const load=async(initial=false)=>{if(inFlight)return;inFlight=true;try{const r=await api<{staff:boolean;ticket:Ticket;messages:Message[]}>(`support?id=${encodeURIComponent(selected)}`);if(active){setStaff(r.staff);setTicket(r.ticket);setMessages(r.messages);if(initial)setNextStatus(r.ticket.status);setRefreshError('');}}catch(e){if(active){if(initial)setError(e instanceof Error?e.message:'Unable to load conversation.');else setRefreshError('Automatic updates are unavailable. They will retry automatically.');}}finally{inFlight=false;if(active&&initial)setDetailLoading(false);}};
   void load(true);const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void load();},15000);return()=>{active=false;window.clearInterval(timer);};
  },[selected,signedIn,reload]);
  const select=(id:string)=>{if(id===selected)return;if(!mayLeave())return;setDraft('');setSubject('');setFirstMessage('');setPassword('');setVisibility('public');setSelected(id);setError('');setNotice('');};
@@ -58,9 +58,9 @@ export default function SupportPage({signedIn,onBack,onLogin,isAdmin=false}:{sig
   {!signedIn?<section className="support-panel"><h2>Sign in to send a message</h2><p>Conversations are available in your account.</p><button className="db-btn" onClick={onLogin}>Sign in</button></section>:<>
    <ChatContactNumbers onDirtyChange={setPhoneDirty}/>
    <SecureCorrespondence onDirtyChange={setSecureDirty}/>
-   {error&&<p className="support-error" role="alert">{error} <button className="db-btn" disabled={busy} onClick={()=>{setError('');setReload(v=>v+1);}}>Refresh conversations</button></p>}
+   {error&&<p className="support-error" role="alert">{error} Automatic updates will retry while this page is visible.</p>}
    {streamState==='unavailable'&&signedIn&&!selected&&<p className="support-notice" role="status">Live updates are paused. This page refreshes on a timer instead.</p>}{refreshError&&<p className="support-error" role="status">{refreshError}</p>}{notice&&<p className="support-notice" role="status">{notice}</p>}
-   <div className="support-layout"><aside className="support-panel"><div className="support-panel-heading"><h2>{staff?'Customer conversations':'Your conversations'}</h2><button className="db-btn" disabled={busy||loading} onClick={()=>setReload(v=>v+1)}>Refresh</button></div>
+   <div className="support-layout"><aside className="support-panel"><div className="support-panel-heading"><h2>{staff?'Customer conversations':'Your conversations'}</h2></div>
     {loading&&<p role="status">Loading conversations…</p>}{!loading&&!tickets.length&&<p>No conversations yet.{staff===false&&' Start one below.'}</p>}
     <ul className="support-ticket-list">{tickets.map(item=><li key={item.id}><button disabled={busy} aria-pressed={selected===item.id} onClick={()=>select(item.id)}><strong>{item.subject}</strong><span>{statusLabel(item.status)}</span>{item.customer_email&&<small>{item.customer_email}</small>}<small>{date(item.updated_at)}</small></button></li>)}</ul>
     <p className="support-fine">Showing up to 50 most recently updated conversations.</p>
