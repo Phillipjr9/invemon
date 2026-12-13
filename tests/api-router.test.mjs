@@ -11,7 +11,7 @@ test('catch-all is the only deployed function and all existing API modules are a
  const config=JSON.parse(fs.readFileSync(new URL('../vercel.json',import.meta.url)));
  // No route needs 30s; a runaway request should fail cheaply on Hobby.
  assert.equal(config.functions['api/*.mjs'].maxDuration,10);
- assert.equal(config.crons,undefined,'scheduled recurring purchases remain disabled until separately authorized');
+ assert.deepEqual(config.crons,[{path:'/api/recurring-buys-worker',schedule:'0 0 * * *'}]);
 });
 test('router preserves method/body/cookies/signature/origin and original URL; query cannot select another route',async()=>{
  let received;

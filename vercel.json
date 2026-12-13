@@ -8,6 +8,9 @@
       "maxDuration": 10
     }
   },
+  "crons": [
+    { "path": "/api/recurring-buys-worker", "schedule": "0 0 * * *" }
+  ],
   "headers": [
     {
       "source": "/(.*)",
