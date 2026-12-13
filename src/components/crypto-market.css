@@ -72,6 +72,8 @@
 .crypto-coin-icon img { width: 100%; height: 100%; object-fit: contain; }
 .crypto-coin-icon.is-large { width: 53px; height: 53px; font-size: 16px; }
 .crypto-price { font-family: Inter, sans-serif; font-size: 14px; font-weight: 600; }
+.crypto-quote-stale { display:block; color:#a35b00; font-size:10px; font-weight:500; line-height:1.3; }
+:root[data-theme=dark] .crypto-quote-stale { color:#f3bd6d; }
 .crypto-muted-value { color: #566173 !important; font-family: Inter, sans-serif; font-size: 14px; }
 .crypto-change { display: inline-block; color: #3e8a50; font-family: Inter, sans-serif; font-size: 14px; font-weight: 500; white-space: nowrap; }
 .crypto-change.is-negative { color: #d36565; }
