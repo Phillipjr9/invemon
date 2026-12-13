@@ -41,21 +41,16 @@ test('the policy declares distinct directives separated by semicolons', () => {
   }
 });
 
-test('the Maps JavaScript API can actually load and run', () => {
-  const { 'script-src': script, 'connect-src': connect, 'frame-src': frame } = parse(csp);
-
-  // Google requires 'unsafe-eval' for the Maps JS API; without it the loader
-  // fetch fails and address autocomplete silently never initialises.
-  assert.ok(script.includes("'unsafe-eval'"), "Maps requires 'unsafe-eval' in script-src");
-  assert.ok(script.includes('https://*.googleapis.com'), 'Maps script host must be allowed');
-  assert.ok(script.includes('https://*.gstatic.com'), 'Maps dependencies load from gstatic');
-
-  // The API fetches Places/Geocoding over XHR, and cannot be blocked there.
-  assert.ok(connect.includes('https://*.googleapis.com'), 'Maps XHR must be allowed in connect-src');
-  assert.ok(connect.includes('https://*.gstatic.com'), 'Maps tiles must be allowed in connect-src');
-  assert.ok(connect.some(s => s === 'data:' || s === 'blob:'), 'Maps recommends data:/blob: in connect-src');
-
-  assert.ok(frame.includes('https://*.google.com'), 'Maps embeds google.com frames');
+test('Google Sign-In and Turnstile can still load', () => {
+  // These are the remaining Google-hosted dependencies after Maps was replaced
+  // by Photon. They need their hosts in script-src, and Google's sign-in widget
+  // loads further code from gstatic, so both wildcards stay.
+  const { 'script-src': script, connect: _c, 'connect-src': connect, 'frame-src': frame } = parse(csp);
+  assert.ok(script.includes('https://accounts.google.com'), 'sign-in script host must be allowed');
+  assert.ok(script.includes('https://*.gstatic.com'), 'sign-in loads code from gstatic');
+  assert.ok(script.includes('https://challenges.cloudflare.com'), 'Turnstile script host must be allowed');
+  assert.ok(frame.includes('https://challenges.cloudflare.com'), 'Turnstile renders a frame');
+  assert.ok(connect.includes('https://accounts.google.com'), 'sign-in performs XHR to its own origin');
 });
 
 test('the pre-paint theme script is allowed by hash, not by unsafe-inline', () => {
@@ -93,4 +88,27 @@ test('script-src does not need a third-party geocoder host', () => {
     !script.some(source => source.includes('photon.komoot.io')),
     'the geocoder is called with fetch, so it has no place in script-src',
   );
+});
+
+// 'unsafe-eval' was added for one reason: Google Maps cannot run without it.
+// Maps was replaced by Photon, which is a plain fetch, so the permission is no
+// longer needed. It is a real weakening — it allows eval and new Function — so
+// it must not return without a matching dependency and a deliberate decision.
+test("script-src does not allow 'unsafe-eval'", () => {
+  const script = parse(csp)['script-src'] ?? [];
+  assert.ok(
+    !script.includes("'unsafe-eval'"),
+    "'unsafe-eval' must not be in script-src: the Google Maps dependency that required it is gone",
+  );
+});
+
+test('nothing in the app loads a Maps or Places script any more', () => {
+  // If this fails, a Maps dependency came back and 'unsafe-eval' may be needed
+  // again — decide deliberately rather than silently.
+  const files = ['src/components/GoogleSignIn.tsx', 'src/components/MarketChart.tsx',
+    'src/components/TurnstileChallenge.tsx', 'src/services/auth.ts'];
+  for (const file of files) {
+    const body = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    assert.ok(!/maps\.googleapis\.com|maps\/api\/js/.test(body), `${file} must not load Maps`);
+  }
 });

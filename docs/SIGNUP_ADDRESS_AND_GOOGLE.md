@@ -13,9 +13,11 @@ Addresses are allowlisted/length-limited and stored in the existing account prof
 ## Two separate Google values
 
 1. `GOOGLE_CLIENT_ID` — a **Web application OAuth client ID** ending in `.apps.googleusercontent.com`. Used server-side as the ID-token audience and returned to the sign-in widget. Do not supply an API key or client secret here. Authorize the actual signup origin (for example, `https://www.invenmon.com`) as a JavaScript origin in Google Cloud. Additional test origins must be individually approved. Google sign-in already has nonce, token verification, policy and MFA checks.
-2. `VITE_GOOGLE_MAPS_API_KEY` — a **browser Maps Platform key**. Enable **Maps JavaScript API** and **Places API (New)** in the same billing-enabled project. Restrict the key to those APIs and HTTP referrers such as `https://www.invenmon.com/*`; explicitly approve any additional real origins. Do not broadly authorize all Vercel preview domains. This key is intentionally included in the browser build, so it must not be an unrestricted/server key.
+2. ~~`VITE_GOOGLE_MAPS_API_KEY`~~ — **retired.** Address suggestions no longer
+   use Google, so this key is not read by anything. It can stay deleted from
+   Vercel. The sign-in `GOOGLE_CLIENT_ID` below is unrelated and still required.
 
-Set both in Vercel Project Settings → Environment Variables for the intended environments. Add keys there, not in committed files or chat. The browser key requires a new build; the sign-in client ID requires a deployment with the updated environment. A client secret is not used by this implementation.
+Set `GOOGLE_CLIENT_ID` in Vercel Project Settings → Environment Variables for the intended environments. Add keys there, not in committed files or chat. The browser key requires a new build; the sign-in client ID requires a deployment with the updated environment. A client secret is not used by this implementation.
 
 The Vercel environment-list response available during this task was truncated, so presence of these values could not be confirmed. No Google key was invented, decrypted or configured by the agent. Existing production financial flags were not modified. Google API enablement, billing, restrictions and real credential operation still require configuration/verification outside the mocked tests.
 
