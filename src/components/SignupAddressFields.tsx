@@ -12,7 +12,6 @@ import './signup-address.css';
 // geocoder down, rate limited or blocked by a content policy.
 export default function SignupAddressFields({ onCountryChange }: { onCountryChange: (country: string) => void }) {
   const [address, setAddress] = useState<SignupAddress>(emptyAddress);
-  const [status, setStatus] = useState('');
   const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -66,7 +65,6 @@ export default function SignupAddressFields({ onCountryChange }: { onCountryChan
     setSuggestions([]);
     setOpen(false);
     setActiveIndex(-1);
-    setStatus('Address filled. Review and edit every field before continuing.');
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -107,11 +105,6 @@ export default function SignupAddressFields({ onCountryChange }: { onCountryChan
     <fieldset className="signup-address">
       <legend>Residential address (optional)</legend>
       <p>Use the country of residence selected above. Adding an address does not verify your identity or residence.</p>
-      <p>
-        Typing in the address field sends your search text to Photon, a geocoder run by komoot over{' '}
-        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> data, under its{' '}
-        <a href="https://photon.komoot.io/" target="_blank" rel="noopener noreferrer">public service</a>. Manual entry always works.
-      </p>
       <div className="signup-address-grid">
         <div className="login-field">
           <label htmlFor="signup-address-line1">Street address</label>
@@ -175,10 +168,15 @@ export default function SignupAddressFields({ onCountryChange }: { onCountryChan
           </div>
         ))}
       </div>
-      <p role="status" aria-live="polite">
-        {searching ? 'Searching for addresses…' : status}
-      </p>
-      <small>Manual entry always works. If you add an address, include your street address and city/town. Review local address formatting yourself.</small>
+      {/* Only the search indicator remains. The "address filled" confirmation
+          and the helper notes were removed on request; nothing is announced
+          once a suggestion is chosen. The indicator stays because a slow
+          lookup would otherwise look like a frozen field. */}
+      {searching && (
+        <p role="status" aria-live="polite">
+          Searching for addresses…
+        </p>
+      )}
     </fieldset>
   );
 }

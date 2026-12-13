@@ -176,3 +176,20 @@ test('the old Google widget is gone', () => {
   assert.ok(!/PlaceAutocompleteElement|google\.maps|googleapis/.test(component), 'Google Places must not remain');
   assert.match(component, /suggestAddresses/, 'must use the new geocoder');
 });
+
+test('the field carries no helper or confirmation copy', () => {
+  // Removed on request: the "address filled" confirmation and both guidance
+  // notes. Reinstating one silently would undo a deliberate product decision.
+  const component = readFileSync(new URL('../src/components/SignupAddressFields.tsx', import.meta.url), 'utf8');
+  // Strip comments: the file's own comments legitimately explain what was removed.
+  const markup = component.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  for (const removed of ['Manual entry always works', 'Address filled', 'Review local address formatting']) {
+    assert.ok(!markup.includes(removed), `removed copy came back: ${removed}`);
+  }
+});
+
+test('the search indicator still exists so a slow lookup is not silent', () => {
+  const component = readFileSync(new URL('../src/components/SignupAddressFields.tsx', import.meta.url), 'utf8');
+  assert.match(component, /Searching for addresses/, 'a pending lookup must announce itself');
+  assert.match(component, /role="status"/, 'the indicator must be announced to assistive tech');
+});
