@@ -62,7 +62,7 @@ export default function MarketChart({ symbol, coinId }: { symbol: string; coinId
   {!instrument ? <p role="status">A verified chart listing is not configured for this asset. No generated price history is substituted.</p> : <>
    {!enabled && <div className="market-chart-consent"><p>Explore actual market history for <strong>{instrument}</strong>, with candles, time ranges, and drawing tools.</p><p>Loading connects to TradingView, a third-party service.</p><button type="button" className="db-btn" onClick={() => setEnabled(true)}>Load market chart</button></div>}
    {enabled && status === 'loading' && <p role="status">Loading external chart…</p>}
-   {enabled && status === 'unavailable' && <div role="status"><p>The external chart could not be confirmed. Check your connection or content blocker. No sample chart is shown in its place.</p><button type="button" className="db-btn" onClick={() => setAttempt(value => value + 1)}>Retry chart</button></div>}
+   {enabled && status === 'unavailable' && <div role="status"><p>The external chart could not be confirmed. Check your connection or content blocker. No substitute chart is shown in its place.</p><button type="button" className="db-btn" onClick={() => setAttempt(value => value + 1)}>Retry chart</button></div>}
    <div ref={host} className="tradingview-widget-container market-chart-host" hidden={!enabled || status === 'unavailable'} />
    <a href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(instrument)}`} target="_blank" rel="noopener noreferrer">Open {instrument} on TradingView ↗</a>
   </>}

@@ -3,7 +3,6 @@ import { fileURLToPath } from "url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import { viteSingleFile } from "vite-plugin-singlefile";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -21,14 +20,32 @@ const listener = {
   allowedHosts: ['.e2b.app', 'ov7279w32e.preview.c24.airoapp.ai'],
 };
 
-// https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), viteSingleFile()],
+  plugins: [react(), tailwindcss()],
   server: listener,
   preview: listener,
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),
+    },
+  },
+  build: {
+    // Emit real chunks so the sign-in screen does not download the admin
+    // console, statement renderer or crypto workspaces.
+    cssCodeSplit: true,
+    sourcemap: false,
+    reportCompressedSize: false,
+    rollupOptions: {
+      output: {
+        // Only React is pinned to a named chunk: it never changes between
+        // releases, so it stays cached across deploys. Everything else is left
+        // to Rollup, which keeps dynamic-only dependencies (jsPDF and friends)
+        // inside the route chunk that imports them instead of preloading them.
+        manualChunks(id) {
+          if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return "react";
+          return undefined;
+        },
+      },
     },
   },
 });

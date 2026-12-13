@@ -451,13 +451,13 @@ export function CommandPalette({
   );
 }
 
-export function DashboardFooter({ onNavigate, onBackToWebsite, onExportCsv, onResetSample, onOpenSupport }: {
+export function DashboardFooter({ onNavigate, onBackToWebsite, onExportCsv, onResetWorkspace, onOpenSupport }: {
   onNavigate: (section: DashboardSection) => void;
   onBackToWebsite: () => void;
   onExportCsv: () => void;
-  onResetSample: () => void;
+  onResetWorkspace: () => void;
   onOpenSupport?: () => void;
   onOpenCareers?: () => void;
 }) {
-  return <footer className="db-editorial-footer" aria-label="Invemon platform footer"><div className="db-editorial-footer-top"><button onClick={onBackToWebsite} aria-label="Invemon home"><Wordmark /></button><span>Invest with perspective.</span><button onClick={onExportCsv}><Icon name="download" size={14} /> Export activity</button><button onClick={() => onNavigate('settings')}>Account settings</button>{onOpenSupport && <button onClick={onOpenSupport}>Need a hand? <Icon name="arrow" size={14} /></button>}</div><p>This is an illustrative workspace. Portfolio balances, simulated orders, cash yield projections, and non-crypto quotes are sample data saved in your browser. No real funds move. Crypto directory data is provided by CoinPaprika and may be delayed or unavailable. Investing involves risk, including loss of principal. Market access depends on your country of residence and eligibility.</p><div className="db-editorial-footer-bottom"><span>© {new Date().getFullYear()} Invemon. A longer-term perspective.</span><button onClick={onResetSample}>Restore sample data</button><button onClick={onBackToWebsite}>Back to website <Icon name="arrow" size={13} /></button></div></footer>;
+  return <footer className="db-editorial-footer" aria-label="Invemon platform footer"><div className="db-editorial-footer-top"><button onClick={onBackToWebsite} aria-label="Invemon home"><Wordmark /></button><span>Invest with perspective.</span><button onClick={onExportCsv}><Icon name="download" size={14} /> Export activity</button><button onClick={() => onNavigate('settings')}>Account settings</button>{onOpenSupport && <button onClick={onOpenSupport}>Need a hand? <Icon name="arrow" size={14} /></button>}</div><p>Portfolio balances, orders, cash yield projections, and non-crypto quotes on this screen are saved in your browser. Crypto directory data is provided by CoinPaprika and may be delayed or unavailable. Investing involves risk, including loss of principal. Market access depends on your country of residence and eligibility.</p><div className="db-editorial-footer-bottom"><span>© {new Date().getFullYear()} Invemon. A longer-term perspective.</span><button onClick={onResetWorkspace}>Restore workspace data</button><button onClick={onBackToWebsite}>Back to website <Icon name="arrow" size={13} /></button></div></footer>;
 }

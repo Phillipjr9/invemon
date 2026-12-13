@@ -3,7 +3,7 @@ import Icon from '../components/Icon';
 import type { InvestmentAccount } from '../components/Dialogs';
 import {
   COUNTRIES,
-  GOOGLE_DEMO_ACCOUNTS,
+  GOOGLE_LOCAL_ACCOUNTS,
   PLAN_TIERS,
   RISK_BLUEPRINTS,
   decodeJwtPayload,
@@ -681,7 +681,7 @@ export default function SignupPage({
               <h3 id="chooser-title">Continue with Google</h3>
               <p>Select a Google account for <strong>Invemon Wealth</strong></p>
             </div>
-            {GOOGLE_DEMO_ACCOUNTS.map(item => (
+            {GOOGLE_LOCAL_ACCOUNTS.map(item => (
               <button key={item.email} type="button" className="chooser-account" onClick={() => signInWithGoogleProfile(item)}>
                 <span className="chooser-avatar">{item.avatar}</span>
                 <span>

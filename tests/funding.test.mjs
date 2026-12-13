@@ -57,13 +57,13 @@ test('forged, unmatched and replayed callbacks cannot credit balances; events de
  for(let i=0;i<2;i++){const r=await call(ipn,{data:payload,signature:sign(payload)});assert.equal(r.status,200);assert.equal(r.value.credited,false);}
  assert.equal((await pg.query('SELECT * FROM funding_events')).rows.length,1);
  assert.equal((await pg.query('SELECT status FROM funding_requests')).rows[0].status,'needs_review');
- assert.equal((await pg.query('SELECT * FROM demo_workspaces')).rows.length,0);
+ assert.equal((await pg.query('SELECT * FROM activity_workspaces')).rows.length,0);
 });
 test('bank drafts require independent allowlist MFA and password; stale revisions fail and customers cannot read',async()=>{
  assert.equal((await call(funding,{cookie:owner.cookie,data:{action:'bank-status'}})).status,403);process.env.FUNDING_ADMIN_IDS=uid;process.env.SUPER_ADMIN_IDS=uid;
  assert.equal((await call(funding,{cookie:owner.cookie,data:{action:'bank-status'}})).status,403);
  await pg.query("UPDATE app_users SET email_verified_at=now(),mfa_secret='test-secret' WHERE id=$1",[uid]);await pg.query('UPDATE app_sessions SET mfa_verified=true WHERE user_id=$1',[uid]);
- const instructions={beneficiary:'TEST ONLY',bankName:'Fictional Bank',accountNumber:'TEST-123',routingOrSwift:'TEST',currency:'USD',referenceInstructions:'Draft test'};
+ const instructions={beneficiary:'TEST ONLY',bankName:'Test Bank',accountNumber:'TEST-123',routingOrSwift:'TEST',currency:'USD',referenceInstructions:'Draft test'};
  assert.equal((await call(funding,{cookie:owner.cookie,data:{action:'bank-update',revision:0,instructions,currentPassword:'wrong'}})).status,401);
  const result=await call(funding,{cookie:owner.cookie,data:{action:'bank-update',revision:0,instructions,currentPassword:password}});assert.equal(result.status,200);assert.equal(result.value.published,false);
  assert.equal((await call(funding,{cookie:owner.cookie,data:{action:'bank-update',revision:0,instructions,currentPassword:password}})).status,409);

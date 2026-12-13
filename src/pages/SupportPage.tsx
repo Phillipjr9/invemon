@@ -1,6 +1,7 @@
 import SecureCorrespondence from '../components/SecureCorrespondence';
 import AdminPasswordGate,{SuperAdminContext} from '../components/AdminPasswordGate';
 import {useContext,useEffect,useState,type FormEvent} from 'react';
+import useSupportStream from '../hooks/useSupportStream';
 import PasswordInput from '../components/PasswordInput';
 import ChatContactNumbers from '../components/ChatContactNumbers';
 import {api,accountAction} from '../services/api';
@@ -25,6 +26,9 @@ export default function SupportPage({signedIn,onBack,onLogin,isAdmin=false}:{sig
  const dirty=Boolean(draft||subject||firstMessage||password||phoneDirty||secureDirty);
  const mayLeave=()=>!dirty||window.confirm('Discard your unsent changes?');
  useEffect(()=>{const warn=(event:BeforeUnloadEvent)=>{if(dirty){event.preventDefault();event.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
+ // A change signal only triggers the same refetch the poller performs, so
+ // the stream improves latency without changing how data is loaded.
+ const streamState = useSupportStream(signedIn, () => setReload(value => value + 1));
  useEffect(()=>{
   if(!signedIn)return;
   let active=true,inFlight=false;setLoading(true);
@@ -55,7 +59,7 @@ export default function SupportPage({signedIn,onBack,onLogin,isAdmin=false}:{sig
    <ChatContactNumbers onDirtyChange={setPhoneDirty}/>
    <SecureCorrespondence onDirtyChange={setSecureDirty}/>
    {error&&<p className="support-error" role="alert">{error} <button className="db-btn" disabled={busy} onClick={()=>{setError('');setReload(v=>v+1);}}>Refresh conversations</button></p>}
-   {refreshError&&<p className="support-error" role="status">{refreshError}</p>}{notice&&<p className="support-notice" role="status">{notice}</p>}
+   {streamState==='unavailable'&&signedIn&&!selected&&<p className="support-notice" role="status">Live updates are paused. This page refreshes on a timer instead.</p>}{refreshError&&<p className="support-error" role="status">{refreshError}</p>}{notice&&<p className="support-notice" role="status">{notice}</p>}
    <div className="support-layout"><aside className="support-panel"><div className="support-panel-heading"><h2>{staff?'Customer conversations':'Your conversations'}</h2><button className="db-btn" disabled={busy||loading} onClick={()=>setReload(v=>v+1)}>Refresh</button></div>
     {loading&&<p role="status">Loading conversations…</p>}{!loading&&!tickets.length&&<p>No conversations yet.{staff===false&&' Start one below.'}</p>}
     <ul className="support-ticket-list">{tickets.map(item=><li key={item.id}><button disabled={busy} aria-pressed={selected===item.id} onClick={()=>select(item.id)}><strong>{item.subject}</strong><span>{statusLabel(item.status)}</span>{item.customer_email&&<small>{item.customer_email}</small>}<small>{date(item.updated_at)}</small></button></li>)}</ul>

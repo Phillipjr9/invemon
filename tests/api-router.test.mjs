@@ -8,7 +8,9 @@ test('catch-all is the only deployed function and all existing API modules are a
  assert.deepEqual(fs.readdirSync(new URL('../api/',import.meta.url)),['[...path].mjs']);
  const source=fs.readFileSync(new URL('../api/[...path].mjs',import.meta.url),'utf8');
  for(const file of fs.readdirSync(new URL('../server/routes/',import.meta.url)))assert.ok(source.includes(`../server/routes/${file}`));
- const config=JSON.parse(fs.readFileSync(new URL('../vercel.json',import.meta.url)));assert.equal(config.functions['api/*.mjs'].maxDuration,30);
+ const config=JSON.parse(fs.readFileSync(new URL('../vercel.json',import.meta.url)));
+ // No route needs 30s; a runaway request should fail cheaply on Hobby.
+ assert.equal(config.functions['api/*.mjs'].maxDuration,10);
 });
 test('router preserves method/body/cookies/signature/origin and original URL; query cannot select another route',async()=>{
  let received;

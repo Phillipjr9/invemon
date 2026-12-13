@@ -11,12 +11,34 @@ async function serve(port,mode){
  }
  throw new Error('Browser test server did not become ready');
 }
-async function run(file,env){
- const child=spawn(process.execPath,[`scripts/${file}`],{stdio:'inherit',env:{...process.env,...env},signal:controller.signal});
+async function run(port,file,env){
+ const child=spawn(process.execPath,[`scripts/${file}`],{stdio:'inherit',env:{...process.env,SERVER_TEST_BASE_URL:`http://127.0.0.1:${port}`,TEST_BASE_URL:`http://127.0.0.1:${port}`,...env},signal:controller.signal});
  const code=await new Promise((resolve,reject)=>{child.on('error',reject);child.on('exit',resolve);});
  if(code!==0)throw new Error(`${file} failed (${code})`);
 }
+// Every script below answers its own /api requests with page.route(), so the
+// browser run needs no database or provider credentials — only Vite.
+const SERVER_PORT=5187;
+const serverPages=[
+ 'verify-editorial',
+ 'verify-live-refresh',
+ 'verify-trade-retry',
+ 'verify-server-accounts',
+ 'verify-market-news','verify-ledger-balance','verify-portfolio','verify-team','verify-google-auth','verify-turnstile','verify-customer-accounts','verify-account-links-ui','verify-crypto-workspace','verify-support','verify-message-alerts','verify-mfa','verify-funding-page','verify-admin','verify-admin-queues','verify-admin-customers','verify-investment-customer-management','verify-secure-correspondence','verify-admin-staff','verify-admin-layout','verify-admin-operations','verify-withdrawals','verify-payout-checklist','verify-customer-history','verify-goals','verify-activity','verify-inventory-trading','verify-admin-inventory','verify-legal','verify-policy-acceptance','verify-privacy-choices'
+];
+// Not run here, and deliberately so:
+//  verify-emails / verify-email-branding  expect the #emails preview studio,
+//    which the customer app no longer renders.
+//  verify-deployment-schema               needs DATABASE_URL and a deployed host.
+//  verify-theme / verify-asset-logos / verify-market-charts / verify-transactions
+//  / verify-accounting / verify-dashboard-editorial / verify-funding
+//    click a guest-portfolio entry point that was removed when the dashboard
+//    became account-only. They need rewriting against a signed-in session
+//    before they can be trusted in CI.
 try{
- const serverBase=await serve(5187,'server');
- for(const file of [...(process.env.VITE_GOOGLE_MAPS_API_KEY?['verify-signup-address.mjs']:[]),'verify-market-news.mjs','verify-ledger-balance.mjs','verify-portfolio.mjs','verify-team.mjs','verify-google-auth.mjs','verify-turnstile.mjs','verify-customer-accounts.mjs','verify-account-links-ui.mjs','verify-crypto-workspace.mjs','verify-support.mjs','verify-message-alerts.mjs','verify-mfa.mjs','verify-funding-page.mjs','verify-admin.mjs','verify-admin-queues.mjs','verify-admin-customers.mjs','verify-investment-customer-management.mjs','verify-secure-correspondence.mjs','verify-admin-staff.mjs','verify-admin-layout.mjs','verify-admin-operations.mjs','verify-withdrawals.mjs','verify-payout-checklist.mjs','verify-customer-history.mjs','verify-goals.mjs','verify-activity.mjs','verify-inventory-trading.mjs','verify-admin-inventory.mjs','verify-legal.mjs','verify-policy-acceptance.mjs','verify-privacy-choices.mjs'])if(!process.env.BROWSER_TEST_FILTER||file.includes(process.env.BROWSER_TEST_FILTER))await run(file,{SERVER_TEST_BASE_URL:serverBase});
+ await serve(SERVER_PORT,'server');
+ const filter=process.env.BROWSER_TEST_FILTER;
+ const selected=[...(process.env.VITE_GOOGLE_MAPS_API_KEY?['verify-signup-address']:[]),...serverPages]
+  .filter(file=>!filter||file.includes(filter));
+ for(const file of selected)await run(SERVER_PORT,`${file}.mjs`);
 }finally{controller.abort();for(const server of servers)server.kill('SIGTERM');}

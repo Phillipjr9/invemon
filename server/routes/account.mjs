@@ -101,7 +101,7 @@ export default async function handler(req,res) {
   }
   if(action==='export') {
    const legalAcceptance=await db()`SELECT policy_version,policy_digest,terms_accepted,privacy_acknowledged,risk_acknowledged,adult_confirmed,source,accepted_at FROM account_legal_acceptances WHERE user_id=${user.id}`;
-   const workspace=await db()`SELECT revision,snapshot,updated_at FROM demo_workspaces WHERE user_id=${user.id}`;
+   const workspace=await db()`SELECT revision,snapshot,updated_at FROM activity_workspaces WHERE user_id=${user.id}`;
    const events=await db()`SELECT action,created_at FROM security_events WHERE user_id=${user.id} ORDER BY created_at DESC LIMIT 1000`;
    const tickets=await db()`SELECT id,subject,message,status,created_at FROM support_requests WHERE user_id=${user.id}`;
    const emails=await db()`SELECT type,status,created_at,accepted_at FROM email_outbox WHERE user_id=${user.id} ORDER BY created_at DESC LIMIT 1000`;
@@ -112,7 +112,7 @@ export default async function handler(req,res) {
    const secureThreads=await db()`SELECT id,subject,status,created_at,updated_at FROM communication_threads WHERE user_id=${user.id} ORDER BY created_at DESC,id DESC LIMIT 1000`;
    const secureMessages=await db()`SELECT m.id,m.thread_id,m.actor_role,m.message,m.created_at FROM communication_messages m JOIN communication_threads t ON t.id=m.thread_id WHERE t.user_id=${user.id} AND m.visibility='public' ORDER BY m.created_at DESC,m.id DESC LIMIT 1000`;
    const accountNotices=await db()`SELECT id,title,body,active,created_at FROM customer_notices WHERE user_id=${user.id} ORDER BY created_at DESC,id DESC LIMIT 1000`;
-   return res.status(200).json({secureThreads,secureMessages,accountNotices,investmentPortfolios,policyHistory,legalAcceptance:legalAcceptance[0]||null,supportMessages,emailHistory:emails,emailPreferences:preferences[0]||null,account:account(user),workspace:workspace[0]||null,events,tickets,notice:'Account profile, support and security data. The workspace field is an archived simulation snapshot, not money or holdings. This export is not a financial or tax statement.'});
+   return res.status(200).json({secureThreads,secureMessages,accountNotices,investmentPortfolios,policyHistory,legalAcceptance:legalAcceptance[0]||null,supportMessages,emailHistory:emails,emailPreferences:preferences[0]||null,account:account(user),workspace:workspace[0]||null,events,tickets,notice:'Account profile, support and security data. The workspace field is an archived local snapshot, not money or holdings. This export is not a tax statement.'});
   }
   throw new HttpError(400,'Unsupported action. Live transfers and trading are not enabled.');
  } catch(error){return fail(res,error);}

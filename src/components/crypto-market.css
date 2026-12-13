@@ -136,7 +136,7 @@
 .crypto-shortcut h2 { margin: 4px 0 6px; color: #1d2d23; font-family: Inter, sans-serif; font-size: 20px; font-weight: 500; }
 .crypto-shortcut p { color: #7c8c75; font-size: 14px; line-height: 1.5; }
 .crypto-shortcut button { flex-shrink: 0; }
-.db-simulation-note { display: inline-flex !important; align-items: center; width: fit-content; margin-left: 7px; padding: 3px 6px; border-radius: 5px; background: #283550; color: #bbc6d6 !important; font-family: Poppins, sans-serif; font-size: 14px !important; font-style: normal; letter-spacing: .01em; vertical-align: 1px; }
+.db-portfolio-note { display: inline-flex !important; align-items: center; width: fit-content; margin-left: 7px; padding: 3px 6px; border-radius: 5px; background: #283550; color: #bbc6d6 !important; font-family: Poppins, sans-serif; font-size: 14px !important; font-style: normal; letter-spacing: .01em; vertical-align: 1px; }
 .crypto-overview-link { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; margin-top: 18px; padding: 12px 13px; border-radius: 10px; background: #f6f9ef; color: #628a24; font-size: 14px; text-align: left; }
 .crypto-overview-link:hover { background: #edf6dc; }
 @keyframes crypto-spin { to { transform: rotate(360deg); } }
