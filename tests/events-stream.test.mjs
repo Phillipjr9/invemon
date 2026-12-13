@@ -81,3 +81,21 @@ test('a database failure degrades instead of killing the stream', () => {
 test('the endpoint stays inside the function duration budget', () => {
   assert.equal(config.functions['api/*.mjs'].maxDuration, 10);
 });
+
+test('each stream attaches exactly one listener per lifecycle event', () => {
+  // Node warns once an emitter exceeds ten listeners on one event. The stream
+  // used to register 'close' twice: once to stop the timers, once to resolve
+  // the promise that keeps the function alive. A repeated or double-registered
+  // attachment would leak one listener per reconnect and eventually trip
+  // MaxListenersExceededWarning on a long-lived process.
+  const closeCount = (source.match(/\.on\?\.\('close'/g) ?? []).length;
+  const finishCount = (source.match(/\.on\?\.\('finish'/g) ?? []).length;
+  assert.equal(closeCount, 1, "must attach exactly one 'close' listener");
+  assert.equal(finishCount, 1, "must attach exactly one 'finish' listener");
+});
+
+test('the stream detaches its listeners when it stops', () => {
+  // Attaching without removing leaks on every reconnect; the listener must be
+  // released when the timers are cleared.
+  assert.match(source, /removeListener|off\?\./, 'stop must release the listeners it attached');
+});
