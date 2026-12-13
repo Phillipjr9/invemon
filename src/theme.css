@@ -22,6 +22,7 @@
 @media(max-width:760px) { body:has(.iv-home) .iv-nav-actions { margin-right:44px; } }
 body:has(.iv-home) .iv-hero-art,
 body:has(.iv-home) .iv-mobile-stage { background:transparent !important; }
+body:has(.iv-home) .iv-hero-art>picture>img.iv-hero-phone-original { object-fit:contain !important; object-position:center !important; }
 @media print { .theme-toggle { display:none; } }
 /* Inline SVG chart colors need their own contrast treatment. */
 :root[data-theme="dark"] .db-chart-plot path[stroke="#2b624a"] { stroke:#8cbd9c; }
