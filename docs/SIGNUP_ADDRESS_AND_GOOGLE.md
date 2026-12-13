@@ -31,6 +31,24 @@ account and no billing, which removes that dependency entirely.
 by nothing else in the address path; leave it or remove it from Vercel. The
 `GOOGLE_CLIENT_ID` used for sign-in is unrelated and still required.
 
+### The public demo server is not a production dependency
+
+komoot tightened this deliberately in Dec 2026 (commit `efe3bf4`, PR #1169).
+The README now reads:
+
+> It is okay to also use this server in projects where you have **very
+> occasional** searches to make. **For anything else, please set up your own
+> instance of photon.**
+
+A signup form that thousands of people use is not "very occasional searches".
+The current configuration is fine for development and for low traffic, and it is
+what ships while the Google billing problem is unresolved, but it should not be
+assumed to hold. Hosting is two files and a Java process
+(<https://github.com/komoot/photon>), and the client needs no change: only
+`ENDPOINT` moves.
+
+Tracked as an open item, not a defect.
+
 ### Operating constraints of the free service
 
 Photon's public server is donated capacity offered for fair use. The following
