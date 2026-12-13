@@ -7,6 +7,7 @@ import AssetLogo from '../components/AssetLogo';
 import { useEffect, useState } from 'react';
 import Icon from '../components/Icon';
 import './home.css';
+import '../components/watchlist-preview.css';
 import { MobileShowcase, OriginalPhotography } from '../components/VisualSections';
 import Picture from '../components/Picture';
 
