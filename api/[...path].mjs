@@ -1,5 +1,6 @@
 import news from '../server/routes/news.mjs';
 import marketQuotes from '../server/routes/market-quotes.mjs';
+import paperAccount from '../server/routes/paper-account.mjs';
 import team from '../server/routes/team.mjs';
 import communications from '../server/routes/communications.mjs';
 import inventoryTrading from '../server/routes/inventory-trading.mjs';
@@ -25,4 +26,4 @@ import support from '../server/routes/support.mjs';
 import withdrawals from '../server/routes/withdrawals.mjs';
 import workspace from '../server/routes/workspace.mjs';
 import events from '../server/routes/events.mjs';
-export default createApiRouter({news,'market-quotes':marketQuotes,team,communications,'inventory-trading':inventoryTrading,'order-worker':orderWorker,'recurring-buys':recurringBuys,'recurring-buys-worker':recurringBuysWorker,orders,activity,account,admin,balances,'email-dispatch':emailDispatch,'funding-ipn':fundingIpn,funding,goals,health,maintenance,mfa,notifications,support,withdrawals,workspace,events});
+export default createApiRouter({news,'market-quotes':marketQuotes,'paper-account':paperAccount,team,communications,'inventory-trading':inventoryTrading,'order-worker':orderWorker,'recurring-buys':recurringBuys,'recurring-buys-worker':recurringBuysWorker,orders,activity,account,admin,balances,'email-dispatch':emailDispatch,'funding-ipn':fundingIpn,funding,goals,health,maintenance,mfa,notifications,support,withdrawals,workspace,events});

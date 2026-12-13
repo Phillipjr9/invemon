@@ -7,6 +7,8 @@ export const PAPER_STARTING_CASH_CENTS=1_000_000; // $10,000 fictional paper cas
 const accountKey=(accountId:string)=>`invenmon-paper-v1:${accountId}`;
 const symbolKey=(instrument:PaperInstrument)=>`${instrument.kind}:${instrument.symbol.toUpperCase()}`;
 const freshAccount=():PaperAccount=>({version:1,startingCashCents:PAPER_STARTING_CASH_CENTS,cashCents:PAPER_STARTING_CASH_CENTS,positions:{},trades:[]});
+export function hasStoredPaperAccount(storage:Pick<Storage,'getItem'>,accountId:string){return storage.getItem(accountKey(accountId))!==null;}
+export function writePaperAccount(storage:Pick<Storage,'setItem'>,accountId:string,account:PaperAccount){save(storage,accountId,account);}
 export function readPaperAccount(storage:Pick<Storage,'getItem'|'setItem'>,accountId:string):PaperAccount{
  const raw=storage.getItem(accountKey(accountId));if(!raw)return freshAccount();
  try{

@@ -18,6 +18,7 @@ mock.module('@neondatabase/serverless',{namedExports:{neon:()=>sql}});
 process.env.DATABASE_URL='postgresql://test-only';process.env.APP_ORIGIN='https://invemon.example';process.env.NODE_ENV='production';
 const {default:auth}=await import('../server/routes/account.mjs');
 const {default:workspace}=await import('../server/routes/workspace.mjs');
+const {default:paperAccount}=await import('../server/routes/paper-account.mjs');
 async function call(handler,{method='POST',data,cookie,origin='https://invemon.example',ip='1.2.3.4'}={}){
  const headers={};let status=200,value;
  await handler({method,body:data,headers:{origin,cookie,'content-type':'application/json','x-forwarded-for':ip}},{setHeader(k,v){headers[k.toLowerCase()]=v;},status(s){status=s;return this;},json(v){value=v;return this;}});
@@ -73,11 +74,21 @@ test('workspace persistence, ownership isolation, optimistic locking, invalid in
  assert.equal((await call(workspace,{method:'PUT',cookie:owner.cookie,data:{snapshot:{...snapshot,cash:-1},revision:1}})).status,400);
  result=await call(workspace,{method:'PUT',cookie:owner.cookie,data:{snapshot:{...snapshot,cash:100},revision:1}});assert.equal(result.value.revision,2);
 });
+test('paper trading cloud account is owner-scoped, validated and revision-protected',async()=>{
+ const empty={version:1,startingCashCents:1_000_000,cashCents:1_000_000,positions:{},trades:[]};
+ assert.equal((await call(paperAccount,{method:'GET'})).status,401);
+ let result=await call(paperAccount,{method:'GET',cookie:owner.cookie});assert.equal(result.status,200);assert.equal(result.value.paperAccount,null);
+ result=await call(paperAccount,{method:'PUT',cookie:owner.cookie,data:{revision:0,account:empty}});assert.equal(result.status,200);assert.equal(result.value.paperAccount.revision,1);
+ assert.equal((await call(paperAccount,{method:'GET',cookie:other.cookie})).value.paperAccount,null);
+ assert.equal((await call(paperAccount,{method:'PUT',cookie:owner.cookie,data:{revision:0,account:empty}})).status,409);
+ assert.equal((await call(paperAccount,{method:'PUT',cookie:owner.cookie,data:{revision:1,account:{...empty,cashCents:-1}}})).status,400);
+ result=await call(paperAccount,{method:'PUT',cookie:owner.cookie,data:{revision:1,account:{...empty,cashCents:999_000}}});assert.equal(result.status,200);assert.equal(result.value.paperAccount.revision,2);
+});
 test('profile allowlist prevents privilege injection, support and data export',async()=>{
  const updated=await call(auth,{cookie:owner.cookie,data:{action:'profile',name:'Updated Owner',risk:'Aggressive',role:'ADMIN',email:'hacker@example.com',emailVerified:true}});assert.equal(updated.value.account.email,registration.email);assert.equal(updated.value.account.risk,'Aggressive');assert.equal(updated.value.account.role,undefined);assert.equal(updated.value.account.emailVerified,false);
  assert.equal(updated.value.account.address.line1,'123 Test Street','ordinary profile saves preserve the address');
  const support=await call(auth,{cookie:owner.cookie,data:{action:'support',subject:'Test support',message:'Please help with this simulation.'}});assert.equal(support.status,201);
- const exported=await call(auth,{cookie:owner.cookie,data:{action:'export'}});assert.equal(exported.value.workspace.snapshot.cash,100);assert.equal(exported.value.tickets.length,1);assert.equal(JSON.stringify(exported.value).includes('scrypt:'),false);
+ const exported=await call(auth,{cookie:owner.cookie,data:{action:'export'}});assert.equal(exported.value.workspace.snapshot.cash,100);assert.equal(exported.value.paperTradingAccount.account.cashCents,999_000);assert.equal(exported.value.tickets.length,1);assert.equal(JSON.stringify(exported.value).includes('scrypt:'),false);
  assert.equal((await call(auth,{cookie:owner.cookie,data:{action:'send-money'}})).status,400);
 });
 test('security overview is owner-scoped and never exposes session tokens',async()=>{
