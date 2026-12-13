@@ -19,6 +19,7 @@
 :root[data-theme="dark"] textarea::placeholder { color:#91a38e; opacity:1; }
 :root[data-theme="dark"] ::selection { background:#acc99b; color:#14251b; }
 @media(max-width:760px) { .theme-toggle { right:12px; top:12px; width:36px; height:36px; } }
+@media(max-width:760px) { body:has(.iv-home) .iv-nav-actions { margin-right:44px; } }
 @media print { .theme-toggle { display:none; } }
 /* Inline SVG chart colors need their own contrast treatment. */
 :root[data-theme="dark"] .db-chart-plot path[stroke="#2b624a"] { stroke:#8cbd9c; }
