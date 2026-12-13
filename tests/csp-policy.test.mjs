@@ -74,3 +74,23 @@ test('storage is locked down', () => {
   assert.deepEqual(directives['base-uri'], ["'self'"]);
   assert.deepEqual(directives['frame-ancestors'], ["'self'"]);
 });
+
+// Places API (New) — used by PlaceAutocompleteElement and place.fetchFields —
+// talks to places.googleapis.com, not maps.googleapis.com. A policy that omits
+// it loads the Maps script fine and then fails every lookup with a bare network
+// error, so the symptom looks like a broken key rather than a policy.
+test('connect-src allows the places.googleapis.com host', () => {
+  const connect = parse(csp)['connect-src'] ?? [];
+  assert.ok(
+    connect.includes('https://places.googleapis.com') || connect.includes('https://*.googleapis.com'),
+    'connect-src must allow the Places API (New) RPC host used by PlaceAutocompleteElement',
+  );
+});
+
+test('script-src allows the googleapis wildcard Places is served from', () => {
+  const script = parse(csp)['script-src'] ?? [];
+  assert.ok(
+    script.some(source => source.endsWith('.googleapis.com')),
+    'script-src must allow the googleapis host',
+  );
+});
