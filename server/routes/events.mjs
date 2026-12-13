@@ -64,18 +64,28 @@ export default async function handler(req, res) {
   const sql = db();
   let closed = false;
   let pollTimer, heartbeatTimer, closeTimer;
-  const stop = () => {
+  // One listener per event, released on stop. Registering 'close' a second time
+  // to resolve the wait promise leaked a listener per reconnect and eventually
+  // tripped MaxListenersExceededWarning on a long-lived process.
+  let settle;
+  const done = new Promise(resolve => { settle = resolve; });
+  const onClose = () => {
     closed = true;
     clearInterval(pollTimer);
     clearInterval(heartbeatTimer);
     clearTimeout(closeTimer);
+    res.off?.('close', onClose);
+    res.off?.('finish', onClose);
+    settle();
   };
+  const stop = () => { onClose(); };
   const write = chunk => {
     if (closed) return false;
     try { res.write(chunk); return true; } catch { stop(); return false; }
   };
 
-  res.on?.('close', stop);
+  res.on?.('close', onClose);
+  res.on?.('finish', onClose);
 
   // Let the browser's built-in reconnect handle drops, but pace retries.
   write('retry: 5000\n');
@@ -108,9 +118,7 @@ export default async function handler(req, res) {
   }, CLOSE_AFTER_MS);
 
   // Resolve only when the response finishes, so the runtime keeps the function
-  // alive for the duration of the stream.
-  await new Promise(resolve => {
-    res.on?.('close', resolve);
-    res.on?.('finish', resolve);
-  });
+  // alive for the duration of the stream. The promise is settled by the single
+  // listener above rather than by a second pair of registrations.
+  await done;
 }
