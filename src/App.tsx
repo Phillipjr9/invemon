@@ -90,11 +90,7 @@ export default function App() {
     {view === 'dashboard' && !sessionReady && <main className="login-main" role="status">Checking your account session…</main>}
     {view === 'dashboard' && sessionReady && route('Dashboard',<Suspense fallback={<RouteFallback/>}><AccountDashboard account={account} onAccount={setAccount} onBack={home} onLogin={login} onSignOut={() => void signOut()} signingOut={signingOut} /></Suspense>)}
 
-    {account?.serverUserId&&['dashboard','admin','support'].includes(view)&&<MessageNotifications key={account.serverUserId} userId={account.serverUserId} onOpen={()=>{
-      if(view==='support')return true;
-      if(!window.dispatchEvent(new Event('invemon:open-messages',{cancelable:true})))return false;
-      navigate('support');return true;
-    }}/>}
+    {account?.serverUserId&&['dashboard','admin','support'].includes(view)&&<MessageNotifications key={account.serverUserId} userId={account.serverUserId}/>}
     <PrivacyChoices />
   </SuperAdminContext.Provider>;
 }

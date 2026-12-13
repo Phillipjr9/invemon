@@ -1,14 +1,15 @@
-import {useEffect,useRef,useState} from 'react';
+import {Suspense,lazy,useEffect,useRef,useState} from 'react';
 import {api} from '../services/api';
 import Icon from './Icon';
+const SupportPage=lazy(()=>import('../pages/SupportPage'));
 import './message-notifications.css';
 
 type Incoming={event_id:string;created_at:string};
 const soundKey='invemon-message-sound';
 const readSound=()=>{try{return localStorage.getItem(soundKey)==='on';}catch{return false;}};
 
-export default function MessageNotifications({userId,onOpen}:{userId:string;onOpen:()=>boolean}){
- const [open,setOpen]=useState(false),[count,setCount]=useState(0),[error,setError]=useState(false),[sound,setSound]=useState(readSound),[soundReady,setSoundReady]=useState(false),[soundError,setSoundError]=useState('');
+export default function MessageNotifications({userId}:{userId:string}){
+ const [open,setOpen]=useState(false),[chatOpen,setChatOpen]=useState(false),[count,setCount]=useState(0),[error,setError]=useState(false),[sound,setSound]=useState(readSound),[soundReady,setSoundReady]=useState(false),[soundError,setSoundError]=useState('');
  const [announcement,setAnnouncement]=useState('');
  const seen=useRef<Set<string>|null>(null),baseline=useRef(0),audio=useRef<AudioContext|null>(null),soundRef=useRef(sound);
  soundRef.current=sound;
@@ -53,18 +54,18 @@ export default function MessageNotifications({userId,onOpen}:{userId:string;onOp
   if(!await unlock()){setSoundError('Your browser blocked sound. Interact with the page and try again.');return;}
   soundRef.current=true;setSound(true);setSoundError('');try{localStorage.setItem(soundKey,'on');}catch{}tone();
  }
- function openMessages(){if(onOpen()){setCount(0);setAnnouncement('');setOpen(false);}}
  return <div className="message-alerts">
   <span className="message-alerts-live" role="status" aria-live="polite">{announcement}</span>
   {open&&<section className="message-alerts-panel" aria-label="Message notifications">
    <div className="message-alerts-heading"><strong>{count?'New messages':'Messages'}</strong><button type="button" aria-label="Close message notifications" onClick={()=>setOpen(false)}><Icon name="close" size={17}/></button></div>
    <p>{count?`${count===999?'999+':count} new message${count===1?'':'s'} since you opened this page.`:'Your conversations are available in Messages.'}</p>
    {error&&<p className="message-alerts-error" role="status">Message alerts are unavailable. They will retry automatically.</p>}
-   <button type="button" className="message-alerts-open" onClick={openMessages}>Open messages <Icon name="arrow" size={15}/></button>
+   <button type="button" className="message-alerts-open" onClick={()=>{setCount(0);setAnnouncement('');setOpen(false);setChatOpen(true);}}>Open chat <Icon name="arrow" size={15}/></button>
    <button type="button" className="message-alerts-sound" onClick={()=>void toggleSound()}>{sound?'Turn notification sound off':'Enable notification sound'}</button>
    {sound&&!soundReady&&<small>Click anywhere on the page to enable sound in this browser.</small>}{soundError&&<small role="status">{soundError}</small>}
   </section>}
-  <button type="button" className={`message-alerts-trigger${count?' has-new':''}`} aria-label={`Message notifications${count?`, ${count===999?'999 or more':count} new`:''}${error?', alerts unavailable':''}`} aria-expanded={open} onClick={()=>setOpen(value=>!value)} title="Message notifications">
+  {chatOpen&&<div className="message-chat-overlay" role="dialog" aria-modal="true" aria-label="Invemon support chat"><div className="message-chat-window"><button type="button" className="message-chat-close" aria-label="Close support chat" onClick={()=>setChatOpen(false)}><Icon name="close" size={19}/></button><Suspense fallback={<p role="status">Loading support chat…</p>}><SupportPage signedIn onBack={()=>setChatOpen(false)} onLogin={()=>setChatOpen(false)} isAdmin={false}/></Suspense></div></div>}
+  <button type="button" className={`message-alerts-trigger${count?' has-new':''}`} aria-label={`Open support chat${count?`, ${count===999?'999 or more':count} new messages`:''}${error?', alerts unavailable':''}`} aria-expanded={chatOpen} onClick={()=>setChatOpen(value=>!value)} title="Open support chat">
    <Icon name="message" size={24}/>{count>0&&<span aria-hidden="true">{count>9?'9+':count}</span>}
   </button>
  </div>;

@@ -4,9 +4,10 @@ import { db, headers, guard, session, body, HttpError, fail, rateLimit, randomUU
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function isSupportAgent(user) {
- // Empty/malformed configuration grants nobody access. Profile/email never grants a role.
- const allowed = String(process.env.SUPPORT_AGENT_IDS || '').split(',').map(id=>id.trim()).filter(id=>UUID.test(id));
- return Boolean(user.email_verified_at && user.mfa_secret && user.mfa_verified && (allowed.includes(user.id)||adminRole(user)==='super_admin'||adminRole(user)==='admin'&&adminPermissions(user).includes('customers')));
+ // Support conversations are restricted to MFA-verified Admin/Super Admin accounts.
+ // A separate environment allowlist must never grant support-agent access.
+ const role=adminRole(user);
+ return Boolean(user.email_verified_at && user.mfa_secret && user.mfa_verified && (role==='super_admin'||role==='admin'&&adminPermissions(user).includes('customers')));
 }
 export default async function handler(req,res) {
  headers(res);
