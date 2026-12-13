@@ -53,6 +53,7 @@ This index groups the existing guides by topic. Documents remain at their curren
 - [Manual withdrawal payouts](MANUAL_WITHDRAWAL_PAYOUTS.md)
 - [Internal crypto trading](INTERNAL_CRYPTO_TRADING.md)
 - [Crypto trading review](CRYPTO_TRADING_REVIEW.md)
+- [Paper trading](PAPER_TRADING.md)
 - [Order foundation](ORDER_FOUNDATION.md)
 - [Promotional rewards](PROMOTIONAL_REWARDS.md)
 - [Investment console implementation](INVESTMENT_CONSOLE_IMPLEMENTATION.md)
