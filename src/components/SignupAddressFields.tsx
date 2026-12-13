@@ -39,7 +39,13 @@ export default function SignupAddressFields({onCountryChange}:{onCountryChange:(
    });
    if(manualTouched.current){setManual(true);setStatus('Address search is ready. Continue manually or switch to address search.');}
    setSearchReady(true);
-  }).catch(()=>{if(active)setStatus('Address search could not load. Please enter your address manually.');});
+  }).catch(error=>{
+   // Surface the cause. A silently swallowed loader failure is what made this
+   // impossible to diagnose: the customer saw "could not load" with no clue
+   // whether it was the key, a restriction, or the network.
+   console.warn('[invemon] address search failed to load', error?.message || error);
+   if(active)setStatus('Address search could not load. Please enter your address manually.');
+  });
   return()=>{active=false;selectionVersion.current++;widget.current?.remove();widget.current=null;};
  },[key]);
  useEffect(()=>{
