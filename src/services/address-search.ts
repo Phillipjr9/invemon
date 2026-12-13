@@ -36,6 +36,7 @@ type PhotonProperties = {
   state?: string;
   postcode?: string;
   country?: string;
+  countrycode?: string;
 };
 
 type PhotonFeature = { properties?: PhotonProperties };
@@ -92,7 +93,7 @@ export async function suggestAddresses(query: string, signal?: AbortSignal): Pro
   // produces ?layer=house,street,locality, which Photon rejects with
   // 400 "Invalid layer" - that shapes the failure as a bad query, not a
   // rejected filter, so it is easy to mistake for a network problem.
-  const parameters = new URLSearchParams({ q: text, limit: String(MAX_SUGGESTIONS) });
+  const parameters = new URLSearchParams({ q: text, limit: String(MAX_SUGGESTIONS), countrycode: 'us' });
   for (const layer of LAYERS) parameters.append('layer', layer);
 
   // Photon has no per-response timeout, so an unresponsive server would leave
@@ -113,7 +114,13 @@ export async function suggestAddresses(query: string, signal?: AbortSignal): Pro
     if (!response.ok) return [];
     const body: { features?: PhotonFeature[] } = await response.json();
     return (body.features ?? [])
-      .filter(feature => feature.properties)
+      .filter(feature => {
+        const properties=feature.properties;
+        if(!properties)return false;
+        const code=properties.countrycode?.trim().toLowerCase();
+        const name=properties.country?.trim().toLowerCase();
+        return code==='us'||name==='united states'||name==='united states of america'||name==='usa';
+      })
       .map((feature, index) => {
         const properties = feature.properties ?? {};
         const address = addressFromPhoton(properties);

@@ -132,6 +132,7 @@ test('residential address validation rejects partial and invalid addresses befor
   const result=await call(auth,{ip:'address-validation',data:{...registration,email:'bad-address@example.invalid',address}});assert.equal(result.status,400);
  }
  const result=await call(auth,{ip:'address-manual',data:{...registration,email:'flat-address@example.invalid',address:undefined,addressLine1:' 456 Manual Road ',addressCity:'Newark',addressRegion:'NJ',addressPostalCode:'07102'}});assert.equal(result.status,201);assert.equal(result.value.account.address.line1,'456 Manual Road');
+ const nonUs=await call(auth,{ip:'address-non-us',data:{...registration,email:'non-us-address@example.invalid',country:'Canada',address:{line1:'10 Main Street',city:'Toronto',country:'Canada'}}});assert.equal(nonUs.status,400);
 });
 
 test('Turnstile protects password login, registration and Google challenge with server-side verification',async()=>{
