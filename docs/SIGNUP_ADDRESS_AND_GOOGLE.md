@@ -19,40 +19,44 @@ Set both in Vercel Project Settings → Environment Variables for the intended e
 
 The Vercel environment-list response available during this task was truncated, so presence of these values could not be confirmed. No Google key was invented, decrypted or configured by the agent. Existing production financial flags were not modified. Google API enablement, billing, restrictions and real credential operation still require configuration/verification outside the mocked tests.
 
-## Troubleshooting: address search returns no suggestions
+## Address suggestions: Photon, not Google
 
-The browser reports a bare network error and the console shows:
+The address field suggests addresses using **Photon** (`https://photon.komoot.io`),
+an OpenStreetMap geocoder run by komoot. It replaced Google Places because the
+Google Cloud project behind `VITE_GOOGLE_MAPS_API_KEY` has billing locked, so
+every `AutocompletePlaces` call returned HTTP 403. Photon needs no API key, no
+account and no billing, which removes that dependency entirely.
 
-```
-POST https://places.googleapis.com/$rpc/google.maps.places.v1.Places/AutocompletePlaces
-[HTTP/2 403]
-<gmp-place-autocomplete>: Encountered a network request error: Permission denied on the service.
-```
+`VITE_GOOGLE_MAPS_API_KEY` is now **unused by the signup form**. It is still read
+by nothing else in the address path; leave it or remove it from Vercel. The
+`GOOGLE_CLIENT_ID` used for sign-in is unrelated and still required.
 
-`AutocompletePlaces` is the **Places API (New)** RPC. A 403 with reason
-`ACCESS_DENIED` / `PERMISSION_DENIED` from that host means the request reached
-Google and was authenticated by a usable key, but the project behind the key is
-not permitted to call Place Autocomplete. It is not a CSP problem, a key typo or
-a referrer restriction — a bad key or a blocked referrer fails earlier, before
-the request is sent.
+### Operating constraints of the free service
 
-Work through these in order; each one is independently sufficient to cause it:
+Photon's public server is donated capacity offered for fair use. The following
+are therefore deliberate, not incidental:
 
-1. **Places API (New) not enabled** on the project that owns the key.
-   APIs & Services → Library → "Places API (New)" → Enable. The legacy entry
-   named just "Places API" is a different, frozen product and does not satisfy
-   this call.
-2. **No billing account linked.** Every Maps Platform call fails with a
-   permission error when billing is absent, and the message does not name
-   billing as the cause. Billing → confirm an active account on the project.
-3. **Key API restriction omits Places API (New).** Credentials → the key →
-   *API restrictions*. Ticking the API in the restriction list does **not**
-   enable it; step 1 is separate and still required.
-4. **Propagation.** Key and enablement changes can take a few minutes. A new
-   deploy is not needed — the browser reads the policy on each request.
+- **At least three characters** before a request is sent, so partial noise never
+  reaches the service.
+- **250 ms debounce** with the previous request aborted, so a fast typist costs
+  one request rather than one per keystroke.
+- **Five suggestions**, no pagination, no result caching.
+- **A 6 s timeout**, after which no suggestions are shown and manual entry
+  continues to work.
+- **No coordinates and no place IDs are stored.** Only the typed text is sent,
+  and only the customer's own text fields are saved.
 
-Because the key is inlined at build time (`VITE_*`), confirm you are testing a
-build made after the key was last changed.
+If traffic ever outgrows fair use, the same code works against a self-hosted
+Photon (it is open source) or any Geocoding API that takes a free-text query —
+only `ENDPOINT` and the response mapping in `src/services/address-search.ts`
+change.
+
+### Providers that look suitable but are not
+
+**Nominatim** (`nominatim.openstreetmap.org`) is the best-known free OpenStreetMap
+geocoder and is explicitly unsuitable here: its usage policy states that
+autocomplete is "strictly forbidden and will get you banned", and caps traffic
+at one request per second for the whole application. Do not swap it in.
 
 ## Validation
 

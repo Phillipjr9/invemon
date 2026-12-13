@@ -75,22 +75,22 @@ test('storage is locked down', () => {
   assert.deepEqual(directives['frame-ancestors'], ["'self'"]);
 });
 
-// Places API (New) — used by PlaceAutocompleteElement and place.fetchFields —
-// talks to places.googleapis.com, not maps.googleapis.com. A policy that omits
-// it loads the Maps script fine and then fails every lookup with a bare network
-// error, so the symptom looks like a broken key rather than a policy.
-test('connect-src allows the places.googleapis.com host', () => {
+// Address suggestions come from Photon (OpenStreetMap), which replaced Google
+// Places when the Google project could not be billed. script-src deliberately
+// carries no third-party geocoder: the widget is plain React, so only
+// connect-src needs the host.
+test('connect-src allows the Photon geocoder host', () => {
   const connect = parse(csp)['connect-src'] ?? [];
   assert.ok(
-    connect.includes('https://places.googleapis.com') || connect.includes('https://*.googleapis.com'),
-    'connect-src must allow the Places API (New) RPC host used by PlaceAutocompleteElement',
+    connect.includes('https://photon.komoot.io'),
+    'connect-src must allow the address suggestion endpoint',
   );
 });
 
-test('script-src allows the googleapis wildcard Places is served from', () => {
+test('script-src does not need a third-party geocoder host', () => {
   const script = parse(csp)['script-src'] ?? [];
   assert.ok(
-    script.some(source => source.endsWith('.googleapis.com')),
-    'script-src must allow the googleapis host',
+    !script.some(source => source.includes('photon.komoot.io')),
+    'the geocoder is called with fetch, so it has no place in script-src',
   );
 });
