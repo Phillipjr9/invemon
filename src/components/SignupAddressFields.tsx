@@ -22,7 +22,15 @@ export default function SignupAddressFields({onCountryChange}:{onCountryChange:(
    const sync=()=>{selectionVersion.current++;setAddress(old=>({...old,line1:search.value||''}));};
    search.addEventListener('input',sync);
    search.addEventListener('change',sync);
-   search.addEventListener('gmp-error',()=>{if(active){selectionVersion.current++;manualTouched.current=true;setAddress(old=>({...old,line1:search.value||''}));setManual(true);setStatus('Address search is unavailable. Continue entering your address manually.');}});
+   search.addEventListener('gmp-error',()=>{
+    // A 403 from places.googleapis.com means the Maps key is valid enough to
+    // load the script but the project is not permitted to call Places. The
+    // usual causes are Places API (New) not enabled, or billing not linked to
+    // that project. Neither is fixable in code, so the reason is logged for
+    // whoever operates the Google Cloud project.
+    console.warn('[invemon] address search rejected by Google. Check that Places API (New) is enabled and billing is linked to the Maps key project.');
+    if(active){selectionVersion.current++;manualTouched.current=true;setAddress(old=>({...old,line1:search.value||''}));setManual(true);setStatus('Address search is unavailable. Continue entering your address manually.');}
+   });
    search.addEventListener('gmp-select',async event=>{
     const current=++selectionVersion.current,query=search.value;
     try{

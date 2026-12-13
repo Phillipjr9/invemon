@@ -19,6 +19,41 @@ Set both in Vercel Project Settings → Environment Variables for the intended e
 
 The Vercel environment-list response available during this task was truncated, so presence of these values could not be confirmed. No Google key was invented, decrypted or configured by the agent. Existing production financial flags were not modified. Google API enablement, billing, restrictions and real credential operation still require configuration/verification outside the mocked tests.
 
+## Troubleshooting: address search returns no suggestions
+
+The browser reports a bare network error and the console shows:
+
+```
+POST https://places.googleapis.com/$rpc/google.maps.places.v1.Places/AutocompletePlaces
+[HTTP/2 403]
+<gmp-place-autocomplete>: Encountered a network request error: Permission denied on the service.
+```
+
+`AutocompletePlaces` is the **Places API (New)** RPC. A 403 with reason
+`ACCESS_DENIED` / `PERMISSION_DENIED` from that host means the request reached
+Google and was authenticated by a usable key, but the project behind the key is
+not permitted to call Place Autocomplete. It is not a CSP problem, a key typo or
+a referrer restriction — a bad key or a blocked referrer fails earlier, before
+the request is sent.
+
+Work through these in order; each one is independently sufficient to cause it:
+
+1. **Places API (New) not enabled** on the project that owns the key.
+   APIs & Services → Library → "Places API (New)" → Enable. The legacy entry
+   named just "Places API" is a different, frozen product and does not satisfy
+   this call.
+2. **No billing account linked.** Every Maps Platform call fails with a
+   permission error when billing is absent, and the message does not name
+   billing as the cause. Billing → confirm an active account on the project.
+3. **Key API restriction omits Places API (New).** Credentials → the key →
+   *API restrictions*. Ticking the API in the restriction list does **not**
+   enable it; step 1 is separate and still required.
+4. **Propagation.** Key and enablement changes can take a few minutes. A new
+   deploy is not needed — the browser reads the policy on each request.
+
+Because the key is inlined at build time (`VITE_*`), confirm you are testing a
+build made after the key was last changed.
+
 ## Validation
 
 - API tests cover storage, field allowlisting, invalid/partial input and preservation across a profile save.
