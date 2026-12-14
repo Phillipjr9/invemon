@@ -3,6 +3,7 @@ import {headers,body,db,HttpError,fail} from '../core.mjs';
 import {sandboxEnabled,verifyIpn,fundingEventHash} from '../funding.mjs';
 import {verifyProductionSettlement} from '../production-settlement.mjs';
 import {readProductionPayment} from '../nowpayments-production.mjs';
+import {queueAdminPaymentAlert} from '../admin-payment-alerts.mjs';
 export default async function handler(req,res){
  headers(res);
  try{
@@ -34,6 +35,8 @@ export default async function handler(req,res){
     await sql`UPDATE funding_requests SET provider_pay_currency=${callbackAsset},provider_network=${callbackNetwork},reconciliation_status='provider_verified',provider_status='finished',updated_at=now() WHERE id=${order}`;
     const posted=await sql`SELECT reconcile_production_deposit(${order}::uuid,${payment},${invoice},${String(provider.payment_status)},${settled}::numeric,${fundingEventHash(provider)}) AS journal_id`;
     await attemptUserNotifications(rows[0].user_id);
+    const admins=await queueAdminPaymentAlert(sql,{eventId:order,method:'crypto',amount:`$${Number(rows[0].amount_usd).toFixed(2)}`,reference:order,status:'Provider verified and credited'});
+    await Promise.all(admins.map(id=>attemptUserNotifications(id)));
     return res.status(200).json({received:true,credited:true,journalId:posted[0].journal_id,environment:'production'});
    }
   }

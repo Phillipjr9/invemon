@@ -23,7 +23,7 @@ try{
  const cash=page.getByRole('region',{name:'Recorded cash balance'});await cash.getByText('$1,123.45',{exact:true}).waitFor();await cash.getByText('$23.45',{exact:true}).waitFor();await cash.getByText('$100.00',{exact:true}).waitFor();
  assert.equal(await page.getByText('$100,000',{exact:true}).count(),0);assert.equal(await page.getByRole('region',{name:'Practice portfolio'}).count(),0);
  await page.getByRole('complementary',{name:'Dashboard workspace navigation'}).getByRole('button',{name:'Crypto',exact:true}).click();
- await page.getByRole('region',{name:'Recorded asset balances'}).getByText('USD',{exact:true}).first().waitFor();await page.getByRole('region',{name:'Internal crypto trading'}).getByRole('heading',{name:'Buy, sell & swap crypto'}).waitFor();
- assert.equal(await page.getByRole('button',{name:'Get internal quote'}).isDisabled(),true);assert.deepEqual(errors,[]);
+ const cryptoBalances=page.getByRole('region',{name:'Recorded asset balances'});await cryptoBalances.getByRole('heading',{name:'Asset balances'}).waitFor();await cryptoBalances.locator('.usd-total').getByText('$1,123.45',{exact:true}).waitFor();await cryptoBalances.locator('.usd-balance-breakdown').getByText('$23.45',{exact:true}).waitFor();await cryptoBalances.locator('.usd-balance-breakdown').getByText('$100.00',{exact:true}).waitFor();
+ assert.equal(await page.locator('.trade-workspace').count(),0,'crypto exploration has no embedded trade form');assert.deepEqual(errors,[]);
  console.log('PASS: recorded asset preview, balance privacy, responsive themes, combined USD overview and ledger-backed crypto controls (HTTP mocked).');
 }finally{await browser.close();}

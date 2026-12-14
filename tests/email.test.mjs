@@ -40,9 +40,9 @@ test('every branded HTML/plain-text template has supported art and safe links',(
   const art=type==='login_otp'?'sign_in':type==='invite_setup'?'welcome':type==='trade_settled'?'workspace_saved':(type.startsWith('withdrawal_')||type.startsWith('payment_')||type.startsWith('admin_')||type.startsWith('promotion_reward_')||type==='secure_message'||type==='account_notice'||type==='deposit_credited')?'support_received':type;
   assert.ok(email.html.includes(`/assets/email/${art}.png`));images.add(type);
   assert.ok(fs.existsSync(new URL(`../public/assets/email/${art}.png`,import.meta.url)));
-  assert.ok(email.html.includes(type==='login_otp'?'/#login':['verify','reset','invite_setup'].includes(type)?`/#${type==='invite_setup'?'reset':type}?token=${'a'.repeat(64)}`:type==='admin_signup_alert'?'/#admin':['support_received','secure_message'].includes(type)?'/#support':'/#dashboard'));
+  assert.ok(email.html.includes(type==='login_otp'?'/#login':['verify','reset','invite_setup'].includes(type)?`/#${type==='invite_setup'?'reset':type}?token=${'a'.repeat(64)}`:['admin_signup_alert','admin_payment_alert'].includes(type)?'/#admin':['support_received','secure_message'].includes(type)?'/#support':'/#dashboard'));
  }
- assert.equal(images.size,34);
+ assert.equal(images.size,35);
  assert.throws(()=>renderEmail('unknown'));
  assert.throws(()=>renderEmail('welcome',{},'javascript:alert(1)'));
 });

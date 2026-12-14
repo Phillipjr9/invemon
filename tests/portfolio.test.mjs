@@ -17,6 +17,9 @@ test('owner-scoped exact quantities, holds and supported estimates without Numbe
  await pg.query('SELECT reserve_customer_funds($1,$2,$3,$4,$5,$6,$7)',[randomUUID(),user,btc,'BTC:BITCOIN','50000000','withdrawal','portfolio-test']);
  const r=await readPortfolio(sql,user),b=r.holdings.find(h=>h.asset==='BTC:BITCOIN');assert.equal(b.units,'150000000');assert.equal(b.reservedUnits,'50000000');assert.equal(b.unreservedUnits,'100000000');assert.equal(b.valueUnits,'9000000000000');assert.equal(r.totalValueUnits,(900719925474099312345n*1000000n+9000000000000n).toString());assert.equal(r.holdings.length,2);assert.equal(JSON.stringify(r).includes('test evidence'),false);
 });
+test('canonical directory ledger codes retain exact 18-decimal balances and use their provider ID for valuation',async()=>{
+ await credit('CP:NEW-TOKEN-ALPHA',18,'123456789012345678');const r=await readPortfolio(sql,user);const holding=r.holdings.find(h=>h.asset==='CP:NEW-TOKEN-ALPHA');assert.equal(holding.name,'new-token-alpha');assert.equal(holding.units,'123456789012345678');assert.equal(holding.decimals,18);assert.equal(holding.valueUnits,'24691357802');assert.ok(calls.some(url=>url.endsWith('/new-token-alpha')));
+});
 test('same-symbol unsupported networks are not priced; incomplete totals remain null',async()=>{
  await credit('BTC:UNSUPPORTED',8,'100000000');const r=await readPortfolio(sql,user);assert.equal(r.totalValueUnits,null);assert.deepEqual(r.unvaluedAssets,['BTC:UNSUPPORTED']);assert.equal(r.holdings.find(h=>h.asset==='BTC:UNSUPPORTED').valueUnits,null);
 });

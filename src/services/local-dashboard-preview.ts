@@ -1,4 +1,5 @@
 import type {InvestmentAccount} from '../components/Dialogs';
+import {getCryptoQuote} from './crypto';
 
 /** Synthetic UI-only data. The DEV guard keeps this preview out of production builds. */
 export const LOCAL_DASHBOARD_PREVIEW = import.meta.env?.DEV === true
@@ -44,7 +45,7 @@ const holdings = [
 ];
 
 /** Local-only responses make the dashboard preview populated but never persist data. */
-export function localPreviewResponse<T>(path: string, method: string): Promise<T> {
+export async function localPreviewResponse<T>(path: string, method: string): Promise<T> {
   if (method !== 'GET') {
     return Promise.reject(new Error('This synthetic local preview is read-only. Nothing was saved.'));
   }
@@ -55,11 +56,18 @@ export function localPreviewResponse<T>(path: string, method: string): Promise<T
 
   if (path.startsWith('balances')) {
     if (params.get('view') === 'portfolio-summary') {
-      response = {
-        holdings, asOf: new Date(now).toISOString(), currency: 'USD', valueDecimals: 8,
-        supportedValueUnits: '2086850000000', totalValueUnits: '2086850000000', unvaluedAssets: [],
-        pricingSource: 'Synthetic preview values — not live market data', notice: 'Illustrative balances only. No real account data is connected.',
-      };
+      const ids:Record<string,string>={'BTC:BITCOIN':'btc-bitcoin','ETH:ETHEREUM':'eth-ethereum'};
+      const liveHoldings=await Promise.all(holdings.map(async holding=>{
+        const id=ids[holding.asset];if(!id)return holding;
+        try{const quote=await getCryptoQuote(id);if(quote.price===null||!Number.isFinite(quote.price)||quote.price<=0)return {...holding,priceUnits:null,valueUnits:null,priceAsOf:null,valuation:'unavailable'};
+          const fixed=quote.price.toFixed(8),priceUnits=BigInt(fixed.replace('.','')),
+            valueUnits=(BigInt(holding.units)*priceUnits/10n**BigInt(holding.decimals)).toString();
+          return {...holding,priceUnits:priceUnits.toString(),valueUnits,priceAsOf:quote.updatedAt,valuation:'market_estimate'};
+        }catch{return {...holding,priceUnits:null,valueUnits:null,priceAsOf:null,valuation:'unavailable'};}
+      }));
+      const supportedValueUnits=liveHoldings.reduce((sum,row)=>sum+BigInt(row.valueUnits||'0'),0n).toString();
+      const unvaluedAssets=liveHoldings.filter(row=>BigInt(row.units)!==0n&&row.valueUnits===null).map(row=>row.asset);
+      response = {holdings:liveHoldings,asOf:new Date().toISOString(),currency:'USD',valueDecimals:8,supportedValueUnits,totalValueUnits:unvaluedAssets.length?null:supportedValueUnits,unvaluedAssets,pricingSource:'Live CoinPaprika reference prices in local preview',notice:'Illustrative account balances only; crypto valuations use live reference prices. No real account data is connected.'};
     } else if (params.get('view') === 'activity') {
       response = {entries:ledgerEntries,nextCursor:null,notice:'Synthetic preview activity. Not real account records.'};
     } else {
@@ -68,8 +76,10 @@ export function localPreviewResponse<T>(path: string, method: string): Promise<T
   } else if (path.startsWith('activity')) {
     const before=params.get('before');
     response = {entries:before?[]:demoActivity,nextCursor:null,unreadCount:'1',notice:'Synthetic preview activity. Not real account records.'};
+  } else if (path.startsWith('orders')) {
+    response = {orders:[],offers:[],accounts:balances.map(item=>({asset:item.asset,available_units:item.unreservedUnits,decimals:item.decimals})),assets:balances.filter(item=>!item.asset.startsWith('USD')).map(item=>({code:item.asset,decimals:item.decimals})),executionEnabled:false,quoteEnabled:false,notice:'This is a synthetic, read-only preview. No real orders or account changes can be made.'};
   } else if (path.startsWith('inventory-trading')) {
-    response = {enabled:false,incidentPaused:false,pairs:[],trades:[],nextCursor:null,notice:'Internal inventory trading is not configured in this local preview.'};
+    response = {enabled:false,incidentPaused:false,pairs:[],assets:balances.filter(item=>!item.asset.startsWith('USD')).map(item=>({code:item.asset,decimals:item.decimals})),trades:[],nextCursor:null,notice:'Internal inventory trading is not configured in this local preview.'};
   } else if (path.startsWith('goals')) {
     response = {goals:[],nextCursor:null,notice:'No goals are connected in this local preview.'};
   } else if (path.startsWith('withdrawals')) {

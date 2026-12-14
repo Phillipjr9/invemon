@@ -9,6 +9,8 @@ export type DashboardSection =
   | 'portfolio'
   | 'markets'
   | 'crypto'
+  | 'trade'
+  | 'swap'
   | 'yield'
   | 'autoinvest'
   | 'goals'
@@ -62,9 +64,11 @@ type HeaderProps = {
 
 const TOP_LINKS: { id: DashboardSection; label: string }[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'trade', label: 'Trade crypto' },
   { id: 'portfolio', label: 'Portfolio' },
   { id: 'markets', label: 'Markets' },
   { id: 'crypto', label: 'Crypto' },
+  { id: 'swap', label: 'Swap' },
   { id: 'yield', label: 'Yield & Income' },
   { id: 'goals', label: 'Goals' },
 ];
@@ -178,7 +182,7 @@ export function DashboardHeader({
               <Icon name="plus" size={15} /> Deposit
             </button>
             <button type="button" className="db-btn" onClick={() => { setMobileMenuOpen(false); onOpenTrade(); }}>
-              <Icon name="layers" size={15} /> Portfolio
+              <Icon name="coins" size={15} /> Trade crypto
             </button>
           </div>
         </nav>

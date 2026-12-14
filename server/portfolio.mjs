@@ -1,5 +1,5 @@
 // Read-only indicative valuation. Never used to authorize a financial operation.
-const markets={
+export const portfolioMarkets={
  'BTC:BITCOIN':['Bitcoin','btc-bitcoin'],
  'ETH:ETHEREUM':['Ethereum','eth-ethereum'],'ETH:BASE':['Ethereum','eth-ethereum'],'ETH:ARBITRUM':['Ethereum','eth-ethereum'],
  'SOL:SOLANA':['Solana','sol-solana'],'XRP:XRP':['XRP','xrp-xrp'],
@@ -8,7 +8,7 @@ const markets={
 };
 const cache=new Map(),inflight=new Map();
 export async function marketQuote(id,now=Date.now()){
- const prior=cache.get(id);if(prior&&now>=prior.fetchedAt&&now-prior.fetchedAt<60000&&prior.updatedAt<=now+60000&&now-prior.updatedAt<=900000)return prior;
+ const prior=cache.get(id);if(prior&&now>=prior.fetchedAt&&now-prior.fetchedAt<15000&&prior.updatedAt<=now+60000&&now-prior.updatedAt<=900000)return prior;
  if(inflight.has(id))return inflight.get(id);
  const pending=(async()=>{try{
   const response=await fetch(`https://api.coinpaprika.com/v1/tickers/${id}`,{signal:AbortSignal.timeout(5000),redirect:'error',headers:{Accept:'application/json'}});
@@ -25,15 +25,16 @@ export async function readPortfolio(sql,userId){
  const lockedRows=await sql`SELECT c.asset,sum(c.units)::text AS units FROM promotion_reward_credits c JOIN promotion_rewards r ON r.id=c.reward_id LEFT JOIN promotion_decisions d ON d.reward_id=r.id WHERE c.user_id=${userId} AND r.kind='signup' AND d.reward_id IS NULL GROUP BY c.asset`;
  const lockedBonuses=new Map(lockedRows.map(r=>[r.asset,r.units]));
  const asOf=new Date().toISOString();
- const needed=[...new Set(rows.filter(r=>BigInt(r.total_units)!==0n&&markets[r.asset]).map(r=>markets[r.asset][1]))];
+ const marketIdFor=asset=>portfolioMarkets[asset]?.[1]||(asset.startsWith('CP:')?asset.slice(3).toLowerCase():null);
+ const needed=[...new Set(rows.filter(r=>BigInt(r.total_units)!==0n&&marketIdFor(r.asset)).map(r=>marketIdFor(r.asset)))];
  const quotes=new Map(await Promise.all(needed.map(async id=>[id,await marketQuote(id)])));
  const holdings=rows.map(r=>{
-  const cash=(r.asset==='USD'||r.asset==='USD:BANK')&&r.decimals===2,market=markets[r.asset],quote=market?quotes.get(market[1]):null,zero=BigInt(r.total_units)===0n;
+  const cash=(r.asset==='USD'||r.asset==='USD:BANK')&&r.decimals===2,market=portfolioMarkets[r.asset],marketId=marketIdFor(r.asset),quote=marketId?quotes.get(marketId):null,zero=BigInt(r.total_units)===0n;
   const priceUnits=cash?'100000000':quote?.priceUnits||null;
   const valueUnits=zero?'0':priceUnits!==null?(BigInt(r.total_units)*BigInt(priceUnits)/10n**BigInt(r.decimals)).toString():null;
   const lockedUnits=cash?lockedBonuses.get(r.asset)??'0':null;
   const heldUnits=BigInt(r.reserved_units)+(lockedUnits?BigInt(lockedUnits):0n);
-  return {asset:r.asset,name:cash?'US dollar balance':market?.[0]||r.asset.split(':')[0],units:r.total_units,reservedUnits:heldUnits.toString(),lockedUnits,unreservedUnits:r.available_units,decimals:r.decimals,
+  return {asset:r.asset,name:cash?'US dollar balance':market?.[0]||marketId||r.asset.split(':')[0],units:r.total_units,reservedUnits:heldUnits.toString(),lockedUnits,unreservedUnits:r.available_units,decimals:r.decimals,
    priceUnits,valueUnits,priceAsOf:quote?new Date(quote.updatedAt).toISOString():null,valuation:cash?'recorded_usd':quote?'market_estimate':zero?'zero_balance':'unavailable'};
  });
  const unvalued=holdings.filter(r=>BigInt(r.units)!==0n&&r.valueUnits===null).map(r=>r.asset);

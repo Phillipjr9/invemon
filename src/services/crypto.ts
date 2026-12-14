@@ -75,7 +75,7 @@ async function requestJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   if (signal?.aborted) abort();
   else signal?.addEventListener('abort', abort, { once: true });
   try {
-    const response = await fetch(`${API_BASE}${path}`, { signal: controller.signal, headers: { Accept: 'application/json' } });
+    const response = await fetch(`${API_BASE}${path}`, { signal: controller.signal, cache: 'no-store', headers: { Accept: 'application/json' } });
     if (!response.ok) {
       if (response.status === 429) throw new Error('The market data provider is receiving too many requests. Please try again shortly.');
       throw new Error(`Market data is temporarily unavailable (HTTP ${response.status}).`);

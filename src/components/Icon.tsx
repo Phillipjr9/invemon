@@ -23,7 +23,7 @@ const paths: Record<string, string> = {
   tower: 'M9 2h7v20H9V2Zm-5 7h5m7 2h5M3 6l6 5-6 5V6Zm13 6 5 5-5 5m-4-16v2m0 3v2m0 3v2',
   check: 'm5 12 4 4L19 6',
   mail: 'M3 5h18v14H3V5Zm0 0 9 8 9-8',
-  message: 'M4 4h16v12H9l-5 4V4Zm4 5h8M8 12h5',
+  message: 'M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2 1.2-4.2A7.5 7.5 0 1 1 20 11.5ZM8 11h.01M12 11h.01M16 11h.01',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   lock: 'M6 10h12v11H6V10Zm3 0V6a3 3 0 0 1 6 0v4m-3 5v2',
   user: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-3a8 8 0 0 1 16 0v3',
@@ -58,6 +58,9 @@ const paths: Record<string, string> = {
   alert: 'M12 9v4m0 4h.01M10.3 3.8 1.8 18.4A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.6L13.7 3.8a2 2 0 0 0-3.4 0Z',
   sparkles: 'M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3Zm6.5 11.5.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9.9-2.6Z',
   flower: 'M12 2c7 0 7 20 0 20S5 2 12 2ZM3 7c3-6 21 4 18 10S0 13 3 7Zm0 10C0 11 18 1 21 7S6 23 3 17Z',
+  copy: 'M8 8V4h12v12h-4M4 8h12v12H4z',
+  info: 'M12 16v-4m0-4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z',
+  gift: 'M3 9h18v12H3zM2 5h20v4H2zm10 4v12m0-16c-5-7-10 0 0 0Zm0 0c5-7 10 0 0 0Z',
 };
 
 export default function Icon({ name, size = 24, className = '', style }: { name: string; size?: number; className?: string; style?: CSSProperties }) {
