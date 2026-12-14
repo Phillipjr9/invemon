@@ -13,6 +13,11 @@ test('paper buys and sells update only the simulated cash, positions, and activi
 test('paper orders reject overspend, oversell, bad quantities and prices without saving',()=>{
  const db=storage();assert.throws(()=>applyPaperTrade(db,'a',asset,'buy',101,100),/Insufficient simulated cash/);assert.throws(()=>applyPaperTrade(db,'a',asset,'sell',1,100),/Insufficient simulated holdings/);assert.throws(()=>applyPaperTrade(db,'a',asset,'buy',0,100),/valid quantity/);assert.throws(()=>applyPaperTrade(db,'a',asset,'buy',1,0),/valid quantity/);assert.equal(readPaperAccount(db,'a').cashCents,PAPER_STARTING_CASH_CENTS);
 });
+test('forex paper orders keep simulated USD cash denominated correctly for USD-quoted and USD-base pairs',()=>{
+ const db=storage(),usdJpy={symbol:'USD/JPY',name:'US Dollar / Japanese Yen',kind:'forex' as const},eurUsd={symbol:'EUR/USD',name:'Euro / US Dollar',kind:'forex' as const};
+ const yenPair=applyPaperTrade(db,'fx',usdJpy,'buy',100,150);assert.equal(yenPair.cashCents,990000);assert.equal(yenPair.trades[0].notionalCents,10000);
+ const dollarPair=applyPaperTrade(db,'fx',eurUsd,'buy',100,1.1);assert.equal(dollarPair.cashCents,979000);assert.equal(dollarPair.trades[0].notionalCents,11000);
+});
 test('paper account reset removes simulated positions and returns only virtual cash',()=>{
  const db=storage();applyPaperTrade(db,'a',asset,'buy',1,20);const fresh=resetPaperAccount(db,'a');assert.equal(fresh.cashCents,PAPER_STARTING_CASH_CENTS);assert.deepEqual(fresh.positions,{});assert.deepEqual(fresh.trades,[]);
 });

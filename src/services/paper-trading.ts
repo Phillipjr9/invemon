@@ -1,4 +1,4 @@
-export type PaperInstrumentKind='crypto'|'stock'|'etf'|'bondFund';
+export type PaperInstrumentKind='crypto'|'stock'|'etf'|'bondFund'|'forex';
 export type PaperInstrument={id?:string;symbol:string;name:string;kind:PaperInstrumentKind};
 export type PaperPosition={instrument:PaperInstrument;quantityMicros:number;costBasisCents:number};
 export type PaperTrade={id:string;instrument:PaperInstrument;side:'buy'|'sell';quantityMicros:number;price:number;notionalCents:number;executedAt:string};
@@ -23,7 +23,7 @@ export function applyPaperTrade(storage:Pick<Storage,'getItem'|'setItem'>,accoun
  if(!Number.isFinite(quantity)||quantity<=0||quantity>1e9||!Number.isFinite(price)||price<=0||price>1e12)throw new Error('Enter a valid quantity and current market reference price.');
  const quantityMicros=Math.round(quantity*1e6),priceMicros=Math.round(price*1e6);
  if(!Number.isSafeInteger(quantityMicros)||quantityMicros<=0||!Number.isSafeInteger(priceMicros)||priceMicros<=0)throw new Error('Quantity or price is outside the supported paper-trading range.');
- const notionalCents=Math.round(quantityMicros*priceMicros/1e10);
+ const notionalCents=instrument.kind==='forex'&&instrument.symbol.toUpperCase().startsWith('USD/')?Math.round(quantityMicros/10_000):Math.round(quantityMicros*priceMicros/1e10);
  if(!Number.isSafeInteger(notionalCents)||notionalCents<=0)throw new Error('This order is below the minimum paper-trade value.');
  const account=readPaperAccount(storage,accountId),key=symbolKey(instrument),existing=account.positions[key]||{instrument,quantityMicros:0,costBasisCents:0};
  if(side==='buy'){
