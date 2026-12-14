@@ -41,4 +41,9 @@ test('directory failure falls back to established ledger asset price IDs',async(
  const {cryptoCatalog:cachedCatalog}=await import('../server/internal-crypto-assets.mjs?fallback');
  const rows=await cachedCatalog();assert.ok(rows.some(row=>row.marketId==='btc-bitcoin'));
 });
+test('oversized provider directory falls back instead of failing the orders API',async()=>{
+ globalThis.fetch=async()=>new Response(JSON.stringify(Array.from({length:30001},(_,i)=>({id:`coin-${i}`,name:`Coin ${i}`,symbol:`C${i}`,is_active:true}))),{status:200});
+ const {cryptoCatalog:catalog}=await import('../server/internal-crypto-assets.mjs?oversized');
+ const rows=await catalog();assert.ok(rows.length>0);assert.ok(rows.some(row=>row.marketId==='btc-bitcoin'));assert.ok(!rows.some(row=>row.marketId==='coin-30000'));
+});
 after(()=>{globalThis.fetch=priorFetch;});

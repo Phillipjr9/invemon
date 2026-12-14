@@ -12,8 +12,13 @@ export async function cryptoCatalog(now=Date.now()){
  if(catalogRequest)return catalogRequest;
  catalogRequest=(async()=>{
   let rows;
-  try{const response=await fetch('https://api.coinpaprika.com/v1/coins',{signal:AbortSignal.timeout(3000),redirect:'error',headers:{Accept:'application/json'}});if(!response.ok)throw new Error();rows=await response.json();}catch{rows=Object.entries(portfolioMarkets).map(([code,[name,id]])=>({id,name,symbol:code.split(':')[0],is_active:true}));}
-  if(!Array.isArray(rows)||rows.length>30000)throw new Error('Crypto directory response is invalid.');
+  try{
+   const response=await fetch('https://api.coinpaprika.com/v1/coins',{signal:AbortSignal.timeout(3000),redirect:'error',headers:{Accept:'application/json'}});
+   if(!response.ok)throw new Error();
+   const directory=await response.json();
+   if(!Array.isArray(directory)||directory.length>30000)throw new Error();
+   rows=directory;
+  }catch{rows=Object.entries(portfolioMarkets).map(([code,[name,id]])=>({id,name,symbol:code.split(':')[0],is_active:true}));}
   const assets=rows.filter(row=>typeof row?.id==='string'&&/^[a-z0-9][a-z0-9-]{1,79}$/.test(row.id)&&typeof row.name==='string'&&row.name.length<=160&&typeof row.symbol==='string'&&row.symbol.length<=32)
   .map(row=>({id:row.id,name:row.name,symbol:row.symbol,active:row.is_active===true,code:`${CODE_PREFIX}${row.id.toUpperCase()}`,decimals:18,marketId:row.id}));
   catalogCache={at:now,assets};return assets;
