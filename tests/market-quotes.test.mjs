@@ -27,9 +27,9 @@ test('crypto and forex reference quotes use Twelve Data with explicit supported-
  const before=requests.length;assert.equal((await call({symbol:'XYZ',type:'crypto',ip:'unknown-crypto'})).status,400);assert.equal((await call({symbol:'ABC/XYZ',type:'forex',ip:'unknown-forex'})).status,400);assert.equal(requests.length,before);
 });
 test('historical endpoint serves validated crypto, forex and equity daily closes from Twelve Data',async()=>{
- responseBody={meta:{symbol:'EUR/USD'},values:[{datetime:'2026-11-20',close:'1.0812'},{datetime:'2026-11-19',close:'1.0799'},{datetime:'invalid',close:'1.0'}]};
- const result=await callHistory({ip:'history-forex'});assert.equal(result.status,200);assert.equal(result.value.source,'Twelve Data');assert.equal(result.value.quoteType,'historical-reference-only');assert.equal(result.value.points.length,2);assert.equal(result.value.points[0].close,1.0812);assert.match(requests.at(-1).url,/time_series\?symbol=EUR%2FUSD&interval=1day&outputsize=30/);
- responseBody={meta:{symbol:'BAD/PAIR'},values:[{datetime:'2026-11-20',close:'1'}]};assert.equal((await callHistory({symbol:'EUR/USD',type:'forex',interval:'1week',ip:'history-invalid'})).status,503);
+ responseBody={meta:{symbol:'EUR/USD'},values:[{datetime:'2026-11-20',open:'1.08',high:'1.09',low:'1.07',close:'1.0812',volume:'1200'},{datetime:'2026-11-19',open:'1.07',high:'1.08',low:'1.06',close:'1.0799',volume:'900'},{datetime:'invalid',open:'1',high:'1',low:'1',close:'1',volume:'0'}]};
+ const result=await callHistory({ip:'history-forex'});assert.equal(result.status,200);assert.equal(result.value.source,'Twelve Data');assert.equal(result.value.quoteType,'historical-reference-only');assert.equal(result.value.points.length,2);assert.equal(result.value.points[0].close,1.0812);assert.equal(result.value.points[0].open,1.08);assert.equal(result.value.points[0].volume,1200);assert.match(requests.at(-1).url,/time_series\?symbol=EUR%2FUSD&interval=1day&outputsize=250/);
+ responseBody={meta:{symbol:'BAD/PAIR'},values:[{datetime:'2026-11-20',open:'1',high:'1',low:'1',close:'1',volume:'1'}]};assert.equal((await callHistory({symbol:'EUR/USD',type:'forex',interval:'1week',ip:'history-invalid'})).status,503);
  assert.equal((await callHistory({symbol:'UNKNOWN',type:'crypto',ip:'history-unsupported'})).status,400);
 });
 test('provider errors and malformed quotes fail closed without leaking provider payloads',async()=>{
