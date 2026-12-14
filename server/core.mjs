@@ -96,6 +96,7 @@ export function addressProfile(input) {
  }
  if(!['line1','line2','city','region','postalCode'].some(key=>result[key]))return undefined;
  if(!result.line1||!result.city||!result.country)throw new HttpError(400,'Include a street address, city/town and country.');
+ if(result.country!=='United States')throw new HttpError(400,'Residential addresses are currently supported for the United States only.');
  return result;
 }
 export function profile(input) {

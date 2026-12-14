@@ -1,12 +1,13 @@
 import {attemptUserNotifications} from '../notifications.mjs';
 import {adminRole,adminPermissions,isAuthenticatedSuperAdmin} from '../admin-roles.mjs';
-import { db, headers, guard, session, body, HttpError, fail, rateLimit, randomUUID, checkPassword } from '../core.mjs';
+import { db, headers, guard, session, body, HttpError, fail, rateLimit, randomUUID } from '../core.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function isSupportAgent(user) {
- // Empty/malformed configuration grants nobody access. Profile/email never grants a role.
- const allowed = String(process.env.SUPPORT_AGENT_IDS || '').split(',').map(id=>id.trim()).filter(id=>UUID.test(id));
- return Boolean(user.email_verified_at && user.mfa_secret && user.mfa_verified && (allowed.includes(user.id)||adminRole(user)==='super_admin'||adminRole(user)==='admin'&&adminPermissions(user).includes('customers')));
+ // Support conversations are restricted to MFA-verified Admin/Super Admin accounts.
+ // A separate environment allowlist must never grant support-agent access.
+ const role=adminRole(user);
+ return Boolean(user.email_verified_at && user.mfa_secret && user.mfa_verified && (role==='super_admin'||role==='admin'&&adminPermissions(user).includes('customers')));
 }
 export default async function handler(req,res) {
  headers(res);
@@ -78,7 +79,6 @@ export default async function handler(req,res) {
   const rows=await sql`SELECT id,status FROM support_requests WHERE id=${id} AND (user_id=${user.id} OR (${staff} AND (NOT ${scoped} OR admin_owns_customer(${user.id}::uuid,user_id))))`;
   if(!rows.length)throw new HttpError(404,'Conversation not found.');
   // Limited staff still confirm their password; Super Admin requires an MFA-verified session.
-  if(staff&&!isAuthenticatedSuperAdmin(user)&&!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password for staff actions.');
   const message=String(input.message||'').trim(),visibility=input.visibility==='internal'?'internal':'public';
   if(input.action==='reply'&&(message.length<1||message.length>4000))throw new HttpError(400,'Use a message of 1–4,000 characters.');
   const next=input.action==='status'?input.status:staff?(visibility==='internal'?rows[0].status:'waiting'):'open';

@@ -1,0 +1,11 @@
+import {useState} from 'react';
+import AdvancedMarketChart from './AdvancedMarketChart';
+import type {PaperInstrument} from '../services/paper-trading';
+import {SUPPORTED_FOREX_PAIRS} from '../services/paper-market-quotes';
+
+type Pair=typeof SUPPORTED_FOREX_PAIRS[number];
+const names:Record<Pair,string>={'EUR/USD':'Euro / US Dollar','GBP/USD':'British Pound / US Dollar','USD/JPY':'US Dollar / Japanese Yen','USD/CHF':'US Dollar / Swiss Franc','USD/CAD':'US Dollar / Canadian Dollar','AUD/USD':'Australian Dollar / US Dollar','NZD/USD':'New Zealand Dollar / US Dollar','EUR/GBP':'Euro / British Pound','EUR/JPY':'Euro / Japanese Yen','GBP/JPY':'British Pound / Japanese Yen','USD/CNY':'US Dollar / Chinese Yuan','USD/MXN':'US Dollar / Mexican Peso','USD/INR':'US Dollar / Indian Rupee','USD/SGD':'US Dollar / Singapore Dollar','USD/HKD':'US Dollar / Hong Kong Dollar'};
+export default function ForexDirectory({onPaperTrade}:{onPaperTrade:(instrument:PaperInstrument)=>void}){
+ const [selected,setSelected]=useState<Pair|null>(null);
+ return <section className="db-card asset-directory" aria-label="Forex pairs"><div className="db-card-head"><div><h2>Forex pairs</h2><p>Paper-trade selected currency pairs using Twelve Data reference quotes. All orders are simulated.</p></div></div>{selected&&<div className="asset-market-detail"><div className="db-card-head"><h3>{selected} · {names[selected]}</h3><button type="button" className="db-btn ghost" onClick={()=>setSelected(null)}>Close forex chart</button></div><AdvancedMarketChart key={selected} symbol={selected} name={names[selected]} type="forex"/></div>}<ul className="asset-directory-list">{SUPPORTED_FOREX_PAIRS.map(pair=><li key={pair}><div className="forex-pair-mark" aria-hidden="true">{pair.slice(0,2)}</div><div><strong>{pair}</strong><span>{names[pair]}</span></div><span className="db-tag">FOREX</span><button type="button" className="db-btn ghost" onClick={()=>setSelected(pair)}>View chart</button><button type="button" className="db-btn" onClick={()=>onPaperTrade({symbol:pair,name:names[pair],kind:'forex'})}>Paper trade</button></li>)}</ul><p className="db-muted">Forex markets trade around the clock on weekdays. Provider availability and quote freshness vary by pair. No live forex orders are sent.</p></section>;
+}

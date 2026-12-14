@@ -1,13 +1,12 @@
 import {useUnsavedChanges} from '../hooks/useUnsavedChanges';
 import { useState, type FormEvent } from 'react';
-import PasswordInput from './PasswordInput';
 import Icon from './Icon';
 import { accountAction } from '../services/api';
 
 export default function ChangePasswordForm({ onChanged, onBusyChange, onDirtyChange, disabled = false }: { onChanged: () => void; onBusyChange: (busy: boolean) => void; disabled?: boolean; onDirtyChange?:(dirty:boolean)=>void }) {
- const [current, setCurrent] = useState(''), [password, setPassword] = useState(''), [confirm, setConfirm] = useState('');
+ const [password, setPassword] = useState(''), [confirm, setConfirm] = useState('');
  const [busy, setBusy] = useState(false), [error, setError] = useState('');
- useUnsavedChanges(Boolean(current||password||confirm||busy),onDirtyChange);
+ useUnsavedChanges(Boolean(password||confirm||busy),onDirtyChange);
  const validLength = password.length >= 8 && password.length <= 128;
  const matches = !!confirm && password === confirm;
  async function submit(event: FormEvent<HTMLFormElement>) {
@@ -16,17 +15,15 @@ export default function ChangePasswordForm({ onChanged, onBusyChange, onDirtyCha
   setError('');
   if (!validLength) { setError('Use 8–128 characters for your new password.'); return; }
   if (!matches) { setError('New passwords do not match.'); return; }
-  if (current === password) { setError('Choose a password different from your current password.'); return; }
   setBusy(true); onBusyChange(true);
-  try { await accountAction('password', { currentPassword: current, password }); onChanged(); }
+  try { await accountAction('password', { password }); onChanged(); }
   catch (err) { setError(err instanceof Error ? err.message : 'Unable to update your password. Please try again.'); }
-  finally { setCurrent(''); setPassword(''); setConfirm(''); setBusy(false); onBusyChange(false); }
+  finally { setPassword(''); setConfirm(''); setBusy(false); onBusyChange(false); }
  }
  return <section className="settings-block password-update" aria-labelledby="password-update-title">
   <header className="password-update-heading"><span className="password-update-icon"><Icon name="lock" size={22}/></span><div><h4 id="password-update-title">Change password</h4><p>Keep your account protected with a unique password.</p></div></header>
   <form className="settings-form" onSubmit={submit} aria-busy={busy}>
    <fieldset disabled={busy || disabled}><legend className="settings-sr-only">Update your password</legend>
-    <label>Current password<PasswordInput name="currentPassword" autoComplete="current-password" required maxLength={128} value={current} onChange={e => setCurrent(e.target.value)}/></label>
     <div className="password-new-fields"><label>New password<PasswordInput name="password" autoComplete="new-password" required minLength={8} maxLength={128} aria-describedby="password-guidance" value={password} onChange={e => setPassword(e.target.value)}/></label>
     <label>Confirm new password<PasswordInput name="confirmPassword" autoComplete="new-password" required minLength={8} maxLength={128} aria-describedby="password-match" aria-invalid={confirm && !matches ? true : undefined} value={confirm} onChange={e => setConfirm(e.target.value)}/></label></div>
     <ul className="password-requirements" id="password-guidance"><li className={validLength ? 'met' : ''}><Icon name={validLength ? 'check' : 'lock'} size={15}/>8–128 characters</li><li>Use a unique passphrase you don’t use on another account.</li></ul>

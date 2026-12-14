@@ -5,6 +5,7 @@ import {adminRole,adminPermissions} from '../admin-roles.mjs';
 import {requireLegalAcceptance,legalAcceptanceQueries,policyStatus,acceptCurrentPolicy} from '../legal.mjs';
 import { consumeSecondFactor, mfaConfigured } from '../mfa.mjs';
 import { requestAccountLink, consumeAccountLink } from '../account-links.mjs';
+import { sendLoginCode, consumeLoginCode } from '../login-otp.mjs';
 import { emailConfigured, notificationInsert, notificationBucket, tryNotify, attemptUserNotifications, attemptSignupNotifications } from '../notifications.mjs';
 import { attachStaffAccess, db, body, guard, headers, session, account as baseAccount, profile, hashPassword, checkPassword, issueSession, clearSession, rateLimit, audit, sha, randomUUID, HttpError, fail } from '../core.mjs';
 const account=user=>({...baseAccount(user),adminRole:adminRole(user),adminPermissions:adminPermissions(user)});
@@ -47,11 +48,13 @@ export default async function handler(req,res) {
    // Equivalent expensive derivation for unknown users prevents a timing shortcut.
    const valid=await checkPassword(input.password,users[0]?.password_hash || `scrypt:${'0'.repeat(32)}:${'0'.repeat(128)}`);
    if(!users[0]||!valid||users[0].access_status!=='active')throw new HttpError(401,'Email or password not recognized.');
-   if(emailConfigured()&&!users[0].email_verified_at)throw new HttpError(403,'Please verify your email address before signing in. Check your inbox for the verification link.');
-   if(users[0].mfa_secret){
-    if(!input.code)return res.status(200).json({mfaRequired:true});
-    await consumeSecondFactor(users[0],input.code);
+   if(!users[0].email_verified_at)throw new HttpError(403,'Please verify your email address before signing in. Check your inbox for the verification link.');
+   if(!input.emailCode){
+    await sendLoginCode(req,users[0]);
+    return res.status(200).json({emailOtpRequired:true,mfaRequired:Boolean(users[0].mfa_secret)});
    }
+   await consumeLoginCode(req,users[0],input.emailCode);
+   if(users[0].mfa_secret)await consumeSecondFactor(users[0],input.code);
    await issueSession(res,users[0].id,Boolean(users[0].mfa_secret));await audit(users[0].id,'session.created');
    await tryNotify(users[0].id,'sign_in',{name:users[0].profile.name},notificationBucket('sign_in',users[0].id));await attemptUserNotifications(users[0].id);
    return res.status(200).json({account:account(await attachStaffAccess(users[0]))});
@@ -81,7 +84,7 @@ export default async function handler(req,res) {
   }
   if(action==='profile') {const data=profile({...input,...(input.address===undefined?{address:user.profile.address}:{})});await db()`UPDATE app_users SET profile=${JSON.stringify(data)}::jsonb WHERE id=${user.id}`;await audit(user.id,'profile.updated');return res.status(200).json({account:account({...user,profile:data})});}
   if(action==='password' || action==='delete') {
-   if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Current password not recognized.');
+   if(action==='delete'&&!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Current password not recognized.');
    if(action==='delete') {
     try { await db()`DELETE FROM app_users WHERE id=${user.id}`; }
     catch(error) { if(error.code==='23503')throw new HttpError(409,'This account has records that must be retained and cannot be deleted automatically. Contact support for an account closure review.');throw error; }
@@ -102,6 +105,8 @@ export default async function handler(req,res) {
   if(action==='export') {
    const legalAcceptance=await db()`SELECT policy_version,policy_digest,terms_accepted,privacy_acknowledged,risk_acknowledged,adult_confirmed,source,accepted_at FROM account_legal_acceptances WHERE user_id=${user.id}`;
    const workspace=await db()`SELECT revision,snapshot,updated_at FROM activity_workspaces WHERE user_id=${user.id}`;
+   let paperTradingAccount=[];
+   try{paperTradingAccount=await db()`SELECT revision,account,updated_at FROM paper_trading_accounts WHERE user_id=${user.id}`;}catch(error){if(error.code!=='42P01')throw error;}
    const events=await db()`SELECT action,created_at FROM security_events WHERE user_id=${user.id} ORDER BY created_at DESC LIMIT 1000`;
    const tickets=await db()`SELECT id,subject,message,status,created_at FROM support_requests WHERE user_id=${user.id}`;
    const emails=await db()`SELECT type,status,created_at,accepted_at FROM email_outbox WHERE user_id=${user.id} ORDER BY created_at DESC LIMIT 1000`;
@@ -112,7 +117,7 @@ export default async function handler(req,res) {
    const secureThreads=await db()`SELECT id,subject,status,created_at,updated_at FROM communication_threads WHERE user_id=${user.id} ORDER BY created_at DESC,id DESC LIMIT 1000`;
    const secureMessages=await db()`SELECT m.id,m.thread_id,m.actor_role,m.message,m.created_at FROM communication_messages m JOIN communication_threads t ON t.id=m.thread_id WHERE t.user_id=${user.id} AND m.visibility='public' ORDER BY m.created_at DESC,m.id DESC LIMIT 1000`;
    const accountNotices=await db()`SELECT id,title,body,active,created_at FROM customer_notices WHERE user_id=${user.id} ORDER BY created_at DESC,id DESC LIMIT 1000`;
-   return res.status(200).json({secureThreads,secureMessages,accountNotices,investmentPortfolios,policyHistory,legalAcceptance:legalAcceptance[0]||null,supportMessages,emailHistory:emails,emailPreferences:preferences[0]||null,account:account(user),workspace:workspace[0]||null,events,tickets,notice:'Account profile, support and security data. The workspace field is an archived local snapshot, not money or holdings. This export is not a tax statement.'});
+   return res.status(200).json({secureThreads,secureMessages,accountNotices,investmentPortfolios,policyHistory,legalAcceptance:legalAcceptance[0]||null,supportMessages,emailHistory:emails,emailPreferences:preferences[0]||null,account:account(user),workspace:workspace[0]||null,paperTradingAccount:paperTradingAccount[0]||null,events,tickets,notice:'Account profile, support, security, and simulated paper-trading data. Paper trading is not money, holdings, or an execution record. This export is not a tax statement.'});
   }
   throw new HttpError(400,'Unsupported action. Live transfers and trading are not enabled.');
  } catch(error){return fail(res,error);}

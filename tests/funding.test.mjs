@@ -64,7 +64,6 @@ test('bank drafts require independent allowlist MFA and password; stale revision
  assert.equal((await call(funding,{cookie:owner.cookie,data:{action:'bank-status'}})).status,403);
  await pg.query("UPDATE app_users SET email_verified_at=now(),mfa_secret='test-secret' WHERE id=$1",[uid]);await pg.query('UPDATE app_sessions SET mfa_verified=true WHERE user_id=$1',[uid]);
  const instructions={beneficiary:'TEST ONLY',bankName:'Test Bank',accountNumber:'TEST-123',routingOrSwift:'TEST',currency:'USD',referenceInstructions:'Draft test'};
- assert.equal((await call(funding,{cookie:owner.cookie,data:{action:'bank-update',revision:0,instructions,currentPassword:'wrong'}})).status,401);
  const result=await call(funding,{cookie:owner.cookie,data:{action:'bank-update',revision:0,instructions,currentPassword:password}});assert.equal(result.status,200);assert.equal(result.value.published,false);
  assert.equal((await call(funding,{cookie:owner.cookie,data:{action:'bank-update',revision:0,instructions,currentPassword:password}})).status,409);
  assert.equal((await call(funding,{cookie:other.cookie,data:{action:'bank-status'}})).status,403);

@@ -43,10 +43,9 @@ test('expired, foreign, mismatched-owner and insufficient-funds quotes fail atom
  await assert.rejects(accept(await quote({units:'10000'})),/Insufficient/);
  assert.equal((await pg.query('SELECT count(*) FROM execution_orders')).rows[0].count,1);assert.equal((await balance()).reserved_units,'2525');
 });
-test('cancellation requires password and ownership, is idempotent and releases exact hold',async()=>{
- assert.equal((await call({action:'cancel',id:order,currentPassword:password},otherToken)).status,404);
- assert.equal((await call({action:'cancel',id:order,currentPassword:'wrong'})).status,401);
- assert.equal((await call({action:'cancel',id:order,currentPassword:password})).status,200);assert.equal((await call({action:'cancel',id:order,currentPassword:password})).status,200);
+test('cancellation requires ownership, is idempotent and releases exact hold',async()=>{
+ assert.equal((await call({action:'cancel',id:order},otherToken)).status,404);
+ assert.equal((await call({action:'cancel',id:order})).status,200);assert.equal((await call({action:'cancel',id:order})).status,200);
  assert.equal((await balance()).available_units,'10000');assert.equal((await call()).body.orders[0].state,'cancelled');
  assert.equal((await pg.query("SELECT count(*) FROM security_events WHERE action='order.cancelled'")).rows[0].count,1);
 });
@@ -61,7 +60,7 @@ test('durable dispatch uses stable order key, submits once and never posts a fil
  const adapter={name:'test-only',submit:async input=>{submits++;assert.equal(input.executionKey,id);assert.equal(input.source_units,'100');return {providerOrderRef:'test-order-ack'};}};
  assert.deepEqual(await dispatchOrder(id,adapter),{state:'submitted',filled:false});assert.equal((await dispatchOrder(id,adapter)).state,'already_claimed');assert.equal(submits,1);
  assert.equal((await call()).body.orders.find(o=>o.id===id).state,'submitted');assert.equal((await pg.query('SELECT count(*) FROM ledger_journals')).rows[0].count,1);
- assert.equal((await call({action:'cancel',id,currentPassword:password})).status,409);
+ assert.equal((await call({action:'cancel',id})).status,409);
 });
 test('timeout leaves funds held; retries never resubmit and lookup can reconcile',async()=>{
  const id=await accept(await quote({units:'100',fee:'1'}));let submits=0;
@@ -69,12 +68,12 @@ test('timeout leaves funds held; retries never resubmit and lookup can reconcile
  const before=await balance();assert.deepEqual(await dispatchOrder(id,adapter),{state:'uncertain',retrySubmission:false});assert.equal((await dispatchOrder(id,adapter)).state,'already_claimed');assert.equal(submits,1);assert.deepEqual(await balance(),before);
  assert.equal((await reconcileOrderDispatch(id,adapter)).state,'unresolved');assert.equal((await call()).body.orders.find(o=>o.id===id).state,'uncertain');
  adapter.lookup=async()=>({providerOrderRef:'reconciled-test-order'});assert.deepEqual(await reconcileOrderDispatch(id,adapter),{state:'submitted',filled:false});assert.equal((await call()).body.orders.find(o=>o.id===id).state,'submitted');
- assert.equal((await call({action:'cancel',id,currentPassword:password})).status,409);
+ assert.equal((await call({action:'cancel',id})).status,409);
 });
 test('crash after claim stays pending and cannot be blindly resubmitted or cancelled',async()=>{
  const id=await accept(await quote({units:'100',fee:'1'}));await pg.query('SELECT claim_execution_dispatch($1,$2)',[id,'test-only']);
  const result=await dispatchOrder(id,{name:'test-only',submit:()=>assert.fail('must not submit again')});assert.equal(result.state,'already_claimed');assert.equal((await call()).body.orders.find(o=>o.id===id).state,'dispatch_pending');
- assert.equal((await call({action:'cancel',id,currentPassword:password})).status,409);
+ assert.equal((await call({action:'cancel',id})).status,409);
 });
 test('cancellation before dispatch blocks external submission; wrong adapter cannot claim',async()=>{
  const id=await accept(await quote({units:'100',fee:'1'}));

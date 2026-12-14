@@ -1,4 +1,4 @@
-import {HttpError,checkPassword,randomUUID} from './core.mjs';
+import {HttpError,randomUUID} from './core.mjs';
 import {requireCustomerScope,customerId} from './admin-customer-management.mjs';
 import {attemptUserNotifications} from './notifications.mjs';
 
@@ -37,7 +37,6 @@ export async function generateCustomerActivity(sql,user,input){
  const target=(await sql`SELECT u.id,(EXISTS(SELECT 1 FROM staff_access s WHERE s.user_id=u.id AND s.active)) AS staff FROM app_users u WHERE u.id=${valid.customerId}`)[0];
  if(!target)throw new HttpError(404,'Customer not found.');
  if(target.staff||valid.customerId===user.id)throw new HttpError(403,'Generated history cannot target staff accounts or your own account.');
- if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password to generate history.');
  const assets=await sql`SELECT code,decimals FROM ledger_assets WHERE code='USD'`;
  if(!assets.length)throw new HttpError(503,'The USD ledger asset is not installed.');
  try{

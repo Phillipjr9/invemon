@@ -10,7 +10,7 @@ import './signup-address.css';
 // The customer's typed text is always the stored value. A suggestion only fills
 // the fields, and manual entry is always available, so the form works with the
 // geocoder down, rate limited or blocked by a content policy.
-export default function SignupAddressFields({ onCountryChange }: { onCountryChange: (country: string) => void }) {
+export default function SignupAddressFields({ country }: { country: string }) {
   const [address, setAddress] = useState<SignupAddress>(emptyAddress);
   const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
   const [open, setOpen] = useState(false);
@@ -21,21 +21,21 @@ export default function SignupAddressFields({ onCountryChange }: { onCountryChan
   const version = useRef(0);
   const controller = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const countryChange = useRef(onCountryChange);
-  countryChange.current = onCountryChange;
 
   // Debounced lookup. A keystroke cancels the in-flight request so a slow early
   // response cannot overwrite results for a later query.
   useEffect(() => {
     const text = query.current.trim();
-    controller.current?.abort();
+    const current = ++version.current;
+    // Do not abort a lookup for every keystroke: some browsers report those
+    // expected cancellations as NS_BINDING_ABORTED network errors. Versioning
+    // below discards stale results while allowing the request to finish.
     if (text.length < MIN_QUERY_LENGTH) {
       setSuggestions([]);
       setSearching(false);
       return;
     }
 
-    const current = ++version.current;
     const abort = new AbortController();
     controller.current = abort;
     setSearching(true);
@@ -51,7 +51,6 @@ export default function SignupAddressFields({ onCountryChange }: { onCountryChan
 
     return () => {
       clearTimeout(timer);
-      abort.abort();
     };
   }, [address.line1]);
 
@@ -95,11 +94,12 @@ export default function SignupAddressFields({ onCountryChange }: { onCountryChan
   const fields: [keyof SignupAddress, string, string, number][] = [
     ['line2', 'Apartment, suite, etc. (optional)', 'address-line2', 200],
     ['city', 'City / town', 'address-level2', 100],
-    ['region', 'State / province / region (if applicable)', 'address-level1', 100],
-    ['postalCode', 'ZIP / postal code (if applicable)', 'postal-code', 20],
+    ['region', 'State', 'address-level1', 100],
+    ['postalCode', 'ZIP code', 'postal-code', 20],
   ];
 
   const showList = open && suggestions.length > 0;
+  if(country!=='United States')return null;
 
   return (
     <fieldset className="signup-address">

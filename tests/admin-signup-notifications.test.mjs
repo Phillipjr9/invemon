@@ -132,8 +132,8 @@ let registeredId;
 test('real signup records a durable job without email configuration',async()=>{
  process.env.ADMIN_SIGNUP_ALERT_IDS=[admin,limited,unverified].join(',');
  const registration={action:'register',policyVersion:POLICY_VERSION,termsAccepted:true,privacyAcknowledged:true,riskAcknowledged:true,adultConfirmed:true,
-  email:'new.registration@example.com',password:'another long unique password!',name:'New Registration',country:'Canada',risk:'Balanced',goal:'Wealth building',monthlyAmount:'900',
-  address:{line1:'9 Signup Lane',city:'Toronto',region:'Ontario',postalCode:'M5V 1A1',country:'Canada'}};
+  email:'new.registration@example.com',password:'another long unique password!',name:'New Registration',country:'United States',risk:'Balanced',goal:'Wealth building',monthlyAmount:'900',
+  address:{line1:'9 Signup Lane',city:'Denver',region:'Colorado',postalCode:'80202',country:'United States'}};
  const response=await call(accountHandler,{method:'POST',auth:'',data:registration,origin:process.env.APP_ORIGIN});
  assert.equal(response.status,201);
  const id=response.body.account.serverUserId;registeredId=id;

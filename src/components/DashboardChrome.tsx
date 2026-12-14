@@ -178,7 +178,7 @@ export function DashboardHeader({
               <Icon name="plus" size={15} /> Deposit
             </button>
             <button type="button" className="db-btn" onClick={() => { setMobileMenuOpen(false); onOpenTrade(); }}>
-              <Icon name="trend" size={15} /> Trade
+              <Icon name="layers" size={15} /> Portfolio
             </button>
           </div>
         </nav>

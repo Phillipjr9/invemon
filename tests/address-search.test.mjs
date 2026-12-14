@@ -150,10 +150,21 @@ test('only documented Photon parameters are sent', async () => {
   } finally {
     globalThis.fetch = original;
   }
-  const allowed = new Set(['q', 'limit', 'layer']);
+  const allowed = new Set(['q', 'limit', 'layer', 'countrycode']);
   for (const key of new URL(requested).searchParams.keys()) {
     assert.ok(allowed.has(key), `undocumented parameter sent: ${key}`);
   }
+  assert.equal(new URL(requested).searchParams.get('countrycode'),'us');
+});
+
+test('suggestions are filtered to US locations even if the provider returns others',async()=>{
+ const original=globalThis.fetch;
+ globalThis.fetch=()=>Promise.resolve({ok:true,json:async()=>({features:[
+  {properties:{osm_id:1,osm_type:'N',name:'US Street',country:'United States'}},
+  {properties:{osm_id:2,osm_type:'N',name:'Canadian Street',country:'Canada',countrycode:'ca'}},
+ ]})});
+ try{const results=await suggestAddresses('103 Main Street');assert.equal(results.length,1);assert.equal(results[0].address.line1,'US Street');}
+ finally{globalThis.fetch=original;}
 });
 
 test('the lookup is cancellable and honours the caller signal', () => {

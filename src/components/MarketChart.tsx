@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import AdvancedMarketChart from './AdvancedMarketChart';
+import {SUPPORTED_EQUITY_SYMBOLS,TWELVE_DATA_CRYPTO_IDS} from '../services/paper-market-quotes';
 import './market-chart.css';
 
 // Explicit listings prevent accidentally displaying a similarly named instrument.
@@ -22,8 +24,9 @@ export function chartSymbol(symbol: string, coinId?: string) {
 }
 
 export default function MarketChart({ symbol, coinId }: { symbol: string; coinId?: string }) {
- const [expanded,setExpanded]=useState(false);
+ const [expanded,setExpanded]=useState(false),[showTradingView,setShowTradingView]=useState(false);
  const instrument = chartSymbol(symbol, coinId);
+ const marketType=coinId?'crypto':'equity',supportsTwelveData=coinId?TWELVE_DATA_CRYPTO_IDS.has(coinId):SUPPORTED_EQUITY_SYMBOLS.has(symbol.toUpperCase());
  const host = useRef<HTMLDivElement>(null);
  const [enabled, setEnabled] = useState(false);
  const [attempt, setAttempt] = useState(0);
@@ -57,15 +60,18 @@ export default function MarketChart({ symbol, coinId }: { symbol: string; coinId
   target.append(script);
   return () => { window.clearTimeout(timer); observer.disconnect(); script.onerror = null; target.replaceChildren(); };
  }, [enabled, instrument, theme, attempt, symbol]);
- return <section className={`market-chart ${expanded?'market-chart-expanded':''}`} aria-label={`${symbol} real market chart`}>
-  <div className="market-chart-heading"><h3>Market price chart</h3><div className="market-chart-tools"><span>EXTERNAL MARKET DATA</span><button type="button" className="db-btn" aria-pressed={expanded} onClick={()=>setExpanded(value=>!value)}>{expanded?'Standard size':'Expand chart'}</button></div></div>
-  {!instrument ? <p role="status">A verified chart listing is not configured for this asset. No generated price history is substituted.</p> : <>
-   {!enabled && <div className="market-chart-consent"><p>Explore actual market history for <strong>{instrument}</strong>, with candles, time ranges, and drawing tools.</p><p>Loading connects to TradingView, a third-party service.</p><button type="button" className="db-btn" onClick={() => setEnabled(true)}>Load market chart</button></div>}
+ return <section className={`market-chart ${expanded?'market-chart-expanded':''}`} aria-label={`${symbol} market chart`}>
+  <div className="market-chart-heading"><h3>Market price chart</h3><div className="market-chart-tools"><span>INTERACTIVE MARKET DATA</span><button type="button" className="db-btn" aria-pressed={expanded} onClick={()=>setExpanded(value=>!value)}>{expanded?'Standard size':'Expand chart'}</button></div></div>
+  {supportsTwelveData&&!showTradingView&&<><AdvancedMarketChart symbol={symbol.toUpperCase()} name={symbol.toUpperCase()} type={marketType}/><button type="button" className="db-btn ghost" onClick={()=>setShowTradingView(true)}>Use TradingView research chart instead</button></>}
+  {(!instrument||!supportsTwelveData||showTradingView) ? <>
+   {!instrument&&!supportsTwelveData&&<p role="status">A verified built-in quote listing is not configured for this asset. No generated price history is substituted.</p>}
+   {showTradingView&&supportsTwelveData&&<button type="button" className="db-btn ghost" onClick={()=>{setShowTradingView(false);setEnabled(false);}}>Back to built-in chart</button>}
+   {!enabled && instrument&& <div className="market-chart-consent"><p>Explore actual market history for <strong>{instrument}</strong>, with candles, time ranges, and drawing tools.</p><p>Loading connects to TradingView, a third-party service.</p><button type="button" className="db-btn" onClick={() => setEnabled(true)}>Load market chart</button></div>}
    {enabled && status === 'loading' && <p role="status">Loading external chart…</p>}
    {enabled && status === 'unavailable' && <div role="status"><p>The external chart could not be confirmed. Check your connection or content blocker. No substitute chart is shown in its place.</p><button type="button" className="db-btn" onClick={() => setAttempt(value => value + 1)}>Retry chart</button></div>}
    <div ref={host} className="tradingview-widget-container market-chart-host" hidden={!enabled || status === 'unavailable'} />
-   <a href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(instrument)}`} target="_blank" rel="noopener noreferrer">Open {instrument} on TradingView ↗</a>
-  </>}
-  <p className="market-chart-disclosure">Chart data by TradingView. Availability and delays depend on the exchange and instrument; see the chart’s own data status. Crypto charts show the named venue/pair, not a consolidated price. Chart prices are not an account balance, portfolio valuation or execution quote.</p>
+   {instrument&&<a href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(instrument)}`} target="_blank" rel="noopener noreferrer">Open {instrument} on TradingView ↗</a>}
+  </>:null}
+  <p className="market-chart-disclosure">Built-in candles use Twelve Data historical OHLC bars. TradingView remains an optional external research chart; availability and delays depend on exchange and instrument. Neither chart is an executable quote or account valuation.</p>
  </section>;
 }

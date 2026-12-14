@@ -37,7 +37,6 @@ test('programs start active at $1,000 / $250 with Super Admin control and revisi
  assert.equal(view.body.settings.signup_enabled,true);assert.equal(view.body.settings.referral_enabled,true);
  assert.equal(view.body.settings.signup_amount_cents,'100000');assert.equal(view.body.settings.referral_amount_cents,'25000');
  assert.equal((await config(1,true,true,staffToken)).status,403);
- assert.equal((await call(adminRoute,{method:'POST',data:{action:'promotion',operation:'configure',revision:1,signupEnabled:false,referralEnabled:false,signupAmount:'1000.00',referralAmount:'250.00',currentPassword:'wrong'}})).status,401);
  assert.equal((await config(1,false,false)).status,200);
  assert.equal((await config(1,true,true)).status,409);
  const settings=(await pg.query('SELECT signup_enabled,referral_enabled FROM promotion_settings')).rows[0];

@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import Icon from './Icon';
+import RiskTierCatalog from './RiskTierCatalog';
 import type {DashboardSection} from './DashboardChrome';
 import './planning-pages.css';
 export type PlanningSection='yield'|'autoinvest'|'goals'|'insights';
@@ -16,6 +17,7 @@ export default function PlanningPages({section,hidden,onNavigate,onDeposit}:{sec
  <p className="planning-status" role="note"><Icon name="lock" size={18}/>{section==='yield'?'Income tracking and yield products are not enabled. Cash does not earn an advertised return here.':section==='autoinvest'?'Recurring execution is not enabled. No funds will be scheduled, reserved or invested here.':section==='goals'?'Goal planning is not enabled. This screen does not store goals or move money.':'Portfolio analysis is not enabled. Missing data is not a zero-risk or healthy-portfolio result.'}</p>
  <div className="planning-metrics">{page.metrics.map(label=><section className="db-card" key={label} aria-label={label}><div className="db-kpi"><span>{label}</span><strong>{hidden?'••••••':'—'}</strong><small>Not available</small></div></section>)}</div>
  <div className="planning-panels">{page.panels.map(([title,copy],index)=><section className={`db-card planning-panel ${index===0?'planning-panel-wide':''}`} key={title}><div className="db-card-head"><h3>{title}</h3>{section==='yield'&&index===0&&<div className="planning-periods" role="group" aria-label="Income history period">{['1M','3M','1Y','All'].map(value=><button className="db-btn ghost" aria-pressed={period===value} onClick={()=>setPeriod(value)} key={value}>{value}</button>)}</div>}</div><div className="planning-panel-empty"><Icon name={index===0?page.icon:'layers'} size={30}/><strong>{section==='yield'&&index===0?`Income history · ${period}`:'Waiting for supported records'}</strong><p>{copy}</p></div></section>)}</div>
+ {section==='insights'&&<RiskTierCatalog/>}
  <section className="planning-next"><Icon name="sprout" size={30}/><div><h3>A longer-term perspective.</h3><p>{section==='goals'?'A target is a plan, not a guaranteed outcome. Contributions and investment values must be recorded separately.':section==='autoinvest'?'Regular investing does not guarantee a profit or protect against loss. Scheduling requires supported funding and execution.':section==='yield'?'Dividends and interest can change. Upcoming payments and yields are never guaranteed.':'Market prices, portfolio values and investment risk change. Analysis should never replace your own judgment.'}</p></div><button className="db-btn" onClick={()=>onNavigate('markets')}>Explore markets <Icon name="arrow" size={16}/></button></section>
  </div>;
 }

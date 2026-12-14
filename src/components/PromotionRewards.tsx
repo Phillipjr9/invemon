@@ -24,7 +24,7 @@ export default function PromotionRewards({hiddenAmount=false}:{hiddenAmount?:boo
  const show=(cents?:string)=>(hiddenAmount?'••••••':cents===undefined?'Unavailable':money(cents));
  return <section className="rewards-page" aria-label="Promotional rewards">
   <header className="rewards-hero"><span>YOUR REWARDS</span><h2>Make more of every connection.</h2><p>Track your sign-up bonus, referral rewards and their current status in one place.</p></header>
-  {error&&<div className="db-card" role="alert">{error} <button type="button" className="db-btn ghost" onClick={()=>void load()}>Retry rewards</button></div>}
+  {error&&<div className="db-card" role="alert">{error} Rewards will retry automatically while this page is open.</div>}
   {!data?<p role="status">{error?'Rewards are currently unavailable.':'Loading rewards…'}</p>:<>
    <div className="rewards-summary" aria-label="Reward balances"><div className="db-card"><span>Approved rewards</span><strong>{show(data.balanceCents)}</strong></div><div className="db-card"><span>Released rewards</span><strong>{show(data.withdrawableCents)}</strong></div><div className="db-card"><span>Pending review</span><strong>{show(data.lockedCents)}</strong></div></div>
    <div className="rewards-programs"><section className="db-card"><span className="rewards-eyebrow">GETTING STARTED</span><h3>Sign-up bonus</h3><strong className="rewards-amount">{data.settings.signup_enabled?show(data.settings.signup_amount_cents):'Unavailable'}</strong><p>{data.settings.signup_enabled?'For eligible new accounts. Once credited, the bonus remains locked until its review is complete.':'The sign-up program is currently unavailable.'}</p></section>

@@ -41,21 +41,19 @@ test('support requires sessions, isolates owners and ignores client role claims'
  assert.equal((await call(support,{method:'GET',cookie:owner.cookie,query:{id:"x' OR 1=1"}})).status,400);
  assert.equal((await call(support,{cookie:owner.cookie,origin:'https://evil.example',data:{action:'reply',id,revision,message:'hi'}})).status,403);
 });
-test('staff access is an explicit UUID allowlist plus verified account, never email/profile',async()=>{
- process.env.SUPPORT_AGENT_IDS='owner@example.com,*,not-a-uuid';
- assert.equal((await call(support,{method:'GET',cookie:agent.cookie})).value.staff,false);
+test('only MFA-verified Admin/Super Admin accounts can answer support; allowlists do not grant access',async()=>{
  process.env.SUPPORT_AGENT_IDS=agent.value.account.serverUserId;
  assert.equal((await call(support,{method:'GET',cookie:agent.cookie})).value.staff,false);
- await pg.query('UPDATE app_users SET email_verified_at=now() WHERE id=$1',[agent.value.account.serverUserId]);
- assert.equal((await call(support,{method:'GET',cookie:agent.cookie})).value.staff,false);
- await pg.query("UPDATE app_users SET mfa_secret='test-encrypted-secret' WHERE id=$1",[agent.value.account.serverUserId]);
+ await pg.query('UPDATE app_users SET email_verified_at=now(),mfa_secret=\'test-encrypted-secret\' WHERE id=$1',[agent.value.account.serverUserId]);
  await pg.query('UPDATE app_sessions SET mfa_verified=true WHERE user_id=$1',[agent.value.account.serverUserId]);
+ assert.equal((await call(support,{method:'GET',cookie:agent.cookie})).value.staff,false);
+ await pg.query('INSERT INTO staff_access(user_id,active,permissions,revision,updated_by) VALUES($1,true,$2::jsonb,1,$1)',[agent.value.account.serverUserId,JSON.stringify(['customers'])]);
+ await pg.query('INSERT INTO customer_admin_assignments(user_id,owner_id) VALUES($1,$2)',[owner.value.account.serverUserId,agent.value.account.serverUserId]);
  const list=await call(support,{method:'GET',cookie:agent.cookie});assert.equal(list.value.staff,true);assert.equal(list.value.tickets.length,1);assert.equal(list.value.tickets[0].customer_email,'owner@example.com');
 });
-test('staff writes require password; internal notes are hidden from customers and exports',async()=>{
+test('staff writes use the authenticated session; internal notes are hidden from customers and exports',async()=>{
  const note={action:'reply',id,revision,message:'Internal diagnostic: never expose',visibility:'internal'};
- assert.equal((await call(support,{cookie:agent.cookie,data:note})).status,401);
- const written=await call(support,{cookie:agent.cookie,data:{...note,currentPassword:password}});assert.equal(written.status,200);revision=written.value.ticket.revision;
+ const written=await call(support,{cookie:agent.cookie,data:note});assert.equal(written.status,200);revision=written.value.ticket.revision;
  const internal=await call(support,{method:'GET',cookie:agent.cookie,query:{id}});assert.equal(internal.value.messages.length,1);
  const customer=await call(support,{method:'GET',cookie:owner.cookie,query:{id}});assert.deepEqual(customer.value.messages,[]);
  const exported=await call(auth,{cookie:owner.cookie,data:{action:'export'}});assert.equal(JSON.stringify(exported.value).includes('Internal diagnostic'),false);
@@ -77,7 +75,7 @@ test('ticket writes are atomic, revision checked and status constrained',async()
  const activity=(await pg.query("SELECT * FROM customer_activity_events WHERE user_id=$1 AND kind='support_update'",[owner.value.account.serverUserId])).rows;assert.equal(activity.length,2);assert.ok(!JSON.stringify(activity).includes('Please try again'));assert.ok(!JSON.stringify(activity).includes('Internal diagnostic'));
  const events=(await pg.query("SELECT * FROM security_events WHERE action LIKE 'support.%'")).rows;assert.equal(events.length,4);
  delete process.env.SUPPORT_AGENT_IDS;
- assert.equal((await call(support,{method:'GET',cookie:agent.cookie,query:{id}})).status,404);
+ assert.equal((await call(support,{method:'GET',cookie:agent.cookie,query:{id}})).status,200);
 });
 test('protected readiness reports schema and configuration, not credentials',async()=>{
  delete process.env.OPS_SECRET;
@@ -119,6 +117,7 @@ test('support reply notification enqueue failure rolls back the reply and ticket
  }finally{await pg.exec('DROP TRIGGER reject_support_notice ON email_outbox; DROP FUNCTION reject_support_notice();');delete process.env.SUPPORT_AGENT_IDS;}
 });
 test('deleting owner removes ticket threads, including internal notes',async()=>{
+ await pg.query('DELETE FROM customer_admin_assignments WHERE user_id=$1',[owner.value.account.serverUserId]);
  assert.equal((await call(auth,{cookie:owner.cookie,data:{action:'delete',currentPassword:password}})).status,200);
  assert.equal((await pg.query('SELECT * FROM support_requests')).rows.length,0);
  assert.equal((await pg.query('SELECT * FROM support_messages')).rows.length,0);
@@ -141,7 +140,7 @@ test('readiness detects financial/staff tables, columns, routines and disabled p
 });
 test('customer-authorized limited Admin support is restricted to assigned customers',async()=>{
  const adminId=agent.value.account.serverUserId,customerId=other.value.account.serverUserId;
- await pg.query("INSERT INTO staff_access(user_id,active,permissions,revision,updated_by) VALUES($1,true,'[\"customers\"]',1,$1)",[adminId]);
+ await pg.query('INSERT INTO staff_access(user_id,active,permissions,revision,updated_by) VALUES($1,true,$2::jsonb,1,$1) ON CONFLICT(user_id) DO UPDATE SET active=true,permissions=excluded.permissions,revision=staff_access.revision+1',[adminId,JSON.stringify(['customers'])]);
  await pg.query('INSERT INTO customer_admin_assignments(user_id,owner_id) VALUES($1,$2)',[customerId,adminId]);
  const created=await call(auth,{cookie:other.cookie,data:{action:'support',subject:'Assigned support request',message:'Please review my account records.'}});assert.equal(created.status,201);
  const ticketId=created.value.id;

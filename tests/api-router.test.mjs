@@ -11,6 +11,7 @@ test('catch-all is the only deployed function and all existing API modules are a
  const config=JSON.parse(fs.readFileSync(new URL('../vercel.json',import.meta.url)));
  // No route needs 30s; a runaway request should fail cheaply on Hobby.
  assert.equal(config.functions['api/*.mjs'].maxDuration,10);
+ assert.deepEqual(config.crons,[{path:'/api/recurring-buys-worker',schedule:'0 0 * * *'}]);
 });
 test('router preserves method/body/cookies/signature/origin and original URL; query cannot select another route',async()=>{
  let received;
@@ -26,9 +27,9 @@ test('unknown, nested, encoded and inherited property paths return JSON 404 with
  }
 });
 test('real consolidated entrypoint retains auth and method denial for all protected routes',async()=>{
- for(const name of ['communications','inventory-trading','orders','activity','account','admin','balances','goals','mfa','notifications','support','withdrawals','workspace','funding']){
+ for(const name of ['communications','inventory-trading','orders','activity','account','admin','balances','goals','mfa','notifications','recurring-buys','recurring-buys-worker','support','withdrawals','workspace','funding']){
   const result=await call(deployed,{url:`/api/${name}`,method:'GET',headers:{}});
-  assert.equal(result.status,name==='account'?200:name==='mfa'?405:401,name);
+  assert.equal(result.status,name==='account'?200:name==='mfa'?405:name==='recurring-buys-worker'?503:401,name);
  }
  assert.equal((await call(deployed,{url:'/api/funding-ipn',method:'GET',headers:{}})).status,405);
  assert.equal((await call(deployed,{url:'/api/balances',method:'POST',headers:{}})).status,405);

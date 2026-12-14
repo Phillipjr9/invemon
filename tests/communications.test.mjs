@@ -31,7 +31,6 @@ test('secure communications require sessions, same origin and scoped staff acces
  assert.equal((await call(handler,{user:null})).status,401);assert.equal((await call(handler,{method:'DELETE'})).status,405);
  assert.equal((await call(handler,{method:'POST',origin:'https://evil.invalid',data:{operation:'notice.dismiss'}})).status,403);
  assert.equal((await staffRead({},otherManager)).status,404);
- assert.equal((await staffWrite('thread.create',{subject:'Portfolio review',message:'Private portfolio discussion',currentPassword:'wrong'})).status,401);
  assert.equal((await customerWrite('notice.publish',{title:'forged',body:'not allowed',staff:true})).status,403);
 });
 test('staff can open an idempotent secure thread with a safe atomic email, not message content',async()=>{

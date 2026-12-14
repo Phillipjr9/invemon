@@ -4,7 +4,7 @@ import {executionAdapters} from './execution-adapters.mjs';
 import {requireAdmin} from './admin-roles.mjs';
 import {schemaReadiness} from './operations.mjs';
 import {emailConfigured,dispatchNotifications} from './notifications.mjs';
-import {HttpError,checkPassword,randomUUID} from './core.mjs';
+import {HttpError,randomUUID} from './core.mjs';
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 export async function adminOperationsView(sql,user,view,query={}){
  requireAdmin(user,{superOnly:true});
@@ -18,12 +18,21 @@ export async function adminOperationsView(sql,user,view,query={}){
   if(typeof search!=='string'||search.length>100||before!==null&&!uuid(before))throw new HttpError(400,'Invalid ledger search or cursor.');
   const term=search.trim();
   // Page by journal, not by line, so entries of a balanced journal stay together.
-  // Exclude evidence, payloads and provider references from this browser view.
+  // Return only explicit reconciliation references, never payloads or evidence documents.
   const rows=await sql`SELECT j.id,j.created_at,j.reverses,
    (SELECT jsonb_agg(jsonb_build_object('line',e.line,'accountId',e.account_id,'kind',a.kind,'userId',a.user_id,'email',u.email,'asset',e.asset,'units',e.units::text,'decimals',asset.decimals) ORDER BY e.line)
-    FROM ledger_entries e JOIN ledger_accounts a ON a.id=e.account_id AND a.asset=e.asset JOIN ledger_assets asset ON asset.code=e.asset LEFT JOIN app_users u ON u.id=a.user_id WHERE e.journal_id=j.id) AS entries
+    FROM ledger_entries e JOIN ledger_accounts a ON a.id=e.account_id AND a.asset=e.asset JOIN ledger_assets asset ON asset.code=e.asset LEFT JOIN app_users u ON u.id=a.user_id WHERE e.journal_id=j.id) AS entries,
+   (SELECT coalesce(jsonb_agg(jsonb_build_object('source',x.source,'reference',x.reference) ORDER BY x.source,x.reference),'[]'::jsonb) FROM (
+     SELECT 'Deposit provider invoice'::text AS source,f.provider_id AS reference FROM funding_requests f WHERE f.credited_journal_id=j.id AND f.environment='production'
+     UNION ALL SELECT 'Deposit provider payment'::text,f.provider_payment_id FROM funding_requests f WHERE f.credited_journal_id=j.id AND f.environment='production' AND f.provider_payment_id IS NOT NULL
+     UNION ALL SELECT 'Operator-reported payout reference (unverified)'::text,p.transfer_reference FROM withdrawal_payout_records p WHERE p.journal_id=j.id
+     UNION ALL SELECT 'Execution settlement evidence reference'::text,s.evidence_ref FROM execution_settlements s WHERE s.journal_id=j.id
+   ) x WHERE x.reference IS NOT NULL) AS external_references
    FROM ledger_journals j
-   WHERE (${term}='' OR strpos(lower(j.id::text),lower(${term}))>0 OR EXISTS(SELECT 1 FROM ledger_entries e JOIN ledger_accounts a ON a.id=e.account_id AND a.asset=e.asset LEFT JOIN app_users u ON u.id=a.user_id WHERE e.journal_id=j.id AND (strpos(lower(e.asset),lower(${term}))>0 OR strpos(lower(a.id::text),lower(${term}))>0 OR strpos(lower(coalesce(a.user_id::text,'')),lower(${term}))>0 OR strpos(lower(coalesce(u.email,'')),lower(${term}))>0)))
+   WHERE (${term}='' OR strpos(lower(j.id::text),lower(${term}))>0 OR EXISTS(SELECT 1 FROM ledger_entries e JOIN ledger_accounts a ON a.id=e.account_id AND a.asset=e.asset LEFT JOIN app_users u ON u.id=a.user_id WHERE e.journal_id=j.id AND (strpos(lower(e.asset),lower(${term}))>0 OR strpos(lower(a.id::text),lower(${term}))>0 OR strpos(lower(coalesce(a.user_id::text,'')),lower(${term}))>0 OR strpos(lower(coalesce(u.email,'')),lower(${term}))>0))
+    OR EXISTS(SELECT 1 FROM funding_requests f WHERE f.credited_journal_id=j.id AND f.environment='production' AND (strpos(lower(coalesce(f.provider_id,'')),lower(${term}))>0 OR strpos(lower(coalesce(f.provider_payment_id,'')),lower(${term}))>0))
+    OR EXISTS(SELECT 1 FROM withdrawal_payout_records p WHERE p.journal_id=j.id AND strpos(lower(p.transfer_reference),lower(${term}))>0)
+    OR EXISTS(SELECT 1 FROM execution_settlements s WHERE s.journal_id=j.id AND strpos(lower(s.evidence_ref),lower(${term}))>0))
    AND (${before}::uuid IS NULL OR (j.created_at,j.id)<(SELECT c.created_at,c.id FROM ledger_journals c WHERE c.id=${before}::uuid))
    ORDER BY j.created_at DESC,j.id DESC LIMIT 31`;
   const journals=rows.slice(0,30);return {journals,nextCursor:rows.length>30?journals[29].id:null,limit:30};
@@ -108,7 +117,6 @@ export async function adminOperationsView(sql,user,view,query={}){
 export async function dispatchAdminEmailBatch(sql,user,input){
  requireAdmin(user,{superOnly:true});
  if(input.acknowledged!==true)throw new HttpError(400,'Acknowledge the bounded email delivery attempt.');
- if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
  if(!emailConfigured())throw new HttpError(503,'Email delivery is not configured.');
  // Persist intent before side effects. Existing worker leases, consent, age,
  // backoff, attempt caps and provider idempotency remain authoritative.
@@ -119,7 +127,6 @@ export async function dispatchAdminEmailBatch(sql,user,input){
 export async function changeIncidentControl(sql,user,input){
  requireAdmin(user,{superOnly:true});
  if(!['withdrawals','internal_trading'].includes(input.feature)||typeof input.paused!=='boolean'||!Number.isInteger(input.revision)||input.revision<1||typeof input.reason!=='string'||input.reason.trim().length<10||input.reason.trim().length>1000)throw new HttpError(400,'Select a control and provide a reason of 10–1,000 characters.');
- if(!await checkPassword(input.currentPassword,user.password_hash))throw new HttpError(401,'Confirm your current password.');
  try{const [row]=await sql`SELECT set_incident_control(${input.feature},${input.paused},${input.revision}::integer,${user.id}::uuid,${input.reason.trim()}) AS revision`;return {ok:true,revision:row.revision};}
  catch(error){if(error.code==='40001')throw new HttpError(409,'Control changed or is already in that state. Refresh before retrying.');if(error.code==='22023')throw new HttpError(400,'Invalid control change.');throw error;}
 }

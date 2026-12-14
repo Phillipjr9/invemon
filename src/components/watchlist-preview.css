@@ -1,0 +1,23 @@
+/* Homepage regional-market watchlist preview */
+.iv-home .iv-asset-list{position:relative;overflow:hidden;border:1px solid #dce3d5;border-radius:5px;background:linear-gradient(145deg,#fbfcf6 0%,#f0f3e9 100%);box-shadow:0 12px 30px #203c3008;padding:22px 24px 14px}
+.iv-home .iv-asset-list-head{align-items:center;gap:12px;margin-bottom:12px;color:#65725f;font-size:10px;letter-spacing:1.2px}
+.iv-home .iv-asset-list-head>span:first-child{font-weight:600}
+.iv-home .iv-asset-list-head>span:last-child{flex-shrink:0;border:1px solid #d6dfce;border-radius:999px;padding:6px 9px;background:#f8faf4;color:#3f6548;font-size:9px;letter-spacing:1px}
+.iv-home .iv-asset{position:relative;min-height:70px;gap:13px;padding:12px 4px;border-bottom:1px solid #dce3d7;transition:background .18s ease,transform .18s ease}
+.iv-home .iv-asset:hover{background:#e8eee2;transform:translateX(3px)}
+.iv-home .iv-asset>span:nth-child(2){min-width:0}
+.iv-home .iv-asset strong{font-size:14px;font-weight:600;letter-spacing:-.15px;color:#263f32}
+.iv-home .iv-asset small{margin-top:4px;font-size:11px;letter-spacing:.25px;color:#788276}
+.iv-home .iv-asset>svg{width:17px;height:17px;padding:7px;box-sizing:content-box;border:1px solid #d8e0d4;border-radius:50%;color:#557354;opacity:.8;transition:opacity .18s ease,background .18s ease}
+.iv-home .iv-asset:hover>svg{opacity:1;background:#f6f8f1}
+.iv-home .iv-asset-list>p{margin:12px 0 0;font-size:11px;line-height:1.65;color:#747e70}
+:root[data-theme="dark"] .iv-home .iv-asset-list{border-color:#405542;background:linear-gradient(145deg,#1c3025,#17281f);box-shadow:0 12px 30px #0002}
+:root[data-theme="dark"] .iv-home .iv-asset-list-head{color:#b7c6ad}
+:root[data-theme="dark"] .iv-home .iv-asset-list-head>span:last-child{border-color:#49614a;background:#223729;color:#c2d1b5}
+:root[data-theme="dark"] .iv-home .iv-asset{border-bottom-color:#354b39}
+:root[data-theme="dark"] .iv-home .iv-asset:hover{background:#263d2d}
+:root[data-theme="dark"] .iv-home .iv-asset strong{color:#e2eadb}
+:root[data-theme="dark"] .iv-home .iv-asset small,:root[data-theme="dark"] .iv-home .iv-asset-list>p{color:#a7b5a0}
+:root[data-theme="dark"] .iv-home .iv-asset>svg{border-color:#526b51;color:#c6d4b8}
+@media(max-width:600px){.iv-home .iv-asset-list{padding:19px 17px 12px}.iv-home .iv-asset-list-head{font-size:9px;letter-spacing:.8px}.iv-home .iv-asset{min-height:64px}}
+@media(prefers-reduced-motion:reduce){.iv-home .iv-asset,.iv-home .iv-asset>svg{transition:none}}
