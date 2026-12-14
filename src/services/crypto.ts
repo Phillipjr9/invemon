@@ -2,6 +2,8 @@ const configuredBase = (import.meta as ImportMeta & { env?: { VITE_CRYPTO_API_BA
 const API_BASE = configuredBase?.trim().replace(/\/+$/, '') || 'https://api.coinpaprika.com/v1';
 const CATALOG_TTL = 30 * 60 * 1000;
 const MARKET_TTL = 5 * 60 * 1000;
+const MAX_CATALOG_ASSETS = 5_000;
+const MAX_MARKET_ASSETS = 2_000;
 
 export type CryptoAsset = {
   id: string;
@@ -118,16 +120,19 @@ export async function getCryptoCatalog(signal?: AbortSignal, force = false): Pro
       rank: typeof coin.rank === 'number' && coin.rank > 0 ? coin.rank : null,
       active: coin.is_active === true,
       type: coin.type || 'coin',
-    }));
+    }))
+    .sort((a,b)=>(a.rank??Number.MAX_SAFE_INTEGER)-(b.rank??Number.MAX_SAFE_INTEGER)||a.name.localeCompare(b.name))
+    .slice(0,MAX_CATALOG_ASSETS);
   catalogCache = { data, fetchedAt: Date.now() };
   return data;
 }
 
 export async function getCryptoMarkets(signal?: AbortSignal, force = false): Promise<CryptoSnapshot> {
   if (!force && marketCache && Date.now() - marketCache.fetchedAt < MARKET_TTL) return marketCache.data;
-  const response = await requestJson<TickerResponse[]>('/tickers?quotes=USD', signal);
+  const response = await requestJson<TickerResponse[]>(`/tickers?quotes=USD&limit=${MAX_MARKET_ASSETS}`, signal);
   if (!Array.isArray(response)) throw new Error('The cryptocurrency prices returned an unexpected response.');
-  const assets = response.map(ticker => ({
+  const bounded = response.slice(0,MAX_MARKET_ASSETS);
+  const assets = bounded.map(ticker => ({
     id: ticker.id,
     name: ticker.name,
     symbol: ticker.symbol,
@@ -135,7 +140,7 @@ export async function getCryptoMarkets(signal?: AbortSignal, force = false): Pro
     active: true,
     type: 'coin',
   }));
-  const quotes = new Map(response.map(ticker => [ticker.id, toQuote(ticker)]));
+  const quotes = new Map(bounded.map(ticker => [ticker.id, toQuote(ticker)]));
   const data = { assets, quotes, fetchedAt: Date.now() };
   marketCache = { data, fetchedAt: data.fetchedAt };
   return data;

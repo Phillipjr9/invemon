@@ -69,7 +69,7 @@ export default function AccountDashboard({account,onAccount,onBack,onLogin,onSig
   catch{if(generation===balanceGeneration.current)setBalanceError(true);}
   try{const valuation=await api<PortfolioValuation>('balances?view=portfolio-summary');if(!isPortfolioValuation(valuation))throw new Error('Invalid portfolio valuation');setPortfolioValuation(valuation);setPortfolioValuationError(false);}
   catch{setPortfolioValuationError(true);}
- },Boolean(account?.serverUserId)&&(section==='overview'||section==='portfolio'),15000);
+ },Boolean(account?.serverUserId)&&(section==='overview'||section==='portfolio'),60000);
  useEffect(()=>{try{const value:unknown=JSON.parse(localStorage.getItem(`invemon-crypto-favorites:${account?.serverUserId}`)||'[]');setFavorites(Array.isArray(value)?value.filter((v):v is string=>typeof v==='string'):[]);}catch{setFavorites([]);}},[account?.serverUserId]);
  const toggleFavorite=(id:string)=>setFavorites(previous=>{const next=previous.includes(id)?previous.filter(v=>v!==id):[...previous,id];try{localStorage.setItem(`invemon-crypto-favorites:${account?.serverUserId}`,JSON.stringify(next));}catch{/* Optional watchlist storage only. */}return next;});
  const recordedAssets=balances?.filter(balance=>BigInt(balance.units)!==0n)??[];
