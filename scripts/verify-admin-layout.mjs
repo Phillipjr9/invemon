@@ -8,12 +8,16 @@ try{
  await page.route('**/api/account',r=>r.fulfill({json:{account:{serverUserId:'11111111-1111-4111-8111-111111111111',name:'Layout test',email:'test@example.invalid',adminRole:'super_admin',emailVerified:true,mfaEnabled:true}}}));
  await page.route('**/api/admin**',r=>{
   const view=new URL(r.request().url()).searchParams.get('view');
-  return r.fulfill({json:view==='analytics'?{rows:[],days:30,timezone:'UTC',asOf:new Date().toISOString()}:view==='inventory'?{assets:[],inventories:[],pairs:[],events:[],tradingEnabled:false}:view==='orders'?{orders:[]}:view==='deposits'?{deposits:[]}:{requests,role:'super_admin'}});
+  return r.fulfill({json:view==='analytics'?{rows:[],days:30,timezone:'UTC',asOf:new Date().toISOString()}:view==='operations'?{asOf:new Date().toISOString(),counts:{pending_rewards:2,failed_email:3,unsettled_credits:0,pending_withdrawals:0},schema:{tables:[],columns:[],routines:[],triggers:[]},configuration:{}}:view==='promotions'?{settings:{signup_enabled:true,referral_enabled:true,signup_amount_cents:'100000',referral_amount_cents:'25000',revision:1},rewards:[],nextCursor:null,limit:100,notice:'Rewards require review.'}:view==='inventory'?{assets:[],inventories:[],pairs:[],events:[],tradingEnabled:false}:view==='orders'?{orders:[]}:view==='deposits'?{deposits:[]}:{requests,role:'super_admin'}});
  });
  await page.goto(`${process.env.SERVER_TEST_BASE_URL||'http://localhost:3000'}/#admin`);
  await page.getByRole('region',{name:'Optional tag preferences'}).getByRole('button',{name:'Reject optional tags'}).click();
  await page.getByRole('heading',{name:'Your operations, at a glance.'}).waitFor();
  await page.getByText('Loaded withdrawals',{exact:true}).waitFor();
+ const attention=page.getByRole('region',{name:'Needs attention'});await attention.getByRole('heading',{name:'Needs attention',exact:true}).waitFor();
+ await attention.getByRole('button',{name:/Rewards awaiting review.*2/}).waitFor();await attention.getByRole('button',{name:/Failed email deliveries.*3/}).waitFor();
+ await attention.getByRole('button',{name:/Rewards awaiting review.*2/}).click();await page.getByRole('heading',{name:'Promotional rewards',exact:true}).waitFor();
+ await selectAdminTool(page,'Overview');await attention.getByRole('heading',{name:'Needs attention',exact:true}).waitFor();
  await page.getByText('No activity yet',{exact:true}).first().waitFor();
  assert.equal(await page.getByText('No activity yet',{exact:true}).count(),3);
  await page.getByText('No withdrawal requests to display',{exact:true}).waitFor();

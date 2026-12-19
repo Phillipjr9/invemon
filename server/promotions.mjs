@@ -23,8 +23,8 @@ export async function promotionOverview(sql,user){
  const [code]=await sql`SELECT code FROM promotion_codes WHERE user_id=${user.id}`;
  const rewards=await sql`SELECT r.id,r.kind,r.amount_cents::text AS amount_cents,r.created_at,coalesce(d.decision,'pending') AS status,
   (c.reward_id IS NOT NULL) AS credited,
-  (v.reward_id IS NOT NULL) AS reversed,
-  (r.kind='signup' AND d.reward_id IS NULL AND c.reward_id IS NOT NULL AND v.reward_id IS NULL) AS locked
+(v.reward_id IS NOT NULL OR d.decision='rejected') AS reversed,
+(d.reward_id IS NULL AND c.reward_id IS NOT NULL AND v.reward_id IS NULL) AS locked
   FROM promotion_rewards r LEFT JOIN promotion_decisions d ON d.reward_id=r.id
   LEFT JOIN promotion_reward_credits c ON c.reward_id=r.id
   LEFT JOIN promotion_reward_reversals v ON v.reward_id=r.id WHERE r.user_id=${user.id} ORDER BY r.created_at DESC,r.id DESC LIMIT 100`;
@@ -33,9 +33,9 @@ export async function promotionOverview(sql,user){
  const [balance]=await sql`SELECT coalesce(sum(CASE WHEN v.reward_id IS NULL THEN r.amount_cents ELSE 0 END),0)::text AS cents
   FROM promotion_rewards r JOIN promotion_decisions d ON d.reward_id=r.id AND d.decision='approved'
   LEFT JOIN promotion_reward_reversals v ON v.reward_id=r.id WHERE r.user_id=${user.id}`;
- const [locked]=await sql`SELECT coalesce(sum(c.units),0)::text AS cents FROM promotion_reward_credits c JOIN promotion_rewards r ON r.id=c.reward_id LEFT JOIN promotion_decisions d ON d.reward_id=r.id LEFT JOIN promotion_reward_reversals v ON v.reward_id=r.id WHERE c.user_id=${user.id} AND r.kind='signup' AND d.reward_id IS NULL AND v.reward_id IS NULL`;
+ const [locked]=await sql`SELECT coalesce(sum(c.units),0)::text AS cents FROM promotion_reward_credits c JOIN promotion_rewards r ON r.id=c.reward_id LEFT JOIN promotion_decisions d ON d.reward_id=r.id LEFT JOIN promotion_reward_reversals v ON v.reward_id=r.id WHERE c.user_id=${user.id} AND d.reward_id IS NULL AND v.reward_id IS NULL`;
  const [withdrawable]=await sql`SELECT coalesce(sum(c.units),0)::text AS cents FROM promotion_reward_credits c JOIN promotion_rewards r ON r.id=c.reward_id JOIN promotion_decisions d ON d.reward_id=r.id AND d.decision='approved' LEFT JOIN promotion_reward_reversals v ON v.reward_id=r.id WHERE c.user_id=${user.id} AND v.reward_id IS NULL`;
- return {settings,code:code?.code||null,rewards,balanceCents:balance.cents,lockedCents:locked.cents,withdrawableCents:withdrawable.cents,limit:100,notice:'Bonuses are credited to your USD portfolio balance. The sign-up bonus remains locked until its review is complete; referral bonuses are withdrawable as soon as they are credited. Withdrawals still require verified email, MFA and manual review.'};
+ return {settings,code:code?.code||null,rewards,balanceCents:balance.cents,lockedCents:locked.cents,withdrawableCents:withdrawable.cents,limit:100,notice:'Sign-up and referral rewards are credited to your USD portfolio balance and remain reserved until a Super Admin approves them. Approved rewards become available for eligible crypto purchases and withdrawal requests. Withdrawals still require verified email, MFA and manual review.'};
 }
 export async function createPromotionCode(sql,user){
  const [settings]=await sql`SELECT referral_enabled FROM promotion_settings WHERE singleton=true`;
@@ -54,11 +54,11 @@ export async function promotionAdminView(sql,user,query={}){
   f.provider_status,f.credited_journal_id,
   CASE WHEN f.settled_asset='USD' AND f.credited_journal_id IS NOT NULL THEN f.settled_units::text END AS deposit_cents,
   CASE WHEN r.funding_id IS NOT NULL THEN (SELECT coalesce(sum(pc.units),0)::text FROM promotion_rewards pr JOIN promotion_reward_credits pc ON pc.reward_id=pr.id WHERE pr.funding_id=r.funding_id AND pr.subject_id=r.subject_id AND pr.kind IN ('referrer','invitee')) END AS referral_gross_cents,
-  CASE WHEN r.funding_id IS NOT NULL THEN (SELECT coalesce(sum(pc.units),0)::text FROM promotion_rewards pr JOIN promotion_reward_credits pc ON pc.reward_id=pr.id LEFT JOIN promotion_reward_reversals rv ON rv.reward_id=pr.id WHERE pr.funding_id=r.funding_id AND pr.subject_id=r.subject_id AND pr.kind IN ('referrer','invitee') AND rv.reward_id IS NULL) END AS referral_unreversed_cents,
+  CASE WHEN r.funding_id IS NOT NULL THEN (SELECT coalesce(sum(pc.units),0)::text FROM promotion_rewards pr JOIN promotion_reward_credits pc ON pc.reward_id=pr.id LEFT JOIN promotion_reward_reversals rv ON rv.reward_id=pr.id WHERE pr.funding_id=r.funding_id AND pr.subject_id=r.subject_id AND pr.kind IN ('referrer','invitee') AND rv.reward_id IS NULL AND NOT EXISTS(SELECT 1 FROM promotion_decisions pd WHERE pd.reward_id=pr.id AND pd.decision='rejected')) END AS referral_unreversed_cents,
   CASE WHEN r.funding_id IS NOT NULL AND ref.referrer_id IS NOT NULL THEN (SELECT count(*)::text FROM promotion_referrals all_refs WHERE all_refs.referrer_id=ref.referrer_id) END AS referrer_invitees,
   (u.email_verified_at IS NOT NULL) AS email_verified,u.access_status,
   coalesce(d.decision,'pending') AS status,d.actor_id,d.created_at AS decided_at,
-  (c.reward_id IS NOT NULL) AS credited,(v.reward_id IS NOT NULL) AS reversed,(r.kind='signup' AND d.reward_id IS NULL AND c.reward_id IS NOT NULL AND v.reward_id IS NULL) AS locked
+  (c.reward_id IS NOT NULL) AS credited,(v.reward_id IS NOT NULL OR d.decision='rejected') AS reversed,(d.reward_id IS NULL AND c.reward_id IS NOT NULL AND v.reward_id IS NULL) AS locked
   FROM promotion_rewards r JOIN app_users u ON u.id=r.user_id LEFT JOIN funding_requests f ON f.id=r.funding_id
   LEFT JOIN promotion_referrals ref ON ref.invitee_id=r.subject_id
   LEFT JOIN promotion_decisions d ON d.reward_id=r.id LEFT JOIN promotion_reward_credits c ON c.reward_id=r.id
@@ -68,7 +68,7 @@ export async function promotionAdminView(sql,user,query={}){
   AND (${before}::uuid IS NULL OR (r.created_at,r.id)<(SELECT c.created_at,c.id FROM promotion_rewards c WHERE c.id=${before}::uuid))
   ORDER BY r.created_at DESC,r.id DESC LIMIT 101`;
  const page=rewards.slice(0,100);
- return {settings,rewards:page,nextCursor:rewards.length>100?page[page.length-1].id:null,limit:100,notice:'Sign-up bonuses are credited to the USD ledger but locked until you approve them; approval unlocks withdrawal, rejection reverses the credit. Referral bonuses are auto-approved and withdrawable on credit. Verify identity and fraud risk before approving sign-up bonuses. Provider refunds require manual review.'};
+ return {settings,rewards:page,nextCursor:rewards.length>100?page[page.length-1].id:null,limit:100,notice:'Sign-up and referral rewards are credited to the USD ledger but remain locked until you approve them. Approval releases the funds for eligible crypto purchases and withdrawal requests; rejection reverses the credit. Verify recipient, funding and abuse controls before approving. Provider refunds require manual review.'};
 }
 export async function managePromotion(sql,user,input){
  requireAdmin(user,{superOnly:true});

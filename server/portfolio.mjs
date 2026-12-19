@@ -20,9 +20,9 @@ export async function marketQuote(id,now=Date.now()){
 }
 export async function readPortfolio(sql,userId){
  const rows=await sql`SELECT b.asset,b.total_units,b.reserved_units,b.available_units,a.decimals FROM ledger_spendable_balances b JOIN ledger_assets a ON a.code=b.asset WHERE b.user_id=${userId} AND b.kind='customer_liability' ORDER BY b.asset`;
- // Pending signup bonuses are already excluded from available_units; surface them
- // separately so the portfolio shows the full hold instead of an unexplained gap.
- const lockedRows=await sql`SELECT c.asset,sum(c.units)::text AS units FROM promotion_reward_credits c JOIN promotion_rewards r ON r.id=c.reward_id LEFT JOIN promotion_decisions d ON d.reward_id=r.id WHERE c.user_id=${userId} AND r.kind='signup' AND d.reward_id IS NULL GROUP BY c.asset`;
+ // Pending promotional rewards are already excluded from available_units; surface
+ // their USD amount separately so the portfolio shows the hold explicitly.
+ const lockedRows=await sql`SELECT c.asset,sum(c.units)::text AS units FROM promotion_reward_credits c JOIN promotion_rewards r ON r.id=c.reward_id LEFT JOIN promotion_decisions d ON d.reward_id=r.id LEFT JOIN promotion_reward_reversals v ON v.reward_id=r.id WHERE c.user_id=${userId} AND d.reward_id IS NULL AND v.reward_id IS NULL GROUP BY c.asset`;
  const lockedBonuses=new Map(lockedRows.map(r=>[r.asset,r.units]));
  const asOf=new Date().toISOString();
  const marketIdFor=asset=>portfolioMarkets[asset]?.[1]||(asset.startsWith('CP:')?asset.slice(3).toLowerCase():null);
