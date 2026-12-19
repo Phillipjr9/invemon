@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import Icon from './Icon';
 import RiskTierCatalog from './RiskTierCatalog';
+import YieldIncomePage from './YieldIncomePage';
 import type {DashboardSection} from './DashboardChrome';
 import './planning-pages.css';
 export type PlanningSection='yield'|'autoinvest'|'goals'|'insights';
@@ -12,6 +13,7 @@ const content={
 };
 export default function PlanningPages({section,hidden,onNavigate,onDeposit}:{section:PlanningSection;hidden:boolean;onNavigate:(section:DashboardSection)=>void;onDeposit:()=>void}){
  const page=content[section];const [period,setPeriod]=useState('1Y');
+ if(section==='yield')return <YieldIncomePage onNavigate={onNavigate} onDeposit={onDeposit}/>;
  return <div className="planning-page" data-planning-section={section}>
  <section className="planning-hero"><div><span className="planning-eyebrow">{page.eyebrow}</span><h2>{page.heading}</h2><p>{page.intro}</p><div className="planning-actions">{section==='yield'?<button className="db-btn lime" onClick={onDeposit}>View deposits <Icon name="arrow" size={16}/></button>:section==='insights'?<button className="db-btn lime" onClick={()=>onNavigate('portfolio')}>View portfolio <Icon name="arrow" size={16}/></button>:<button className="db-btn lime" disabled>{section==='goals'?'Create goal':'New DCA plan'} · unavailable</button>}<button className="db-btn ghost" onClick={()=>onNavigate(section==='insights'?'settings':'activity')}>{section==='insights'?'Account preferences':'View account activity'}</button></div></div><Icon name={page.icon} size={76}/></section>
  <p className="planning-status" role="note"><Icon name="lock" size={18}/>{section==='yield'?'Income tracking and yield products are not enabled. Cash does not earn an advertised return here.':section==='autoinvest'?'Recurring execution is not enabled. No funds will be scheduled, reserved or invested here.':section==='goals'?'Goal planning is not enabled. This screen does not store goals or move money.':'Portfolio analysis is not enabled. Missing data is not a zero-risk or healthy-portfolio result.'}</p>

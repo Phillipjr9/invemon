@@ -52,7 +52,8 @@ test('only MFA-verified Admin/Super Admin accounts can answer support; allowlist
  const list=await call(support,{method:'GET',cookie:agent.cookie});assert.equal(list.value.staff,true);assert.equal(list.value.tickets.length,1);assert.equal(list.value.tickets[0].customer_email,'owner@example.com');
 });
 test('staff writes use the authenticated session; internal notes are hidden from customers and exports',async()=>{
- const note={action:'reply',id,revision,message:'Internal diagnostic: never expose',visibility:'internal'};
+ const note={action:'reply',id,revision,message:'Internal diagnostic: never expose',visibility:'internal',currentPassword:password};
+ assert.equal((await call(support,{cookie:agent.cookie,data:{...note,currentPassword:'incorrect password'}})).status,401);
  const written=await call(support,{cookie:agent.cookie,data:note});assert.equal(written.status,200);revision=written.value.ticket.revision;
  const internal=await call(support,{method:'GET',cookie:agent.cookie,query:{id}});assert.equal(internal.value.messages.length,1);
  const customer=await call(support,{method:'GET',cookie:owner.cookie,query:{id}});assert.deepEqual(customer.value.messages,[]);

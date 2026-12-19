@@ -1,5 +1,5 @@
 import SecureCorrespondence from '../components/SecureCorrespondence';
-import AdminPasswordGate,{SuperAdminContext} from '../components/AdminPasswordGate';
+import {SuperAdminContext} from '../components/AdminPasswordGate';
 import {useContext,useEffect,useState,type FormEvent} from 'react';
 import useSupportStream from '../hooks/useSupportStream';
 import PasswordInput from '../components/PasswordInput';
@@ -14,7 +14,7 @@ const statuses=['open','in_progress','waiting','resolved','closed'];
 const date=(value:string)=>new Date(value).toLocaleString();
 const statusLabel=(value:string)=>value.replace(/_/g,' ');
 
-export default function SupportPage({signedIn,onBack,onLogin,isAdmin=false}:{signedIn:boolean;onBack:()=>void;onLogin:()=>void;isAdmin?:boolean}){
+export default function SupportPage({signedIn,onBack,onLogin,isAdmin=false,compact=false}:{signedIn:boolean;onBack:()=>void;onLogin:()=>void;isAdmin?:boolean;compact?:boolean}){
  const superAdmin=useContext(SuperAdminContext);
  const [staff,setStaff]=useState<boolean|null>(null),[tickets,setTickets]=useState<Ticket[]>([]),[selected,setSelected]=useState('');
  const [ticket,setTicket]=useState<Ticket|null>(null),[messages,setMessages]=useState<Message[]>([]);
@@ -53,7 +53,7 @@ export default function SupportPage({signedIn,onBack,onLogin,isAdmin=false}:{sig
   catch(err){setError((err instanceof Error?err.message:'Unable to update conversation.')+' Refresh to reconcile before retrying. Your draft has been kept.');}finally{setBusy(false);}
  }
  const back=()=>{if(mayLeave()){if(isAdmin)window.location.hash='admin';else onBack();}};
- return <main className="support-page"><header className="support-header"><Wordmark/><nav className="support-account-nav" aria-label="Account navigation"><button className="db-btn" onClick={back}>{isAdmin?'Back to administration':'Back to dashboard'}</button></nav></header>
+ return <main className={`support-page${compact?' support-chat-embed':''}`}><header className="support-header"><Wordmark/><nav className="support-account-nav" aria-label="Account navigation"><button className="db-btn" onClick={back}>{isAdmin?'Back to administration':'Back to dashboard'}</button></nav></header>
   <div className="support-intro"><span className="support-eyebrow">INVEMON MESSAGES</span><h1>{staff?'Customer conversations.':'Let’s talk.'}</h1><p>{staff?'Private customer conversations. Access is restricted to authorized staff.':'Send the Invemon team a message about your account, payments, or any other question. Your conversations are available to your account and authorized team members.'}</p><p>Never send passwords, identity documents, card numbers, wallet keys, or seed phrases. This is not an emergency channel or investment advice.</p></div>
   {!signedIn?<section className="support-panel"><h2>Sign in to send a message</h2><p>Conversations are available in your account.</p><button className="db-btn" onClick={onLogin}>Sign in</button></section>:<>
    <ChatContactNumbers onDirtyChange={setPhoneDirty}/>
@@ -72,8 +72,8 @@ export default function SupportPage({signedIn,onBack,onLogin,isAdmin=false}:{sig
      <ol className="support-messages">{messages.map(message=><li key={message.id}><article className={`support-message ${message.visibility==='internal'?'is-internal':''}`}><span>{message.actor_role==='staff'?'Invemon team':staff?'Customer':'You'}{message.visibility==='internal'?' · INTERNAL NOTE':''}</span><p>{message.message.replace(/^Support status updated to (open|in_progress|waiting|resolved|closed)\.$/,'Conversation status updated to $1.')}</p><small>{date(message.created_at)}</small></article></li>)}</ol>
      <p className="support-fine">Original message and up to 100 recent replies. Updates appear automatically while this page is open.</p>
      <form className="support-form" onSubmit={event=>void update('reply',event)}><label>{staff&&visibility==='internal'?'Internal note':'Your reply'}<textarea aria-label={staff&&visibility==='internal'?'Internal note':'Your reply'} required maxLength={4000} rows={4} value={draft} onChange={event=>setDraft(event.target.value)}/></label>
-      {staff&&<><label>Visibility<select aria-label="Visibility" value={visibility} onChange={event=>setVisibility(event.target.value)}><option value="public">Customer-visible reply</option><option value="internal">Staff-only internal note</option></select></label><AdminPasswordGate><label>Confirm staff password<PasswordInput autoComplete="current-password" maxLength={128} required value={password} onChange={event=>setPassword(event.target.value)}/></label></AdminPasswordGate></>}
-      <button className="db-btn" disabled={busy||detailLoading} type="submit">{visibility==='internal'?'Save internal note':'Send reply'}</button>
+      {staff&&<><label>Visibility<select aria-label="Visibility" value={visibility} onChange={event=>setVisibility(event.target.value)}><option value="public">Customer-visible reply</option><option value="internal">Staff-only internal note</option></select></label>{!superAdmin&&<label>Confirm staff password<PasswordInput autoComplete="current-password" maxLength={128} required value={password} onChange={event=>setPassword(event.target.value)}/></label>}</>}
+      <button className="db-btn" disabled={busy||detailLoading||(staff&&!superAdmin&&!password)} type="submit">{visibility==='internal'?'Save internal note':'Send reply'}</button>
      </form>
      {staff&&<form className="support-form support-status-form" onSubmit={event=>void update('status',event)}><label>Conversation status<select aria-label="Conversation status" value={nextStatus} onChange={event=>setNextStatus(event.target.value)}>{statuses.map(value=><option key={value} value={value}>{statusLabel(value)}</option>)}</select></label>{!superAdmin&&<p className="support-fine">Enter your staff password above to confirm a status change.</p>}<button className="db-btn" disabled={busy||(!superAdmin&&!password)||detailLoading} type="submit">Update status</button></form>}
     </>}

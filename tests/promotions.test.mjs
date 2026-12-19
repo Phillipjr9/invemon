@@ -82,7 +82,7 @@ test('signup bonus requires recipient verification and explicit admin approval t
  await assert.rejects(pg.query("UPDATE promotion_decisions SET decision='rejected' WHERE reward_id=$1",[reward.id]),/immutable/);
 });
 
-test('first production deposit credits both parties $250 with no approval needed',async()=>{
+test('first production deposit credits both parties $250 but keeps both rewards held for admin review',async()=>{
  const request=randomUUID();await pg.query("INSERT INTO funding_requests(id,user_id,amount_usd,environment,provider_id,status) VALUES($1,$2,10.25,'production','123456','waiting')",[request,invitee]);
  assert.equal((await pg.query("SELECT count(*)::int n FROM promotion_rewards WHERE kind<>'signup'")).rows[0].n,0);
  await pg.query("SELECT reconcile_production_deposit($1,'456789','123456','finished',10.25,'test-provider-456789')",[request]);
@@ -92,25 +92,25 @@ test('first production deposit credits both parties $250 with no approval needed
  const emails=(await pg.query("SELECT user_id,payload FROM email_outbox WHERE type='promotion_reward_pending' AND payload->>'reference'=ANY($1::text[])",[rewards.map(r=>r.id)])).rows;
  assert.equal(emails.length,2);for(const reward of rewards){const mail=emails.find(e=>e.user_id===reward.user_id);assert.equal(mail.payload.reference,reward.id);assert.equal(mail.payload.amountCents,'25000');assert.equal(mail.payload.rewardKind,reward.kind);assert.deepEqual(Object.keys(mail.payload).sort(),['amountCents','occurredAt','reference','rewardKind']);}
  const decisions=(await pg.query('SELECT reward_id,decision,actor_id FROM promotion_decisions WHERE reward_id=ANY($1::uuid[])',[rewards.map(r=>r.id)])).rows;
- assert.equal(decisions.length,2);assert.ok(decisions.every(d=>d.decision==='approved'&&d.actor_id===null),'referral rewards are auto-approved');
+ assert.equal(decisions.length,0,'new referral rewards await explicit Super Admin release');
  const referrerBalance=await usd(referrer);assert.equal(referrerBalance.total_units,'25000');
- assert.equal(referrerBalance.available_units,'25000','referral credit is immediately spendable');
- const inviteeBalance=await usd(invitee);assert.equal(inviteeBalance.available_units,'126025','referral credit is spendable; the signup bonus stays locked');
+ assert.equal(referrerBalance.available_units,'0','pending referral credit is not spendable');
+ const inviteeBalance=await usd(invitee);assert.equal(inviteeBalance.available_units,'101025','the approved signup bonus and settled deposit are available; the referral credit remains locked');
  const second=randomUUID();await pg.query("INSERT INTO funding_requests(id,user_id,amount_usd,environment,provider_id,status) VALUES($1,$2,15,'production','123457','waiting')",[second,invitee]);
  await pg.query("SELECT reconcile_production_deposit($1,'456780','123457','finished',15,'test-provider-456780')",[second]);
  assert.equal((await pg.query("SELECT count(*)::int n FROM promotion_rewards WHERE kind<>'signup'")).rows[0].n,2);
- const review=await call(adminRoute,{query:{view:'promotions',status:'approved',search:invitee}});assert.equal(review.status,200);
+ const review=await call(adminRoute,{query:{view:'promotions',status:'pending',search:invitee}});assert.equal(review.status,200);
  for(const reward of rewards){const item=review.body.rewards.find(r=>r.id===reward.id);assert.ok(item);assert.equal(item.deposit_cents,'1025');assert.equal(item.referral_gross_cents,'50000');assert.equal(item.referral_unreversed_cents,'50000');assert.equal(item.referrer_invitees,'1');}
  assert.equal((await call(adminRoute,{query:{view:'promotions',status:'approved'},token:staffToken})).status,403);
  const extra=randomUUID();await pg.query("INSERT INTO app_users(id,email,password_hash) VALUES($1,'review-other@example.invalid',$2)",[extra,hash]);await pg.query('INSERT INTO promotion_referrals(invitee_id,referrer_id) VALUES($1,$2)',[extra,referrer]);
  await pg.query("UPDATE funding_requests SET settled_units=900719925474099312345 WHERE id=$1",[request]);
- const precision=await call(adminRoute,{query:{view:'promotions',status:'approved',search:invitee}});const exact=precision.body.rewards.find(r=>r.id===rewards[0].id);assert.equal(exact.deposit_cents,'900719925474099312345');assert.equal(exact.referrer_invitees,'2');
+ const precision=await call(adminRoute,{query:{view:'promotions',status:'pending',search:invitee}});const exact=precision.body.rewards.find(r=>r.id===rewards[0].id);assert.equal(exact.deposit_cents,'900719925474099312345');assert.equal(exact.referrer_invitees,'2');
  await pg.query('UPDATE funding_requests SET settled_units=1025 WHERE id=$1',[request]);
  const overview=await call(account,{query:{view:'promotions'},token:refToken});assert.equal(overview.status,200);
- assert.equal(overview.body.balanceCents,'25000');assert.equal(overview.body.withdrawableCents,'25000');assert.equal(overview.body.lockedCents,'0');
+ assert.equal(overview.body.balanceCents,'0');assert.equal(overview.body.withdrawableCents,'0');assert.equal(overview.body.lockedCents,'25000');
 });
 
-test('referral credit is withdrawable immediately while the locked signup bonus is not',async()=>{
+test('referral credit remains locked for trading and withdrawal until Super Admin approval',async()=>{
  process.env.WITHDRAWALS_ENABLED='true';const {POLICY_DIGEST}=await import('../server/legal.mjs');await pg.query("INSERT INTO legal_policy_bundles(version,digest,documents) VALUES($1,$2,'{}'::jsonb) ON CONFLICT(version) DO NOTHING",[POLICY_VERSION,POLICY_DIGEST]);await pg.query("INSERT INTO account_policy_acceptances(user_id,policy_version,policy_digest,terms_accepted,privacy_acknowledged,risk_acknowledged,adult_confirmed,source) VALUES($1,$2,$3,true,true,true,true,'account')",[referrer,POLICY_VERSION,POLICY_DIGEST]);
  const {default:withdrawals}=await import('../server/routes/withdrawals.mjs');
  const wcall=async(data,token)=>{let status=200,body;await withdrawals({method:'POST',body:data,headers:{cookie:`__Host-invemon-session=${token}`,origin:process.env.APP_ORIGIN,'content-type':'application/json','x-forwarded-for':`wd-${++seq}`}},{setHeader(){},status(n){status=n;return this;},json(v){body=v;return this;}});return{status,body};};
@@ -118,6 +118,11 @@ test('referral credit is withdrawable immediately while the locked signup bonus 
  process.env.WITHDRAWAL_ENCRYPTION_KEY='e'.repeat(64);
  const bank={action:'save-destination',kind:'ach',asset:'USD',label:'Test bank',holder:'Test Customer',bankName:'Test bank',routing:'021000021',account:'123456789',accountType:'checking',currentPassword:password};
  const saved=await wcall(bank,refToken);assert.equal(saved.status,201);
+ const referrerReward=(await pg.query("SELECT id FROM promotion_rewards WHERE user_id=$1 AND kind='referrer' ORDER BY created_at DESC LIMIT 1",[referrer])).rows[0];assert.ok(referrerReward);
+ const lockedRequest=await wcall({action:'request',id:saved.body.id,amount:'250.00',requestKey:randomUUID(),currentPassword:password},refToken);
+ assert.equal(lockedRequest.status,409,'pending referral reward cannot be withdrawn');
+ assert.equal((await usd(referrer)).available_units,'0','pending referral funds are held from trading and withdrawal');
+ assert.equal((await decide(referrerReward.id)).status,200,'Super Admin approval releases referral USD');
  const result=await wcall({action:'request',id:saved.body.id,amount:'250.00',requestKey:randomUUID(),currentPassword:password},refToken);
  assert.equal(result.status,201,'referral credit can be requested without bonus approval');
  assert.equal(result.body.payoutInitiated,false,'withdrawal still needs admin review');
@@ -142,18 +147,18 @@ test('referral credit is withdrawable immediately while the locked signup bonus 
  assert.equal((await pg.query('SELECT state FROM fund_reservation_states WHERE id=$1',[unlocked.body.id])).rows[0].state,'held');
 });
 
-test('refunded deposits block new sign-off and allow clawing back a credited referral',async()=>{
+test('refunded deposits block referral release and pending referral rejection reverses its credit',async()=>{
  const reward=(await pg.query("SELECT id,funding_id FROM promotion_rewards WHERE kind='invitee'")).rows[0];
  await pg.query("UPDATE funding_requests SET provider_status='refunded' WHERE id=$1",[reward.funding_id]);
- assert.equal((await decide(reward.id)).status,409,'an auto-approved credit cannot be re-reviewed as approved');
+ assert.equal((await decide(reward.id)).status,400,'a refunded qualifying deposit cannot be approved');
  const before=await usd(invitee);
  await pg.query("SELECT promotion_decide($1,$2,'rejected','Eligibility review failed')",[reward.id,admin]);
  const rejection=(await pg.query("SELECT user_id,payload FROM email_outbox WHERE type='promotion_reward_rejected' AND payload->>'reference'=$1",[reward.id])).rows;
  assert.equal(rejection.length,1);assert.equal(rejection[0].user_id,invitee);assert.equal(rejection[0].payload.amountCents,'25000');
  const after=await usd(invitee);
  assert.equal(BigInt(after.total_units),BigInt(before.total_units)-25000n,'rejection reverses the credited referral bonus');
- assert.equal((await pg.query('SELECT count(*)::int n FROM promotion_reward_reversals')).rows[0].n,1);
- assert.equal((await pg.query('SELECT actor_id,reason FROM promotion_reward_reversals WHERE reward_id=$1',[reward.id])).rows[0].actor_id,admin);
+ assert.equal((await pg.query("SELECT count(*)::int n FROM ledger_journals j JOIN promotion_reward_credits c ON c.journal_id=j.reverses WHERE c.reward_id=$1",[reward.id])).rows[0].n,1,'rejected reward has an immutable reversal journal');
+ assert.equal((await pg.query('SELECT decision,actor_id FROM promotion_decisions WHERE reward_id=$1',[reward.id])).rows[0].actor_id,admin);
  assert.equal((await decide(reward.id,'rejected')).status,409,'reversal cannot repeat');
  // The immutable approval decision must not keep reporting a clawed-back
  // bonus as withdrawable in either the customer or admin view.
@@ -167,7 +172,7 @@ test('refunded deposits block new sign-off and allow clawing back a credited ref
  assert.equal(after6.body.rewards.find(r=>r.id===reward.id).reversed,true);
  const referrer6=await call(account,{query:{view:'promotions'},token:refToken});
  assert.equal(referrer6.body.withdrawableCents,'25000','the other party\'s credit is unaffected');
- const adminView=await call(adminRoute,{query:{view:'promotions',status:'approved',search:''}});
+ const adminView=await call(adminRoute,{query:{view:'promotions',status:'rejected',search:''}});
  const reviewed=adminView.body.rewards.find(r=>r.id===reward.id);assert.equal(reviewed.reversed,true);assert.equal(reviewed.deposit_cents,'1025');assert.equal(reviewed.referral_gross_cents,'50000');assert.equal(reviewed.referral_unreversed_cents,'25000');assert.equal(reviewed.referrer_invitees,'2');
  assert.equal((await config(3,false,false)).status,200);
  const newUser=await register('disabled-promo@example.invalid');assert.equal(newUser.status,201);

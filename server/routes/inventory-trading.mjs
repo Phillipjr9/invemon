@@ -14,10 +14,11 @@ export default async function handler(req,res){
    const before=new URL(req.url||'/api/inventory-trading','https://internal.invalid').searchParams.get('before');
    if(before!==null&&!uuid.test(before))throw new HttpError(400,'Invalid trade cursor.');
    const pairs=await sql`SELECT p.id,p.source_asset,p.target_asset,p.fee_bps,p.min_units::text,p.max_units::text,p.valid_until,a.decimals AS source_decimals,b.decimals AS target_decimals FROM dealer_pairs p JOIN ledger_assets a ON a.code=p.source_asset JOIN ledger_assets b ON b.code=p.target_asset WHERE p.enabled AND p.valid_until>now() ORDER BY p.source_asset,p.target_asset`;
+   const assets=await sql`SELECT d.code,a.decimals FROM dealer_assets d JOIN ledger_assets a ON a.code=d.code WHERE d.kind='crypto' ORDER BY d.code`;
    const rows=await sql`SELECT t.quote_id AS id,t.created_at,t.journal_id,q.source_asset,q.target_asset,q.source_units::text,q.fee_units::text,q.target_units::text,a.decimals AS source_decimals,b.decimals AS target_decimals FROM dealer_trades t JOIN dealer_quotes q ON q.id=t.quote_id JOIN ledger_assets a ON a.code=q.source_asset JOIN ledger_assets b ON b.code=q.target_asset WHERE t.user_id=${user.id} AND (${before}::uuid IS NULL OR (t.created_at,t.quote_id)<(SELECT c.created_at,c.quote_id FROM dealer_trades c WHERE c.quote_id=${before}::uuid AND c.user_id=${user.id})) ORDER BY t.created_at DESC,t.quote_id DESC LIMIT 101`;
    const trades=rows.slice(0,100);
    const [control]=await sql`SELECT paused FROM incident_controls WHERE feature='internal_trading'`;
-   return res.status(200).json({enabled:enabled&&!!control&&!control.paused,incidentPaused:!control||control.paused,pairs,trades,limit:100,nextCursor:rows.length>100?trades.at(-1).id:null});
+   return res.status(200).json({enabled:enabled&&!!control&&!control.paused,incidentPaused:!control||control.paused,pairs,assets,trades,limit:100,nextCursor:rows.length>100?trades.at(-1).id:null});
   }
   const input=body(req);if(!['quote','accept'].includes(input.action))throw new HttpError(400,'Unsupported internal trade action.');
   if(!enabled)throw new HttpError(503,'Internal inventory trading is not enabled.');

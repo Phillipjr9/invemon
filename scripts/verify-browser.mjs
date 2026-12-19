@@ -24,7 +24,7 @@ const serverPages=[
  'verify-live-refresh',
  'verify-trade-retry',
  'verify-server-accounts',
- 'verify-market-news','verify-ledger-balance','verify-portfolio','verify-team','verify-google-auth','verify-turnstile','verify-customer-accounts','verify-account-links-ui','verify-crypto-workspace','verify-support','verify-message-alerts','verify-mfa','verify-funding-page','verify-admin','verify-admin-queues','verify-admin-customers','verify-investment-customer-management','verify-secure-correspondence','verify-admin-staff','verify-admin-layout','verify-admin-operations','verify-withdrawals','verify-payout-checklist','verify-customer-history','verify-goals','verify-activity','verify-inventory-trading','verify-admin-inventory','verify-legal','verify-policy-acceptance','verify-privacy-choices'
+ 'verify-market-news','verify-ledger-balance','verify-portfolio','verify-market-navigation','verify-team','verify-google-auth','verify-turnstile','verify-customer-accounts','verify-account-links-ui','verify-crypto-workspace','verify-support','verify-message-alerts','verify-mfa','verify-funding-page','verify-admin','verify-admin-queues','verify-admin-customers','verify-investment-customer-management','verify-secure-correspondence','verify-admin-staff','verify-admin-layout','verify-admin-operations','verify-withdrawals','verify-payout-checklist','verify-customer-history','verify-goals','verify-activity','verify-inventory-trading','verify-admin-inventory','verify-legal','verify-policy-acceptance','verify-privacy-choices'
 ];
 // Not run here, and deliberately so:
 //  verify-emails / verify-email-branding  expect the #emails preview studio,

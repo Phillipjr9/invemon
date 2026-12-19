@@ -1,3 +1,68 @@
 .goals-workspace form{display:grid;gap:18px;max-width:680px}.goals-workspace label{display:grid;gap:9px;font-size:16px}.goals-workspace .recurring-authorization{display:flex;align-items:flex-start;gap:10px;line-height:1.6}.goals-workspace .recurring-authorization input{width:auto;min-width:18px;margin:4px 0 0;padding:0}.goals-workspace input{min-width:0;width:100%;box-sizing:border-box;padding:12px;background:transparent;color:inherit;border:1px solid var(--db-border,#82937380);border-radius:7px;font:inherit}.goals-workspace h3{font-family:Georgia,serif;font-size:26px;font-weight:400}.goal-cards{list-style:none;margin:22px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}.goal-cards>li{min-width:0;padding:24px;border:1px solid var(--db-border,#82937355);border-radius:12px;overflow-wrap:anywhere}.goal-cards h3{margin:14px 0 22px}.goal-cards dl{display:grid;gap:16px}.goal-cards dl>div{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}.goal-cards dt{font-size:15px}.goal-cards dd{margin:0;font-size:17px;max-width:100%;overflow-wrap:anywhere}.goals-workspace .planning-metrics strong{font-size:clamp(20px,2.2vw,34px);overflow-wrap:anywhere}.goal-cards p{font-size:14px}@media(max-width:760px){.goal-cards{grid-template-columns:minmax(0,1fr)}.goal-cards>li{padding:20px 16px}}
 
 .goals-workspace select{width:100%;min-width:0;font:inherit;padding:12px;color:inherit;background:transparent;border:1px solid var(--db-border,#82937380);border-radius:7px}.goals-workspace select option{background:#fcfcf7;color:#203c30}
+
+/* Goal planning: polished plan cards without inventing funded progress. */
+.goals-workspace{gap:18px}
+.goals-workspace .goals-hero{position:relative;isolation:isolate;overflow:hidden;min-height:205px;padding:clamp(24px,3.5vw,38px);border:1px solid #d6e4d5;border-radius:19px;background:radial-gradient(ellipse at 88% 18%,#d8e9cc 0%,transparent 34%),linear-gradient(115deg,#f5f8f1,#eef4e9 62%,#e7f0e1)}
+.goals-workspace .goals-hero:after{position:absolute;z-index:-1;inset:0;content:"";opacity:.34;background-image:radial-gradient(#8ca889 .6px,transparent .6px);background-size:16px 16px;mask-image:linear-gradient(90deg,transparent 32%,#000)}
+.goals-workspace .goals-hero h2{max-width:680px;color:#1d4732;font-size:clamp(31px,4vw,45px);letter-spacing:-.045em}
+.goals-workspace .goals-hero p{max-width:570px;color:#617563;font-size:13px;line-height:1.75}
+.goals-workspace .goals-hero>svg{width:68px;height:68px;padding:15px;border:1px solid #b9ceb4;border-radius:20px;background:#ffffffa8;color:#416d4b;box-shadow:0 8px 23px #21462c10}
+.goals-workspace .goals-hero .planning-actions .db-btn{min-height:42px;border-radius:8px}
+.goals-workspace>.planning-status{display:flex;align-items:flex-start;gap:10px;margin:0;padding:13px 15px;border:1px solid #dfe9dc;border-radius:11px;background:#f9fbf7;color:#637566;font-size:11px;line-height:1.7}
+.goals-workspace>.planning-status svg{flex:none;margin-top:1px;color:#688665}
+.goals-workspace .goal-metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin:0}
+.goals-workspace .goal-metric-card{position:relative;display:flex;align-items:flex-start;gap:11px;min-width:0;padding:15px;border:1px solid #e2e9e1;border-radius:13px;background:linear-gradient(145deg,#fff,#fafcf9);box-shadow:0 5px 17px #1f3c2706}
+.goal-metric-icon{display:grid;width:35px;height:35px;flex:none;place-items:center;border:1px solid #e1eade;border-radius:10px;background:#f0f6ef;color:#507854}
+.goals-workspace .goal-metric-card .db-kpi{gap:4px;min-width:0}
+.goals-workspace .goal-metric-card .db-kpi>span{color:#708076;font-size:10px;line-height:1.4}
+.goals-workspace .goal-metric-card .db-kpi>strong{color:#263d30;font-size:clamp(17px,1.7vw,24px);line-height:1.2;font-variant-numeric:tabular-nums}
+.goals-workspace .goal-metric-card .db-kpi>small{color:#87938a;font-size:9px;line-height:1.5}
+.goal-editor-card{overflow:hidden;border-color:#dfe8df!important;border-radius:15px!important;background:linear-gradient(140deg,#fff,#f9fbf8)!important}
+.goal-editor-heading{display:flex;align-items:flex-start;gap:13px;margin-bottom:18px;padding-bottom:17px;border-bottom:1px solid #e9eee9}
+.goal-editor-icon{display:grid;width:40px;height:40px;flex:none;place-items:center;border:1px solid #dce8dc;border-radius:11px;background:#edf5ed;color:#4d7655}
+.goal-editor-heading h3{margin:4px 0!important;color:#2b4334;font-family:inherit!important;font-size:20px!important;font-weight:700!important}
+.goal-editor-heading p{margin:0;color:#7a887e;font-size:11px;line-height:1.6}
+.goals-workspace .goal-editor-card form{max-width:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.goals-workspace .goal-editor-card form label{gap:7px;color:#506456;font-size:11px;font-weight:700}
+.goals-workspace .goal-editor-card form input{min-height:45px;padding:10px 12px;border-color:#dce5dc;border-radius:8px;background:#fff;color:#263d30;font-size:14px;transition:border-color .16s,box-shadow .16s}
+.goals-workspace .goal-editor-card form input:focus{outline:none;border-color:#78a083;box-shadow:0 0 0 3px #4c80551a}
+.goals-workspace .goal-editor-card form>p,.goals-workspace .goal-editor-card form>.planning-actions{grid-column:1/-1}
+.goals-workspace .goal-editor-card form>p{margin:0;padding:11px 13px;border-radius:8px;background:#f3f7f1;color:#76847a;font-size:10px;line-height:1.6}
+.goals-workspace .goal-editor-card form[aria-busy=true]{opacity:.78}
+.goals-workspace .goal-editor-card form .planning-actions{margin-top:0}
+.goals-workspace>section.db-card:has(.goal-cards){overflow:hidden;border-color:#e1e8e1;border-radius:15px}
+.goals-workspace>section.db-card:has(.goal-cards)>.db-card-head h3{margin:0;color:#263e31;font-family:inherit;font-size:18px;font-weight:700}
+.goal-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-top:17px}
+.goal-cards>li{position:relative;display:flex;flex-direction:column;min-height:270px;padding:19px;border-color:#e1e9e1;border-radius:14px;background:linear-gradient(145deg,#fff,#fbfcfa);box-shadow:0 5px 17px #1f3c2706;transition:transform .18s,border-color .18s,box-shadow .18s}
+.goal-cards>li:hover{transform:translateY(-2px);border-color:#c6d9c6;box-shadow:0 10px 24px #1f3c2710}
+.goal-cards>li.is-archived{background:linear-gradient(145deg,#fafbf9,#f5f7f4)}
+.goal-card-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.goal-card-icon{display:grid;width:40px;height:40px;place-items:center;border:1px solid #dfe9dc;border-radius:12px;background:#f0f6ed;color:#5a8054}
+.goal-card-status{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border:1px solid #dce9dd;border-radius:999px;background:#f3f8f2;color:#537654;font-size:9px;font-weight:750}
+.goal-card-status:before{width:6px;height:6px;border-radius:50%;background:#7ca27a;content:""}
+.goal-card-status.archived{border-color:#e4e8e4;background:#f6f7f6;color:#879087}.goal-card-status.archived:before{background:#a5ada6}
+.goal-cards>li>.planning-eyebrow{color:#7c8b7d;font-size:8px;letter-spacing:.13em}
+.goal-cards h3{margin:5px 0 15px;color:#263e31;font-family:inherit;font-size:19px;font-weight:700;letter-spacing:-.025em}
+.goal-cards dl{gap:0;margin:0;padding:0;border-top:1px solid #edf1ed}
+.goal-cards dl>div{align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #edf1ed}
+.goal-cards dt{color:#7b8980;font-size:10px}.goal-cards dd{color:#31483a;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+.goal-cards .goal-card-disclosure{margin:12px 0 14px;color:#869188;font-size:9px;line-height:1.6}
+.goal-cards .planning-actions{margin-top:auto;padding-top:10px;border-top:1px solid #edf1ed}
+.goal-cards .planning-actions .db-btn{min-height:37px;padding:8px 11px;border-radius:8px;font-size:10px}
+.goals-workspace .planning-next{border:1px solid #dfe9dc;border-radius:13px;background:linear-gradient(115deg,#f7faf5,#f0f6ee)}
+:root[data-theme=dark] .goals-workspace .goals-hero{border-color:#395642;background:radial-gradient(ellipse at 88% 18%,#314e35 0%,transparent 34%),linear-gradient(115deg,#1b3022,#203827 62%,#253d2a)}
+:root[data-theme=dark] .goals-workspace .goals-hero h2{color:#e0eddf}:root[data-theme=dark] .goals-workspace .goals-hero p{color:#bbcdb7}:root[data-theme=dark] .goals-workspace .goals-hero>svg{border-color:#466249;background:#2b412d;color:#c7dcc2}
+:root[data-theme=dark] .goals-workspace>.planning-status,:root[data-theme=dark] .goals-workspace .planning-next{border-color:#3a523b;background:#1d3024;color:#b8c9b4}
+:root[data-theme=dark] .goals-workspace .goal-metric-card,:root[data-theme=dark] .goal-editor-card,:root[data-theme=dark] .goals-workspace>section.db-card:has(.goal-cards),:root[data-theme=dark] .goal-cards>li{border-color:#364c3a;background:linear-gradient(145deg,#1e3225,#1a2d21);box-shadow:none}
+:root[data-theme=dark] .goal-metric-icon,:root[data-theme=dark] .goal-card-icon,:root[data-theme=dark] .goal-editor-icon{border-color:#435b43;background:#2a412d;color:#c7ddc3}
+:root[data-theme=dark] .goals-workspace .goal-metric-card .db-kpi>span,:root[data-theme=dark] .goals-workspace .goal-metric-card .db-kpi>small,:root[data-theme=dark] .goal-editor-heading p,:root[data-theme=dark] .goal-cards dt,:root[data-theme=dark] .goal-cards .goal-card-disclosure{color:#b2c2ae}
+:root[data-theme=dark] .goals-workspace .goal-metric-card .db-kpi>strong,:root[data-theme=dark] .goal-editor-heading h3,:root[data-theme=dark] .goal-cards h3,:root[data-theme=dark] .goal-cards dd,:root[data-theme=dark] .goals-workspace>section.db-card:has(.goal-cards)>.db-card-head h3{color:#e0ebe0}
+:root[data-theme=dark] .goal-cards dl,:root[data-theme=dark] .goal-cards dl>div,:root[data-theme=dark] .goal-editor-heading{border-color:#364b39}
+:root[data-theme=dark] .goal-cards>li.is-archived{background:linear-gradient(145deg,#1c2d21,#19291f)}
+:root[data-theme=dark] .goal-card-status{border-color:#3e5a40;background:#273b28;color:#c0d7bc}:root[data-theme=dark] .goal-card-status.archived{border-color:#465047;background:#2b322c;color:#bbc3ba}
+:root[data-theme=dark] .goals-workspace .goal-editor-card form label{color:#c1d0bd}:root[data-theme=dark] .goals-workspace .goal-editor-card form input{border-color:#405641;background:#192b20;color:#e0ebe0}:root[data-theme=dark] .goals-workspace .goal-editor-card form>p{background:#25382a;color:#b7c8b3}
+@media(max-width:900px){.goals-workspace .goal-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.goals-workspace .goals-hero{min-height:0;padding:22px 17px;border-radius:16px}.goals-workspace .goals-hero>svg{width:48px;height:48px;padding:10px}.goals-workspace .goal-metrics{grid-template-columns:1fr 1fr;gap:8px}.goals-workspace .goal-metric-card{gap:8px;padding:12px 10px}.goal-metric-icon{width:30px;height:30px}.goals-workspace .goal-metric-card .db-kpi>strong{font-size:17px}.goals-workspace .goal-metric-card .db-kpi>span{font-size:9px}.goals-workspace .goal-metric-card .db-kpi>small{font-size:8px}.goals-workspace .goal-editor-card form{grid-template-columns:1fr}.goals-workspace .goal-editor-card form>*{grid-column:1!important}.goal-cards{grid-template-columns:1fr}.goal-cards>li{min-height:0;padding:16px}.goals-workspace>section.db-card:has(.goal-cards)>.db-card-head{align-items:flex-start}.goals-workspace>section.db-card:has(.goal-cards)>.db-card-head .db-btn{font-size:10px;padding:8px}}
+@media(prefers-reduced-motion:reduce){.goal-cards>li,.goals-workspace .goal-metric-card{transition:none!important}}

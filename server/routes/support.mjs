@@ -1,6 +1,6 @@
 import {attemptUserNotifications} from '../notifications.mjs';
 import {adminRole,adminPermissions,isAuthenticatedSuperAdmin} from '../admin-roles.mjs';
-import { db, headers, guard, session, body, HttpError, fail, rateLimit, randomUUID } from '../core.mjs';
+import { db, headers, guard, session, body, HttpError, fail, rateLimit, randomUUID, checkPassword } from '../core.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function isSupportAgent(user) {
@@ -78,7 +78,12 @@ export default async function handler(req,res) {
   if((input.action==='status'||input.visibility==='internal')&&!staff)throw new HttpError(403,'Staff permission required.');
   const rows=await sql`SELECT id,status FROM support_requests WHERE id=${id} AND (user_id=${user.id} OR (${staff} AND (NOT ${scoped} OR admin_owns_customer(${user.id}::uuid,user_id))))`;
   if(!rows.length)throw new HttpError(404,'Conversation not found.');
-  // Limited staff still confirm their password; Super Admin requires an MFA-verified session.
+  // Limited admins must freshly confirm their password for every support write;
+  // Super Admin writes require the MFA-verified session enforced by isSupportAgent.
+  if(staff&&adminRole(user)==='admin'){
+   const currentPassword=typeof input.currentPassword==='string'?input.currentPassword:'';
+   if(currentPassword.length<8||currentPassword.length>128||!await checkPassword(currentPassword,user.password_hash))throw new HttpError(401,'Current password not recognized.');
+  }
   const message=String(input.message||'').trim(),visibility=input.visibility==='internal'?'internal':'public';
   if(input.action==='reply'&&(message.length<1||message.length>4000))throw new HttpError(400,'Use a message of 1–4,000 characters.');
   const next=input.action==='status'?input.status:staff?(visibility==='internal'?rows[0].status:'waiting'):'open';
