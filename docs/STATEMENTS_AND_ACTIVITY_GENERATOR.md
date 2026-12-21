@@ -13,21 +13,29 @@ the Account activity panel). Requires a signed-in customer account with a server
 user ID.
 
 What it does:
-- Loads the customer's own ledger balances (`balances`) and paginated posted
-  ledger activity (`balances?view=activity`), up to 10 pages of 30 entries.
+- Loads the customer's own ledger balances (`balances`), paginated posted
+  ledger activity (`balances?view=activity`, up to 10 pages of 30 entries),
+  current portfolio snapshot (`balances?view=portfolio-summary`) and withdrawal
+  request history (`withdrawals`, latest 100).
 - Offers **Last 30 days**, **Last 90 days** and **All activity** windows.
-- Shows a per-asset balance summary (opening, net change, closing) and a
-  chronological transaction detail list, derived only from server data.
-- Downloads a real PDF (jsPDF, loaded lazily on demand) or a CSV of the same
-  selection. The PDF repeats the generation disclaimer on every statement.
+- Shows a per-asset balance summary (opening, net change, closing), a current
+  portfolio table (total/reserved/available units, reference price and estimate),
+  withdrawal status records for the selected period, and chronological posted
+  transaction details.
+- Downloads a branded InveMon PDF or CSV. The layout uses a familiar investment
+  statement structure but does not copy another firm's identity or imply a
+  brokerage relationship. Portfolio valuation is point-in-time, not historical
+  period-end value; unsupported prices remain unavailable, not zero.
 
-Accuracy rule: activity pages load newest-first, so every entry in a recent
-window is present. If truncated history would make an opening balance
-unprovable, the summary, the on-screen note and the PDF all say so instead of
-presenting a guessed figure.
+Accuracy rules: ledger activity pages load newest-first, so every entry in a
+recent window is present. If truncated history makes an opening balance
+unprovable, the on-screen note and PDF say so rather than presenting a guess.
+Withdrawal records are limited to the latest 100. Their current statuses are
+operator/system records and do not independently prove an external transfer,
+receipt, return, custody or settlement.
 
-The statement is not a trade confirmation, settlement record, custody proof or
-tax document.
+The report is not a brokerage statement, trade confirmation, settlement record,
+custody proof or tax document.
 
 ## Admin activity generator
 
