@@ -373,3 +373,44 @@ test('withdrawal timeline pages tied and microsecond events, scopes cursors, and
  assert.equal((await call(undefined,otherToken,undefined,base)).status,404);
  await pg.query('SELECT cancel_customer_withdrawal($1,$2)',[id,user]);
 });
+
+test('iUSD-DEMO: isolated grant, encrypted request, operator check, verified debit and owner history',async t=>{
+ const {manualPayout}=await import('../server/admin-withdrawal-payouts.mjs');
+ const {Interface}=await import('ethers');
+ const asset='IUSD-DEMO:BSC-TESTNET',address='0x'+'12'.repeat(20),contract='0x'+'23'.repeat(20),operator='0x'+'34'.repeat(20);
+ const dest={action:'save-destination',kind:'crypto',asset,address,label:'Practice'};
+ delete process.env.IUSD_DEMO_ENABLED;
+ assert.throws(()=>validateDestination(dest),/not configured/);
+ Object.assign(process.env,{IUSD_DEMO_ENABLED:'true',IUSD_DEMO_CONTRACT:contract,IUSD_DEMO_OPERATOR:operator,
+  WITHDRAWALS_ENABLED:'true',MANUAL_WITHDRAWAL_PAYOUTS_ENABLED:'true',SUPER_ADMIN_IDS:other});
+ for(const bad of [{address:operator},{address:'0x'+'0'.repeat(40)},{address:'short'},{memo:'memo'}])
+  assert.throws(()=>validateDestination({...dest,...bad}));
+ await sql`SELECT set_config('invemon.demo_user',${user},false)`;
+ const seed=fs.readFileSync(new URL('../contracts/seed-demo.sql',import.meta.url),'utf8');
+ await pg.exec(seed);await pg.exec(seed);
+ const balance=async()=>(await call()).body.accounts.find(a=>a.asset===asset).available_units;
+ assert.equal(String(await balance()),'100000000');
+ const saved=await call(dest);assert.equal(saved.status,201);
+ const result=await call({action:'request',id:saved.body.id,amount:'1.25',requestKey:randomUUID()});
+ assert.equal(result.status,201);
+ const id=result.body.id;
+ await pg.query('SELECT admin_review_withdrawal($1,$2,$3,0,$4,$5)',[randomUUID(),id,other,'approved','Testnet only']);
+ const actor={id:other,mfa_secret:'test',mfa_verified:true,email_verified_at:new Date()};
+ const prepared=await manualPayout(sql,actor,{operation:'prepare',confirm:true,id});
+ const {requestId,units}=prepared.demo;
+ assert.equal(units,'1250000');assert.equal(prepared.demo.recipient,address);
+ const hash='0x'+'ab'.repeat(32),action={operation:'record-sent',id,confirm:true,transferReference:hash,counterpartId:prepared.counterparts[0].id};
+ const abi=new Interface(['event Transfer(address indexed from,address indexed to,uint256 units)','event DemoPayout(bytes16 indexed id,address indexed recipient,uint256 units)']);
+ const log=(name,args)=>({address:contract,...abi.encodeEventLog(name,args)});
+ const receipt={from:operator,to:contract,status:'0x1',transactionHash:hash,blockNumber:'0x1',blockHash:'0x'+'55'.repeat(32),
+  logs:[log('Transfer',[operator,address,units]),log('DemoPayout',[requestId,address,units])]};
+ const replies={eth_chainId:'0x38',eth_blockNumber:'0xc',eth_getTransactionReceipt:receipt,eth_getBlockByNumber:{hash:receipt.blockHash}};
+ t.mock.method(globalThis,'fetch',async(_,opts)=>Response.json({id:1,result:replies[JSON.parse(opts.body).method]}));
+ await assert.rejects(manualPayout(sql,actor,action),/not verified/);
+ assert.equal((await sql`SELECT * FROM withdrawal_payout_records WHERE withdrawal_id=${id}`).length,0);
+ replies.eth_chainId='0x61';
+ assert.equal((await manualPayout(sql,actor,action)).receiptVerified,true);
+ assert.equal(String(await balance()),'98750000');
+ assert.equal((await call()).body.requests.find(r=>r.id===id).demo_hash,hash);
+ assert.equal(JSON.stringify((await call(undefined,otherToken)).body).includes(hash),false);
+});
