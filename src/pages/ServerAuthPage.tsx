@@ -3,6 +3,7 @@ import GoogleSignIn from '../components/GoogleSignIn';
 import {useEffect,useRef} from 'react';
 import TurnstileChallenge, {type ChallengeHandle} from '../components/TurnstileChallenge';
 import PasswordInput from '../components/PasswordInput';
+import OtpInput from '../components/OtpInput';
 import policies from '../../shared/legal-policies.json';
 import './legal-page.css';
 import Picture from '../components/Picture';
@@ -39,6 +40,7 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
  // Set after signup when the server requires email verification before sign-in.
  const [verifying,setVerifying]=useState(''),[resendBusy,setResendBusy]=useState(false);
  const [otpRequired,setOtpRequired]=useState(false),[mfaRequired,setMfaRequired]=useState(false);
+ const [emailOtp,setEmailOtp]=useState(''),[mfaCode,setMfaCode]=useState('');
  // Credentials stay only in memory while the email OTP and optional authenticator code are verified.
  const pendingLogin=useRef<{email:string;password:string}|null>(null);
  const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -85,7 +87,7 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
  </aside><main className="login-main"><div className="login-form-wrap"><section className="login-section">
   <span className="login-welcome">{register ? 'YOUR NEXT CHAPTER' : 'WELCOME BACK'}</span><h1>{verifying||otpRequired ? 'Check your inbox' : recover ? (recoverVerify?'Resend email verification':'Recover your account') : register ? 'Create your account' : 'Sign in to Invenmon'}</h1>
   <p className="login-lede">{otpRequired ? `Enter the code sent to ${pendingLogin.current?.email||'your email'} to finish signing in${mfaRequired?' and also provide your authenticator or recovery code':''}.` : 'Secure account access. Funding and internal crypto trading depend on enabled services, eligibility and available inventory. Registration does not open a brokerage account.'}</p>
-  {error && <p className="login-alert is-error" role="alert">{error}</p>}
+  {error && !otpRequired && <p className="login-alert is-error" role="alert">{error}</p>}
   {notice && <p role="status" className="login-alert">{notice}</p>}
   {verifying ? <>
    <p className="login-lede">Your account was created. A single-use verification link was requested for <strong>{verifying}</strong>. Open it to activate sign-in, then return here and log in. Delivery depends on the configured email provider, so check spam before requesting another link.</p>
@@ -95,12 +97,11 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
    <button className="login-back" type="button" onClick={()=>{setVerifying('');setNotice('');onSwitch();}}>Go to sign in</button>
   </> : otpRequired ? <>
    <form className="login-form" onSubmit={submitOtp}>
-    <div className="login-field"><label htmlFor="server-email-otp">Email sign-in code</label><input id="server-email-otp" name="emailCode" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" maxLength={6} required autoFocus /></div>
-    {mfaRequired&&<div className="login-field"><label htmlFor="server-mfa">Authenticator or recovery code</label><input id="server-mfa" name="code" autoComplete="one-time-code" maxLength={40} required spellCheck={false} autoCapitalize="none" /></div>}
+    <OtpInput name="emailCode" value={emailOtp} onChange={value=>{setError('');setEmailOtp(value);}} label="Email sign-in code" autoFocus status={error?'error':busy?'verifying':'idle'} errorMessage={error} disabled={busy} onResend={()=>void resendOtp()} resendIn={30} />
+    {mfaRequired&&<div className="login-field"><label htmlFor="server-mfa">Authenticator or recovery code</label><input id="server-mfa" name="code" autoComplete="one-time-code" maxLength={40} required spellCheck={false} autoCapitalize="none" value={mfaCode} onChange={event=>setMfaCode(event.target.value)} /></div>}
     {captchaChallenge}
     <button className="login-primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : 'Verify and sign in'}</button>
    </form>
-   <button className="login-back" type="button" disabled={busy} onClick={()=>void resendOtp()}>Send a new code</button>
    <button className="login-back" type="button" disabled={busy} onClick={cancelOtp}>Back to sign in</button>
   </> : <>
   <form ref={formRef} className="login-form" onSubmit={submit}>

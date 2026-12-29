@@ -1,0 +1,29 @@
+.ui-skeleton {
+  --skeleton-fill: color-mix(in srgb, var(--aui-ink, #26382f) 8%, transparent);
+  --skeleton-sheen: color-mix(in srgb, var(--aui-surface, #fff) 78%, transparent);
+  position: relative;
+  display: block;
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: var(--aui-radius-sm, 6px);
+  background: var(--skeleton-fill);
+}
+.ui-skeleton::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(90deg, transparent, var(--skeleton-sheen), transparent);
+  transform: translateX(-100%);
+  animation: skeleton-sweep 1.6s cubic-bezier(.22, 1, .36, 1) infinite;
+}
+.ui-skeleton-line { display: flex; align-items: center; min-width: 0; max-width: 100%; }
+.ui-skeleton-loading { animation: skeleton-appear 260ms ease 150ms both; }
+@keyframes skeleton-sweep { 60%, 100% { transform: translateX(100%); } }
+@keyframes skeleton-appear { from { opacity: 0; } }
+:root[data-theme="dark"] .ui-skeleton { --skeleton-fill: rgba(255,255,255,.105); --skeleton-sheen: rgba(255,255,255,.07); }
+.dark .ui-skeleton { --skeleton-fill: rgba(255,255,255,.105); --skeleton-sheen: rgba(255,255,255,.07); }
+@media (prefers-reduced-motion: reduce) {
+  .ui-skeleton::after { display: none; }
+  .ui-skeleton-loading { animation: none; }
+}

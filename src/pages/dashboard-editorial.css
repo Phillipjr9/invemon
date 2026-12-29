@@ -65,7 +65,7 @@
 .db-portfolio-heading i{width:4px;height:4px;background:#8b9f72;border-radius:50%}
 .db-illustrative-label{font-size:14px;letter-spacing:.8px;color:#94a083;background:#f0f3e9;border-radius:3px;padding:4px 6px}
 .db-portfolio-balance{margin:27px 0 23px}
-.db-portfolio-balance>span{font-size:14px;color:#8a947f}
+.db-portfolio-balance>span{font-size:14px;color:#8a947f}.db-portfolio-balance .db-balance-privacy-toggle{display:inline-grid;place-items:center;width:24px;min-width:24px;height:24px;min-height:24px!important;padding:0!important;margin-left:6px!important;border:0!important;border-radius:50%;background:transparent!important;box-shadow:none!important;color:#657767;font-size:0!important;line-height:1;vertical-align:middle}.db-portfolio-balance .db-balance-privacy-toggle:hover{background:#e8eee5!important;color:#294a36}.db-portfolio-balance .db-balance-privacy-toggle:focus-visible{outline:2px solid #537847;outline-offset:2px}
 .db-portfolio-balance>strong{display:block;font-size:45px;font-weight:400;line-height:1.4;letter-spacing:-2px;color:#244431;font-variant-numeric:tabular-nums}
 .db-portfolio-balance>div{display:flex;align-items:center;gap:7px;font-size:14px}
 .db-portfolio-balance>div>span{color:#94a085;font-size:14px}
@@ -319,3 +319,33 @@
 .db-editorial .db-subbar-actions{display:flex;flex-wrap:wrap}
 .db-editorial .db-subbar-actions>.db-btn.account-logout,.db-editorial .db-subbar-actions>.db-btn.account-messages{display:inline-flex}
 @media(max-width:500px){.db-editorial .db-subbar-actions>.db-btn:not(.account-logout):not(.account-messages){display:none}}
+
+/* Cohesive dashboard masthead */
+.db-editorial .db-top-header{background:#f8f9f4eb;border-bottom-color:#e3e8df;box-shadow:0 5px 22px #203c3008;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.db-editorial .db-top-header-inner{height:74px;max-width:1600px;padding-inline:clamp(18px,3.2vw,46px);gap:16px}
+.db-editorial .db-top-brand-group{gap:13px}
+.db-editorial .db-top-brand{display:inline-flex;align-items:center;border-radius:7px}
+.db-editorial .db-top-brand .iv-wordmark{font-size:27px;letter-spacing:-1.25px}
+.db-editorial .db-top-divider{height:25px;margin-inline:3px 1px;background:#dbe3d8}
+.db-editorial .db-top-portal-pill{padding:6px 10px;border:1px solid #e0e9df;border-radius:8px;background:#f2f6ef;color:#47644d;font-size:10px;font-weight:650;letter-spacing:.025em}
+.db-editorial .db-top-actions{gap:9px}
+.db-editorial .db-cmd-trigger{height:38px;min-width:210px;margin-right:5px;padding-inline:12px;border:1px solid #dfe7df;border-radius:9px;background:#f2f5f0;color:#718074;font-size:11px}
+.db-editorial .db-cmd-trigger kbd{border-color:#d6dfd6;border-radius:4px;background:#fff;color:#718074;font-size:9px}
+.db-editorial .db-iconbtn{width:38px;height:38px;border:1px solid #e1e8e1;border-radius:10px;background:#fff;color:#4a6650;transition:background .15s,border-color .15s,transform .15s}
+.db-editorial .db-iconbtn:hover{border-color:#bfd2bc;background:#f4f8f2;transform:translateY(-1px)}
+.db-editorial .db-header-cta{min-height:38px;padding-inline:14px;border-radius:8px;background:#1c4a35;font-size:11px;box-shadow:0 4px 10px #19463720}
+.db-editorial .db-user-pill{min-height:38px;border:1px solid #e1e8e1;border-radius:10px;background:#fff}
+.db-editorial .db-avatar{width:29px;height:29px;border-radius:8px;background:#dfeadb;color:#31533a}
+:root[data-theme=dark] .db-editorial .db-top-header{background:#17271ff0;border-color:#334738;box-shadow:0 5px 22px #0002}
+:root[data-theme=dark] .db-editorial .db-top-divider{background:#3a4c3d}
+:root[data-theme=dark] .db-editorial .db-top-portal-pill{border-color:#3d5540;background:#223629;color:#bed0b9}
+:root[data-theme=dark] .db-editorial .db-cmd-trigger{border-color:#3a4e3d;background:#203126;color:#b5c3b3}
+:root[data-theme=dark] .db-editorial .db-cmd-trigger kbd,:root[data-theme=dark] .db-editorial .db-iconbtn,:root[data-theme=dark] .db-editorial .db-user-pill{border-color:#3b503e;background:#1d3024;color:#c3d3c0}
+:root[data-theme=dark] .db-editorial .db-avatar{background:#334a36;color:#dce8d6}
+@media(max-width:900px){.db-editorial .db-top-header-inner{height:68px;padding-inline:22px}.db-editorial .db-top-portal-pill{display:none}.db-editorial .db-top-divider{display:none}}
+@media(max-width:500px){.db-editorial .db-top-header-inner{height:62px;padding-inline:14px;gap:6px}.db-editorial .db-top-brand .iv-wordmark{font-size:23px}.db-editorial .db-top-actions{gap:5px}.db-editorial .db-iconbtn{width:33px;height:33px}.db-editorial .db-cmd-trigger{min-width:0;width:34px;height:34px;padding:0;justify-content:center;background:transparent;border-color:transparent}.db-editorial .db-cmd-trigger>span,.db-editorial .db-cmd-trigger kbd{display:none}.db-editorial .db-header-cta{width:34px;min-width:34px;height:34px;min-height:34px;padding:0;justify-content:center;font-size:0}.db-editorial .db-header-cta svg{width:16px;height:16px}.db-editorial .db-avatar{width:27px;height:27px}}
+/* Header utility icons use an unboxed, quiet treatment. */
+.db-editorial .db-notification-anchor>.db-iconbtn,.db-editorial .db-user-anchor>.db-user-pill{border-color:transparent;background:transparent;box-shadow:none}
+.db-editorial .db-notification-anchor>.db-iconbtn:hover,.db-editorial .db-user-anchor>.db-user-pill:hover{border-color:transparent;background:#e9efe8}
+:root[data-theme=dark] .db-editorial .db-notification-anchor>.db-iconbtn,:root[data-theme=dark] .db-editorial .db-user-anchor>.db-user-pill{border-color:transparent;background:transparent}
+:root[data-theme=dark] .db-editorial .db-notification-anchor>.db-iconbtn:hover,:root[data-theme=dark] .db-editorial .db-user-anchor>.db-user-pill:hover{border-color:transparent;background:#26392c}

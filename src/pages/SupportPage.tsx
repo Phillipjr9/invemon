@@ -4,6 +4,7 @@ import {useContext,useEffect,useState,type FormEvent} from 'react';
 import useSupportStream from '../hooks/useSupportStream';
 import PasswordInput from '../components/PasswordInput';
 import ChatContactNumbers from '../components/ChatContactNumbers';
+import SupportConversationIllustration from '../components/SupportConversationIllustration';
 import {api,accountAction} from '../services/api';
 import {Wordmark} from './HomePage';
 import './support.css';
@@ -66,14 +67,14 @@ export default function SupportPage({signedIn,onBack,onLogin,isAdmin=false,compa
     <p className="support-fine">Showing up to 50 most recently updated conversations.</p>
     {staff===false&&<details className="support-new" open={!tickets.length||undefined}><summary>Start a conversation</summary><form onSubmit={create} className="support-form"><label>Subject<input name="subject" minLength={3} maxLength={120} required value={subject} onChange={e=>setSubject(e.target.value)}/></label><label>Your message<textarea name="message" minLength={10} maxLength={4000} required rows={5} value={firstMessage} onChange={e=>setFirstMessage(e.target.value)}/></label><button className="db-btn" disabled={busy} type="submit">Send message</button></form></details>}
    </aside><section className="support-panel support-thread" aria-label="Conversation">
-    {detailLoading?<p role="status">Loading conversation…</p>:!ticket?<div className="support-empty"><h2>Your conversations, in one place.</h2><p>Select a conversation to read messages{staff?'.':', or start a new one.'}</p></div>:<>
+    {detailLoading?<p role="status">Loading conversation…</p>:!ticket?<div className="support-empty"><SupportConversationIllustration/><h2>Your conversations, in one place.</h2><p>Select a conversation to read messages{staff?'.':', or start a new one.'}</p></div>:<>
      <div className="support-panel-heading"><h2>{ticket.subject}</h2><span className="support-status">{statusLabel(ticket.status)}</span></div>
      <p className="support-fine">Conversation {ticket.id} · {date(ticket.created_at)}</p><article className="support-message"><span>{staff?'Customer':'You'}</span><p>{ticket.message}</p><small>{date(ticket.created_at)}</small></article>
      <ol className="support-messages">{messages.map(message=><li key={message.id}><article className={`support-message ${message.visibility==='internal'?'is-internal':''}`}><span>{message.actor_role==='staff'?'Invemon team':staff?'Customer':'You'}{message.visibility==='internal'?' · INTERNAL NOTE':''}</span><p>{message.message.replace(/^Support status updated to (open|in_progress|waiting|resolved|closed)\.$/,'Conversation status updated to $1.')}</p><small>{date(message.created_at)}</small></article></li>)}</ol>
      <p className="support-fine">Original message and up to 100 recent replies. Updates appear automatically while this page is open.</p>
      <form className="support-form" onSubmit={event=>void update('reply',event)}><label>{staff&&visibility==='internal'?'Internal note':'Your reply'}<textarea aria-label={staff&&visibility==='internal'?'Internal note':'Your reply'} required maxLength={4000} rows={4} value={draft} onChange={event=>setDraft(event.target.value)}/></label>
       {staff&&<><label>Visibility<select aria-label="Visibility" value={visibility} onChange={event=>setVisibility(event.target.value)}><option value="public">Customer-visible reply</option><option value="internal">Staff-only internal note</option></select></label>{!superAdmin&&<label>Confirm staff password<PasswordInput autoComplete="current-password" maxLength={128} required value={password} onChange={event=>setPassword(event.target.value)}/></label>}</>}
-      <button className="db-btn" disabled={busy||detailLoading||(staff&&!superAdmin&&!password)} type="submit">{visibility==='internal'?'Save internal note':'Send reply'}</button>
+      <button className="db-btn" disabled={busy||detailLoading||(staff===true&&!superAdmin&&!password)} type="submit">{visibility==='internal'?'Save internal note':'Send reply'}</button>
      </form>
      {staff&&<form className="support-form support-status-form" onSubmit={event=>void update('status',event)}><label>Conversation status<select aria-label="Conversation status" value={nextStatus} onChange={event=>setNextStatus(event.target.value)}>{statuses.map(value=><option key={value} value={value}>{statusLabel(value)}</option>)}</select></label>{!superAdmin&&<p className="support-fine">Enter your staff password above to confirm a status change.</p>}<button className="db-btn" disabled={busy||(!superAdmin&&!password)||detailLoading} type="submit">Update status</button></form>}
     </>}

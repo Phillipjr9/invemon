@@ -36,7 +36,7 @@ test('every branded HTML/plain-text template has supported art and safe links',(
   const email=renderEmail(type,{name:'<script>alert("x")</script>',reference:'<img src=x>',occurredAt:'not-a-date',token:'a'.repeat(64)});
   assert.ok(email.subject);assert.ok(email.text.includes('Never share'));assert.ok(email.html.length<45000);
   assert.equal(email.html.includes('<script>'),false);assert.equal(email.html.includes('<img src=x>'),false);
-  assert.match(email.html,/role="presentation"/);assert.match(email.html,/invenmon-icon.png/);assert.ok(fs.existsSync(new URL('../public/assets/email/invenmon-icon.png',import.meta.url)));
+  assert.match(email.html,/role="presentation"/);assert.match(email.html,/invenmon-mark.png/);assert.ok(fs.existsSync(new URL('../public/assets/email/invenmon-mark.png',import.meta.url)));
   const art=type==='login_otp'?'sign_in':type==='invite_setup'?'welcome':type==='trade_settled'?'workspace_saved':(type.startsWith('withdrawal_')||type.startsWith('payment_')||type.startsWith('admin_')||type.startsWith('promotion_reward_')||type==='secure_message'||type==='account_notice'||type==='deposit_credited')?'support_received':type;
   assert.ok(email.html.includes(`/assets/email/${art}.png`));images.add(type);
   assert.ok(fs.existsSync(new URL(`../public/assets/email/${art}.png`,import.meta.url)));

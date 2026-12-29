@@ -1,4 +1,4 @@
-.asset-logo{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;vertical-align:middle;overflow:hidden;border-radius:50%;background:#fff;border:1px solid #e4e7e2;padding:6px;box-sizing:border-box}
+.asset-logo{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;vertical-align:middle;overflow:hidden;border-radius:0;background:transparent;border:0;padding:0;box-sizing:border-box}
 .asset-logo img{display:block;width:100%;height:100%;object-fit:contain;filter:none}
 .asset-logo-fallback{font:600 14px/1 'DM Sans',sans-serif;letter-spacing:-.3px;color:#46574c}
 .db-asset-link:has(>.asset-logo){display:grid;grid-template-columns:36px 1fr;column-gap:10px;text-align:left;align-items:center}
@@ -6,4 +6,4 @@
 .db-inspector-modal h2>.asset-logo{margin-right:10px}
 /* Keep the ticker visible during loading; never expose the browser's broken-image glyph. */
 .asset-logo{position:relative}
-.asset-logo img{position:absolute;inset:6px;width:calc(100% - 12px);height:calc(100% - 12px)}
+.asset-logo img{position:absolute;inset:0;width:100%;height:100%}

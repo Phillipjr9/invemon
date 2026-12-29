@@ -82,6 +82,11 @@ test('connect-src allows the Photon geocoder host', () => {
   );
 });
 
+test('connect-src permits the public Coinbase market-data WebSocket', () => {
+  const connect = parse(csp)['connect-src'] ?? [];
+  assert.ok(connect.includes('wss://ws-feed.exchange.coinbase.com'));
+});
+
 test('script-src does not need a third-party geocoder host', () => {
   const script = parse(csp)['script-src'] ?? [];
   assert.ok(

@@ -1,6 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {formatLedgerUnits} from '../src/utils/ledger-display';
+import {displayAssetCode,formatLedgerUnits} from '../src/utils/ledger-display';
+test('activity labels show asset symbols without ledger network qualifiers',()=>{
+ assert.equal(displayAssetCode('USD:BANK'),'USD');
+ assert.equal(displayAssetCode('ETH:ETHEREUM'),'ETH');
+ assert.equal(displayAssetCode('BTC:BITCOIN'),'BTC');
+ assert.equal(displayAssetCode('CP:eth-ethereum'),'ETH');
+});
+
 test('ledger display preserves precision above safe integer range',()=>{
  assert.equal(formatLedgerUnits('900719925474099312345',8),'9,007,199,254,740.99312345');
  assert.equal(formatLedgerUnits('1',30),'0.000000000000000000000000000001');

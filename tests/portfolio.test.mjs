@@ -26,6 +26,7 @@ test('same-symbol unsupported networks are not priced; incomplete totals remain 
 test('stablecoins use provider market prices and shared quotes are bounded-cached',async()=>{
  await credit('USDC:ETHEREUM',6,'100000000');await credit('USDC:BASE',6,'100000000');const count=calls.length;const r=await readPortfolio(sql,user);assert.equal(r.holdings.find(h=>h.asset==='USDC:ETHEREUM').valueUnits,'9700000000');assert.equal(calls.length-count,1);await readPortfolio(sql,user);assert.equal(calls.length-count,1);
 });
+test('market quotes refresh after the short cache window so portfolio values can follow price changes',async()=>{mode='ok';const before=calls.length,now=Date.now();await marketQuote('cache-refresh-test',now);await marketQuote('cache-refresh-test',now+10000);assert.equal(calls.length,before+1);await marketQuote('cache-refresh-test',now+16000);assert.equal(calls.length,before+2);});
 test('provider failures, bad IDs, stale/future prices and invalid values never become zero',async()=>{
  for(const state of ['throw','status','wrong','stale','future','invalid']){mode=state;const quote=await marketQuote('test-'+state);assert.equal(quote,null,state);}mode='ok';
 });
