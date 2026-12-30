@@ -17,7 +17,7 @@ const regions = {
   'Asia Pacific': { flag: '🌏', city: 'ASIA PACIFIC', exchange: 'TSE · HKEX · ASX', title: 'New perspectives.\nMore possibilities.', description: 'Research innovative companies and diverse economies across Asia Pacific. Understand the opportunities—and the risks—before you invest.', assets: [{ code: '7203', name: 'Toyota Motor', type: 'Automotive', monogram: 'T', color: 'red' }, { code: '0700', name: 'Tencent', type: 'Technology', monogram: 'T', color: 'blue' }, { code: 'BHP', name: 'BHP Group', type: 'Materials', monogram: 'B', color: 'stone' }] },
 };
 type Region = keyof typeof regions;
-export function Wordmark({ light = false }: { light?: boolean }) { return <span className={`iv-wordmark ${light ? 'iv-wordmark-light' : ''}`}><img className="iv-wordmark-mark" src="/assets/invenmon-brand-3d.png" alt="" aria-hidden="true" />invemon<span className="iv-wordmark-dot">.</span></span>; }
+export function Wordmark({ light = false }: { light?: boolean }) { return <span className={`iv-wordmark ${light ? 'iv-wordmark-light' : ''}`}><svg width="29" height="30" viewBox="0 0 29 30" fill="none" aria-hidden="true"><path d="M2 25V13l7 4V5l8 5V1l10 6v18L17 30 2 25Z" fill="currentColor"/><path d="m9 17 8 5V10M17 22v8" stroke={light ? '#194637' : '#f7f8f2'} strokeWidth="1.5"/></svg>invemon<span className="iv-wordmark-dot">.</span></span>; }
 export default function HomePage({ onSignup, onLogin, onExplore, onSupport }: Props) {
   const [menu, setMenu] = useState(false);
   const [region, setRegion] = useState<Region>('United States');
