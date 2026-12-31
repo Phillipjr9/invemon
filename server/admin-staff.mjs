@@ -1,9 +1,10 @@
-import {randomBytes} from 'node:crypto';
+import {randomBytes,randomUUID} from 'node:crypto';
 import {requireCustomerScope} from './admin-customer-management.mjs';
 import {requireAdmin,STAFF_PERMISSIONS} from './admin-roles.mjs';
 import {checkPassword,hashPassword,HttpError} from './core.mjs';
 import {requestAccountLink} from './account-links.mjs';
-import {attemptUserNotifications,attemptSignupNotifications,emailConfigured} from './notifications.mjs';
+import {attemptUserNotifications,attemptSignupNotifications,emailConfigured,notificationInsert} from './notifications.mjs';
+import {EMAIL_TEMPLATE_TYPES,renderEmail} from './email-templates.mjs';
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
 const bootstrap=id=>(process.env.SUPER_ADMIN_IDS||'').split(',').map(x=>x.trim()).includes(id);
 export async function staffView(sql,user,search='',usersBefore=null,eventsBefore=null){
@@ -45,15 +46,61 @@ export async function manageStaff(sql,user,input,req){
   const prior=await sql`SELECT u.password_hash FROM staff_management_events e JOIN app_users u ON u.id=e.user_id WHERE e.id=${input.requestId}::uuid AND e.actor_id=${user.id} AND e.action='user.create'`;
   if(prior.length&&provided&&!await checkPassword(input.initialPassword,prior[0].password_hash))throw new HttpError(409,'The initial password differs or has since changed. Reconcile the saved account before retrying.');
  }
- if(input.operation==='setup.send'&&!emailConfigured())throw new HttpError(503,'Account email delivery is not configured.');
+ if(input.operation==='setup.send'){
+  const emailType=input.emailType??'both';if(!['both','verify','reset'].includes(emailType))throw new HttpError(400,'Choose a supported account setup email.');
+  data={...data,emailType};
+  if(!emailConfigured())throw new HttpError(503,'Account email delivery is not configured.');
+ }
  try{await sql`SELECT admin_manage_staff(${input.requestId}::uuid,${user.id}::uuid,${id}::uuid,${input.operation},${JSON.stringify(data)}::jsonb,${hash})`;}
  catch(error){if(error.code==='23505')throw new HttpError(409,'An account with this email already exists. Search for it instead.');if(error.code==='40001')throw new HttpError(409,'Access or retry details changed. Reload before submitting another change.');if(error.code==='P0002')throw new HttpError(404,'Account not found.');throw error;}
  if(input.operation==='user.create')await attemptSignupNotifications();
  let emailStatus='not_requested';
  if(input.operation==='user.create'&&input.sendEmail===true||input.operation==='setup.send'){
   const rows=await sql`SELECT id,email,email_verified_at FROM app_users WHERE id=${id}`;
-  try{const reset=input.operation==='user.create'&&data.passwordProvided?{accepted:true}:await requestAccountLink(req,'reset',rows[0].email,undefined,{invitation:input.operation==='user.create'});const verify=rows[0].email_verified_at?{accepted:true}:await requestAccountLink(req,'verify',rows[0].email,rows[0]);emailStatus=reset?.accepted&&verify?.accepted?'requested':'retry_required';}catch{emailStatus='retry_required';}
+  const emailType=input.operation==='user.create'?'both':data.emailType||'both';
+  try{
+   const results=[];
+   if(emailType==='both'||emailType==='reset')results.push(input.operation==='user.create'&&data.passwordProvided?{accepted:true}:await requestAccountLink(req,'reset',rows[0].email,undefined,{invitation:input.operation==='user.create'}));
+   if(emailType==='both'||emailType==='verify')results.push(rows[0].email_verified_at?{accepted:true}:await requestAccountLink(req,'verify',rows[0].email,rows[0]));
+   emailStatus=emailType==='verify'&&rows[0].email_verified_at?'not_applicable':results.every(result=>result?.accepted)?'requested':'retry_required';
+  }catch{emailStatus='retry_required';}
  }
  if(input.operation!=='user.create'||input.sendEmail===true)await attemptUserNotifications(id);
  return {id,saved:true,emailStatus,sessionsRevoked:input.operation==='staff.set',customerFundsChanged:false};
+}
+
+/** Render a safe admin-only email template preview; never queues or sends mail. */
+export function previewAdminEmail(user,input){
+ requireAdmin(user,{permission:'customers'});
+ const type=String(input.type||''),name=String(input.name||'').trim(),email=String(input.email||'').trim().toLowerCase();
+ if(!EMAIL_TEMPLATE_TYPES.includes(type))throw new HttpError(400,'Choose a supported email template.');
+ if(name.length<2||name.length>100||/[\u0000-\u001f\u007f]/.test(name)||!/^\S+@\S+\.\S+$/.test(email)||email.length>254)throw new HttpError(400,'Enter a valid recipient name and email for the preview.');
+ let origin;
+ try{origin=new URL(process.env.APP_ORIGIN).origin;}catch{throw new HttpError(503,'Application origin is unavailable for email preview.');}
+ const rendered=renderEmail(type,{name,reference:'PREVIEW-ONLY',occurredAt:'2026-01-01T12:00:00.000Z',asset:'USD',units:'0',decimals:2,amount:'$0.00',amountCents:'100',rewardKind:'signup',status:'PREVIEW ONLY',destinationMasked:'Preview only',destinationKind:'ach',method:'ach',details:[['Preview','Sample content only; no email is sent.']]},origin);
+ return {type,name,email,subject:rendered.subject,html:rendered.html,text:rendered.text,previewOnly:true,sendingAllowed:type==='invite_setup'};
+}
+
+/** Admin may resend selected account lifecycle messages to a stored customer email. */
+export async function sendCustomerEmail(sql,user,input,req){
+ const role=requireAdmin(user,{permission:'customers'});
+ const userId=String(input.userId||''),emailType=String(input.emailType||''),reason=String(input.reason||'').trim(),requestId=String(input.requestId||'');
+ if(!uuid(userId)||!uuid(requestId)||reason.length<10||reason.length>2000||!['welcome','verify','reset'].includes(emailType))throw new HttpError(400,'Choose a supported customer email, account and request reference, and provide a reason of 10–2,000 characters.');
+ if(emailType!=='welcome')return manageStaff(sql,user,{operation:'setup.send',userId,emailType,requestId,reason,revision:0,role:'customer',active:false,permissions:[]},req);
+ if(!emailConfigured())throw new HttpError(503,'Account email delivery is not configured.');
+ if(role!=='super_admin')await requireCustomerScope(sql,user,userId);
+ const rows=await sql`SELECT id,email,profile->>'name' AS name FROM app_users WHERE id=${userId} AND NOT EXISTS(SELECT 1 FROM staff_access s WHERE s.user_id=app_users.id)`,target=rows[0];
+ const configuredAdmin=(process.env.FUNDING_ADMIN_IDS||'').split(',').map(value=>value.trim()).includes(userId);
+ if(!target||bootstrap(userId)||configuredAdmin)throw new HttpError(404,'Customer account not found.');
+ const eventKey=`admin-manual-email:welcome:${requestId}`;
+ const existing=await sql`SELECT user_id,type,status FROM email_outbox WHERE event_key=${eventKey}`;
+ if(existing[0]&&(existing[0].user_id!==userId||existing[0].type!=='welcome'))throw new HttpError(409,'Request reference is already tied to a different email operation.');
+ if(!existing[0])await sql.transaction([
+  notificationInsert(sql,userId,'welcome',{name:target.name||'Investor',reference:requestId},eventKey),
+  sql`INSERT INTO security_events(id,user_id,action) VALUES(${randomUUID()},${user.id},'admin.email.welcome.requested')`
+ ]);
+ await attemptUserNotifications(userId);
+ const status=await sql`SELECT status FROM email_outbox WHERE event_key=${eventKey} AND user_id=${userId} AND type='welcome'`;
+ if(!status.length)throw new HttpError(503,'Welcome email could not be queued.');
+ return {id:userId,emailType,emailStatus:status[0].status==='accepted'?'provider_accepted':status[0].status==='failed'?'retry_required':status[0].status==='skipped'?'skipped':'queued',providerDeliveryConfirmed:false,customerFundsChanged:false};
 }

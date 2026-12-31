@@ -215,6 +215,15 @@ test('new customer liability accounts are created only for registered assets, wi
  assert.equal((await adjustment({id:randomUUID(),asset:'FAKE:NETWORK',expectedUnits:'0',evidenceRef:'bad-asset-reference'})).status,400);
  delete process.env.ADMIN_BALANCE_ADJUSTMENTS_ENABLED;
 });
+test('admin email template previews autofill recipient details but only mark secure invitations sendable',async()=>{
+ process.env.SUPER_ADMIN_IDS=admin;process.env.APP_ORIGIN='https://invemon.example';
+ const invite=await call({method:'POST',data:{action:'email-template-preview',type:'invite_setup',name:'Preview Recipient',email:'preview@example.invalid'}});
+ assert.equal(invite.status,200);assert.equal(invite.body.email,'preview@example.invalid');assert.equal(invite.body.name,'Preview Recipient');assert.equal(invite.body.previewOnly,true);assert.equal(invite.body.sendingAllowed,true);assert.match(invite.body.subject,/invited/i);assert.match(invite.body.html,/Welcome to Invenmon/);assert.match(invite.body.html,/token=/);
+ const event=await call({method:'POST',data:{action:'email-template-preview',type:'withdrawal_completed',name:'Preview Recipient',email:'preview@example.invalid'}});
+ assert.equal(event.status,200);assert.equal(event.body.previewOnly,true);assert.equal(event.body.sendingAllowed,false);
+ assert.equal((await call({method:'POST',data:{action:'email-template-preview',type:'made_up',name:'Preview Recipient',email:'preview@example.invalid'}})).status,400);
+ assert.equal((await call({method:'POST',auth:customerToken,data:{action:'email-template-preview',type:'invite_setup',name:'Preview Recipient',email:'preview@example.invalid'}})).status,403);
+});
 const staffOperation=(operation,extra={})=>call({method:'POST',data:{action:'staff-management',sendEmail:true,operation,requestId:randomUUID(),role:'customer',active:true,permissions:[],revision:0,reason:'Approved manual account management',currentPassword:password,...extra}});
 let invited,grantRevision=0;
 test('staff grants are Super Admin only and invitations fail closed without email delivery',async()=>{

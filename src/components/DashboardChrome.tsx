@@ -44,7 +44,6 @@ export type CommandItem = {
 type HeaderProps = {
   account: InvestmentAccount;
   section: DashboardSection;
-  hideBalances: boolean;
   unreadCount: number;
   notifications: HeaderNotice[];
   notificationError?: string;
@@ -53,7 +52,6 @@ type HeaderProps = {
   onBackToWebsite: () => void;
   onOpenDeposit: () => void;
   onOpenTrade: () => void;
-  onTogglePrivacy: () => void;
   onOpenCommand: () => void;
   onSelectNotification: (notice: HeaderNotice) => void;
   onMarkAllRead: () => void;
@@ -69,14 +67,13 @@ const TOP_LINKS: { id: DashboardSection; label: string }[] = [
   { id: 'markets', label: 'Markets' },
   { id: 'crypto', label: 'Crypto' },
   { id: 'swap', label: 'Swap' },
-  { id: 'yield', label: 'Yield & Income' },
+  { id: 'yield', label: 'Earn' },
   { id: 'goals', label: 'Goals' },
 ];
 
 export function DashboardHeader({
   account,
   section,
-  hideBalances,
   unreadCount,
   notifications,
   notificationError,
@@ -85,7 +82,6 @@ export function DashboardHeader({
   onBackToWebsite,
   onOpenDeposit,
   onOpenTrade,
-  onTogglePrivacy,
   onOpenCommand,
   onSelectNotification,
   onMarkAllRead,
@@ -197,16 +193,6 @@ export function DashboardHeader({
             <Icon name="search" size={16} />
             <span>Search or jump...</span>
             <kbd>⌘K</kbd>
-          </button>
-
-          <button
-            type="button"
-            className="db-iconbtn"
-            aria-label={hideBalances ? 'Show account values' : 'Hide account values'}
-            title={hideBalances ? 'Show account values' : 'Hide account values'}
-            onClick={onTogglePrivacy}
-          >
-            <Icon name={hideBalances ? 'eye' : 'eyeoff'} size={17} />
           </button>
 
           <div className="db-notification-anchor">

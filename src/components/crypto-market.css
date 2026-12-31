@@ -242,3 +242,15 @@
 :root[data-theme=dark] .crypto-workspace .crypto-history-plot{background:linear-gradient(180deg,#17251d 0%,#1a2b20 100%);border-color:#34483a;color:#aec0b2}
 :root[data-theme=dark] .crypto-workspace .crypto-chart-placeholder{background:#17251d;border-color:#34483a;color:#b0c3b4}
 @media(max-width:600px){.crypto-workspace .crypto-history-plot{padding:12px 4px 6px}.crypto-workspace .crypto-history-caption{align-items:flex-start;flex-direction:column;gap:4px}.crypto-workspace .crypto-chart-placeholder{min-height:220px}}
+
+/* Data-shaped placeholders keep the market directory geometry stable while feeds load. */
+.crypto-skeleton-list { display: grid; gap: 0; padding: 0 18px; }
+.crypto-skeleton-head, .crypto-skeleton-row { display: grid; grid-template-columns: 34px minmax(90px, 1.5fr) repeat(3, minmax(60px, 1fr)); align-items: center; gap: clamp(10px, 2vw, 24px); }
+.crypto-skeleton-head { min-height: 43px; padding: 0 12px; border-bottom: 1px solid var(--crypto-line, #e8ece9); }
+.crypto-skeleton-row { min-height: 66px; padding: 0 12px; border-bottom: 1px solid var(--crypto-line, #e8ece9); }
+.crypto-skeleton-row:last-child { border-bottom: 0; }
+@media (max-width: 620px) {
+  .crypto-skeleton-list { padding-inline: 4px; }
+  .crypto-skeleton-head, .crypto-skeleton-row { grid-template-columns: 30px minmax(80px, 1fr) minmax(58px, .8fr); gap: 10px; }
+  .crypto-skeleton-head > :nth-child(n+4), .crypto-skeleton-row > :nth-child(n+4) { display: none; }
+}

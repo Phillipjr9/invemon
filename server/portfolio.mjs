@@ -8,7 +8,7 @@ export const portfolioMarkets={
 };
 const cache=new Map(),inflight=new Map();
 export async function marketQuote(id,now=Date.now()){
- const prior=cache.get(id);if(prior&&now>=prior.fetchedAt&&now-prior.fetchedAt<60000&&prior.updatedAt<=now+60000&&now-prior.updatedAt<=900000)return prior;
+ const prior=cache.get(id);if(prior&&now>=prior.fetchedAt&&now-prior.fetchedAt<15000&&prior.updatedAt<=now+60000&&now-prior.updatedAt<=900000)return prior;
  if(inflight.has(id))return inflight.get(id);
  const pending=(async()=>{try{
   const response=await fetch(`https://api.coinpaprika.com/v1/tickers/${id}`,{signal:AbortSignal.timeout(5000),redirect:'error',headers:{Accept:'application/json'}});

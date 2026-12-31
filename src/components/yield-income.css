@@ -20,3 +20,24 @@
 @media(max-width:900px){.yield-income-hero{grid-template-columns:minmax(0,1fr) 100px minmax(145px,.45fr);gap:10px}.yield-hero-art{width:100px;height:110px}.yield-orbit-one{width:92px;height:92px}.yield-orbit-two{width:72px;height:72px}.yield-art-coin{width:51px;height:51px;border-radius:16px}.yield-art-coin svg{width:27px;height:27px}}
 @media(max-width:700px){.yield-income-page{gap:13px}.yield-income-hero{grid-template-columns:minmax(0,1fr) 65px;gap:6px 10px;min-height:0;padding:21px 17px;border-radius:16px}.yield-income-copy{grid-column:1/-1}.yield-income-hero h2{font-size:31px}.yield-hero-art{grid-column:2;grid-row:2;width:64px;height:64px;justify-self:end;margin-top:-8px}.yield-orbit-one{width:59px;height:59px}.yield-orbit-two{width:46px;height:46px}.yield-art-coin{width:39px;height:39px;border-radius:13px}.yield-art-coin svg{width:22px;height:22px}.yield-hero-status{grid-column:1;grid-row:2;align-self:center;padding:9px 0 0;border:0}.yield-hero-status>strong{margin:4px 0;font-size:15px}.yield-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.yield-metrics article{gap:8px;padding:11px 9px}.yield-metric-icon{width:29px;height:29px}.yield-metrics small{font-size:7px}.yield-metrics strong{font-size:11px}.yield-metrics article>div>span{font-size:7px}.yield-content-grid{grid-template-columns:1fr}.yield-history-card{grid-column:auto}.yield-detail-card{padding:15px}.yield-hero-actions .db-btn{flex:1}.yield-availability{padding:12px}.yield-empty-state{min-height:110px}}
 @media(prefers-reduced-motion:reduce){.yield-orbit-two{animation:none!important}}
+
+/* Earn is an availability page, not a performance or rewards claim. */
+.earn-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.earn-option-card{display:grid;align-content:start;gap:10px;min-height:210px;padding:21px;border:1px solid #e1e9df;border-radius:14px;background:linear-gradient(145deg,#fff,#f8faf7);box-shadow:0 6px 22px #1c3c2608}
+.earn-option-icon{display:grid;width:45px;height:45px;place-items:center;border:1px solid #e0eadf;border-radius:13px;background:#f0f6ef;color:#4c7654}
+.earn-option-card>.yield-eyebrow{font-size:8px;letter-spacing:.14em}
+.earn-option-card h3{margin:0;color:#294536;font-size:19px;letter-spacing:-.02em}
+.earn-option-card p{margin:0;color:#718076;font-size:12px;line-height:1.7}
+.earn-option-status{display:inline-flex;align-items:center;gap:7px;width:max-content;margin-top:4px;padding:6px 9px;border:1px solid #e4e9e1;border-radius:99px;background:#f7f8f5;color:#737f75;font-size:9px;font-weight:750;letter-spacing:.04em}
+.earn-option-status i{width:6px;height:6px;border-radius:50%;background:#9aa69a}
+.earn-how-card{padding:22px;border:1px solid #e1e9df;border-radius:14px;background:#fff}
+.earn-principles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:20px}
+.earn-principles article{display:grid;gap:6px;padding:14px;border-top:2px solid #c9d9c5;background:#f8faf7}
+.earn-principles strong{color:#385642;font-size:11px}.earn-principles span{color:#758178;font-size:10px;line-height:1.6}
+:root[data-theme=dark] .earn-option-card,:root[data-theme=dark] .earn-how-card{border-color:#354b3a;background:linear-gradient(145deg,#1d3024,#1a2c21);box-shadow:none}
+:root[data-theme=dark] .earn-option-icon{border-color:#405744;background:#253a2a;color:#c2d7c5}
+:root[data-theme=dark] .earn-option-card h3,:root[data-theme=dark] .earn-principles strong{color:#e1ece3}
+:root[data-theme=dark] .earn-option-card p,:root[data-theme=dark] .earn-principles span{color:#b1c0b3}
+:root[data-theme=dark] .earn-option-status{border-color:#405443;background:#253629;color:#b5c5b8}
+:root[data-theme=dark] .earn-principles article{border-color:#617e60;background:#223528}
+@media(max-width:760px){.earn-options{grid-template-columns:1fr}.earn-option-card{min-height:0}.earn-principles{grid-template-columns:1fr}}

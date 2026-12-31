@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Icon from '../components/Icon';
+import OtpInput from '../components/OtpInput';
 import type { InvestmentAccount } from '../components/Dialogs';
 import {
   GOOGLE_LOCAL_ACCOUNTS,
@@ -46,59 +47,6 @@ function GoogleMark() {
       <path fill="#FBBC05" d="M5.2 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3L1.3 6.8C.5 8.4 0 10.1 0 12s.5 3.6 1.3 5.2l3.9-2.9Z" />
       <path fill="#EA4335" d="M12 4.7c1.8 0 3 .8 3.7 1.4l3.3-3.2C17.9 1.1 15.2 0 12 0 7.3 0 3.3 2.8 1.3 6.8l3.9 2.9c.9-2.9 3.6-5 6.8-5Z" />
     </svg>
-  );
-}
-
-function OtpInputs({
-  digits,
-  onChange,
-}: {
-  digits: string[];
-  onChange: (next: string[]) => void;
-}) {
-  const inputsRef = useRef<Array<HTMLInputElement | null>>([]);
-
-  const handleDigit = (idx: number, raw: string) => {
-    const clean = raw.replace(/\D/g, '').slice(-1);
-    const next = [...digits];
-    next[idx] = clean;
-    onChange(next);
-    if (clean && idx < 5) inputsRef.current[idx + 1]?.focus();
-  };
-
-  const handleKeyDown = (idx: number, event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Backspace' && !digits[idx] && idx > 0) {
-      inputsRef.current[idx - 1]?.focus();
-    }
-  };
-
-  const handlePaste = (event: ClipboardEvent<HTMLInputElement>) => {
-    const text = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
-    if (!text) return;
-    event.preventDefault();
-    const next = Array.from({ length: 6 }, (_, i) => text[i] || '');
-    onChange(next);
-    inputsRef.current[Math.min(5, text.length)]?.focus();
-  };
-
-  return (
-    <div className="login-otp-row" aria-label="6-digit verification code">
-      {digits.map((digit, idx) => (
-        <input
-          key={idx}
-          ref={el => { inputsRef.current[idx] = el; }}
-          type="text"
-          inputMode="numeric"
-          autoComplete={idx === 0 ? 'one-time-code' : 'off'}
-          maxLength={1}
-          value={digit}
-          onChange={e => handleDigit(idx, e.target.value)}
-          onKeyDown={e => handleKeyDown(idx, e)}
-          onPaste={handlePaste}
-          aria-label={`Digit ${idx + 1}`}
-        />
-      ))}
-    </div>
   );
 }
 
@@ -370,11 +318,10 @@ export default function LoginPage({ account, onAccount, onBack, onComplete, onGo
               <h1 id="twofa-title">Two-step verification</h1>
               <p className="login-lede">Enter the 6-digit code from your authenticator for <strong>{pendingUser?.email}</strong>.</p>
 
-              {error && <div className="login-alert is-error" role="alert"><Icon name="alert" size={16} /><span>{error}</span></div>}
               <p className="login-preview-note">Preview code: <strong>{PREVIEW_OTP}</strong></p>
 
               <form className="login-form" onSubmit={handleVerifyTwoFa}>
-                <OtpInputs digits={otpDigits} onChange={setOtpDigits} />
+                <OtpInput value={otpDigits.join('')} onChange={value => { setError(''); setOtpDigits(Array.from({ length: 6 }, (_, i) => value[i] || '')); }} label="Authenticator code" status={error?'error':'idle'} errorMessage={error} />
                 <button type="submit" className="login-primary">Verify and continue</button>
               </form>
             </section>
@@ -412,11 +359,10 @@ export default function LoginPage({ account, onAccount, onBack, onComplete, onGo
               <h1 id="reset-title">Create a new password</h1>
               <p className="login-lede">Enter the recovery code sent to <strong>{resetEmail}</strong>, then choose a new password.</p>
 
-              {error && <div className="login-alert is-error" role="alert"><Icon name="alert" size={16} /><span>{error}</span></div>}
               <p className="login-preview-note">Preview recovery code: <strong>{RECOVERY_OTP}</strong></p>
 
               <form className="login-form" onSubmit={handleFinishRecovery} noValidate>
-                <OtpInputs digits={resetCode} onChange={setResetCode} />
+                <OtpInput value={resetCode.join('')} onChange={value => { setError(''); setResetCode(Array.from({ length: 6 }, (_, i) => value[i] || '')); }} label="Recovery code" status={error?'error':'idle'} errorMessage={error} />
                 <div className="login-field">
                   <label htmlFor="reset-new-password">New password</label>
                   <div className="login-password-wrap">
@@ -472,7 +418,7 @@ export default function LoginPage({ account, onAccount, onBack, onComplete, onGo
               ) : (
                 <form className="login-form" onSubmit={handleVerifyOtp}>
                   <p className="login-preview-note">Preview code: <strong>{PREVIEW_OTP}</strong></p>
-                  <OtpInputs digits={otpDigits} onChange={setOtpDigits} />
+                  <OtpInput value={otpDigits.join('')} onChange={value => { setError(''); setOtpDigits(Array.from({ length: 6 }, (_, i) => value[i] || '')); }} label="Authenticator code" status={error?'error':'idle'} errorMessage={error} />
                   <button type="submit" className="login-primary">Verify and continue</button>
                   <div className="login-inline-actions">
                     <button type="button" onClick={() => setOtpSent(false)}>Change email</button>
