@@ -1,3 +1,4 @@
+import {demoAsset,demoConfig} from '../demo-token.mjs';
 import {withdrawalTimeline} from '../withdrawal-timeline.mjs';
 import {requireCurrentPolicy} from '../legal.mjs';
 import {attemptUserNotifications} from '../notifications.mjs';
@@ -15,7 +16,7 @@ export default async function handler(req,res){
    const before=params.get('before');
    if(before!==null&&!uuid.test(before))throw new HttpError(400,'Invalid withdrawal cursor.');
    const destinations=await sql`SELECT id,kind,asset,label,masked,created_at FROM withdrawal_destinations WHERE user_id=${user.id} ORDER BY created_at DESC,id DESC LIMIT 100`;
-   const rows=await sql`SELECT w.id,w.asset,r.units::text,a.decimals,r.state,r.reason,w.created_at,d.label,d.masked,coalesce(e.decision,'pending') AS decision, (p.withdrawal_id IS NOT NULL) AS payout_prepared, (sent.withdrawal_id IS NOT NULL) AS payout_recorded, (completed.withdrawal_id IS NOT NULL) AS payout_completed, failure.reason AS failure_reason, failure.created_at AS failure_at, (refund.withdrawal_id IS NOT NULL) AS refund_recorded, refund.created_at AS refund_at
+   const rows=await sql`SELECT w.id,w.asset,CASE WHEN w.asset=${demoAsset} AND sent.transfer_reference ~ '^0x[0-9a-f]{64}$' THEN sent.transfer_reference END AS demo_hash,r.units::text,a.decimals,r.state,r.reason,w.created_at,d.label,d.masked,coalesce(e.decision,'pending') AS decision, (p.withdrawal_id IS NOT NULL) AS payout_prepared, (sent.withdrawal_id IS NOT NULL) AS payout_recorded, (completed.withdrawal_id IS NOT NULL) AS payout_completed, failure.reason AS failure_reason, failure.created_at AS failure_at, (refund.withdrawal_id IS NOT NULL) AS refund_recorded, refund.created_at AS refund_at
     FROM withdrawal_requests w JOIN fund_reservation_states r ON r.id=w.id JOIN withdrawal_destinations d ON d.id=w.destination_id JOIN ledger_assets a ON a.code=w.asset
     LEFT JOIN LATERAL(SELECT decision FROM admin_review_events WHERE reservation_id=w.id ORDER BY revision DESC LIMIT 1)e ON true
     LEFT JOIN withdrawal_payout_preparations p ON p.withdrawal_id=w.id LEFT JOIN withdrawal_payout_records sent ON sent.withdrawal_id=w.id LEFT JOIN withdrawal_payout_completions completed ON completed.withdrawal_id=w.id LEFT JOIN withdrawal_payout_failures failure ON failure.withdrawal_id=w.id LEFT JOIN withdrawal_payout_refunds refund ON refund.withdrawal_id=w.id
@@ -42,8 +43,12 @@ export default async function handler(req,res){
   }
   if(process.env.WITHDRAWALS_ENABLED!=='true'||!destinationEncryptionConfigured())throw new HttpError(503,'Withdrawal submission is not enabled.');
   if(typeof input.requestKey!=='string'||!uuid.test(input.requestKey))throw new HttpError(400,'Provide a stable request key.');
-  const rows=await sql`SELECT b.id,a.decimals FROM withdrawal_destinations d JOIN ledger_spendable_balances b ON b.user_id=d.user_id AND b.asset=d.asset JOIN ledger_assets a ON a.code=d.asset WHERE d.id=${input.id} AND d.user_id=${user.id}`;
+  const rows=await sql`SELECT b.id,b.asset,a.decimals FROM withdrawal_destinations d JOIN ledger_spendable_balances b ON b.user_id=d.user_id AND b.asset=d.asset JOIN ledger_assets a ON a.code=d.asset WHERE d.id=${input.id} AND d.user_id=${user.id}`;
   if(rows.length!==1)throw new HttpError(400,'Destination or matching balance account is unavailable.');
+  if(rows[0].asset===demoAsset){
+   demoConfig();
+   if(rows[0].decimals!==6)throw new HttpError(503,'Invalid demo asset precision.');
+  }
   const units=atomicWithdrawalAmount(input.amount,rows[0].decimals);
   const result=await sql`SELECT request_customer_withdrawal(${randomUUID()}::uuid,${user.id}::uuid,${rows[0].id}::uuid,${input.id}::uuid,${units},${input.requestKey}) AS id`;
   await attemptUserNotifications(user.id);

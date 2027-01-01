@@ -1,4 +1,5 @@
 import {randomBytes,createCipheriv,createDecipheriv} from 'node:crypto';
+import {demoAsset,demoRecipient} from './demo-token.mjs';
 import {HttpError} from './core.mjs';
 export const destinationEncryptionConfigured=()=>/^[a-f0-9]{64}$/i.test(process.env.WITHDRAWAL_ENCRYPTION_KEY||'');
 const key=()=>{if(!destinationEncryptionConfigured())throw new HttpError(503,'Destination storage is not configured.');return Buffer.from(process.env.WITHDRAWAL_ENCRYPTION_KEY,'hex');};
@@ -18,6 +19,10 @@ export function validateDestination(input){
  if(kind==='crypto'){
   const address=text(input.address,180),memo=typeof input.memo==='string'?input.memo.trim():'';
   if(!address||!/^[A-Za-z0-9:._-]{10,180}$/.test(address)||memo.length>120||/[\x00-\x1f\x7f]/.test(memo)||asset.startsWith('USD:')||!asset.includes(':'))throw new HttpError(400,'Provide a crypto asset/network, address and optional memo.');
+  if(asset===demoAsset){
+   if(memo)throw new HttpError(400,'Demo tokens do not use a memo.');
+   return {label,asset,kind,masked:asset+' · …'+address.slice(-6),details:{address:demoRecipient(address),memo:''}};
+  }
   return {label,asset,kind,masked:`${asset} · …${address.slice(-6)}`,details:{address,memo}};
  }
  const holder=text(input.holder,100),bankName=text(input.bankName,100),routing=String(input.routing||''),account=String(input.account||'');

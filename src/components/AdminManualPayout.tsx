@@ -4,15 +4,17 @@ import {api} from '../services/api';
 import PasswordInput from './PasswordInput';
 
 type Destination={kind:'wire'|'ach'|'crypto';asset:string;label:string;masked:string;details:{address?:string;memo?:string;holder?:string;bankName?:string;routing?:string;account?:string;accountType?:string}};
+type Demo={contract:string;operator:string;requestId:string;recipient:string;units:string};
 type Account={id:string;kind:string;asset:string};
 export default function AdminManualPayout({id,preparedBy,actorId,enabled,onRecorded,onPrepared}:{id:string;preparedBy:string|null;actorId:string;enabled:boolean;onRecorded:()=>Promise<void>;onPrepared:()=>void}){
+ const [demo,setDemo]=useState<Demo>();
  const [destination,setDestination]=useState<Destination|null>(null),[accounts,setAccounts]=useState<Account[]>([]),[counterpart,setCounterpart]=useState('');
  const [password,setPassword]=useState(''),[reference,setReference]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [checks,setChecks]=useState<string[]>([]);
  const other=Boolean(preparedBy&&preparedBy!==actorId);
  async function prepare(e:React.FormEvent){
   e.preventDefault();if(!window.confirm('This assigns the payout to you and freezes further review or release. If payment is uncertain, do not send it again. Continue?'))return;
-  setBusy(true);setError('');try{const result=await api<{destination:Destination;counterparts:Account[]}>('admin','POST',{action:'manual-withdrawal-payout',operation:'prepare',id,currentPassword:password,confirm:true});setDestination(result.destination);setAccounts(result.counterparts);setChecks([]);onPrepared();}
+  setBusy(true);setError('');try{const result=await api<{destination:Destination;counterparts:Account[];demo?:Demo}>('admin','POST',{action:'manual-withdrawal-payout',operation:'prepare',id,currentPassword:password,confirm:true});setDestination(result.destination);setDemo(result.demo);setAccounts(result.counterparts);setChecks([]);onPrepared();}
   catch(err){setError(err instanceof Error?err.message:'Unable to prepare payout.');}finally{setPassword('');setBusy(false);}
  }
  async function record(e:React.FormEvent){
@@ -30,6 +32,12 @@ export default function AdminManualPayout({id,preparedBy,actorId,enabled,onRecor
    <h4>Selected destination · {destination.kind.toUpperCase()} · {destination.asset}</h4>
    <p>Confirm these details against the original request before sending. Never disclose them in email.</p>
    {destination.kind==='crypto'?<dl><dt>Wallet address</dt><dd>{destination.details.address}</dd><dt>Memo / tag</dt><dd>{destination.details.memo||'None provided'}</dd></dl>:<dl><dt>Account holder</dt><dd>{destination.details.holder}</dd><dt>Bank</dt><dd>{destination.details.bankName}</dd><dt>Routing number</dt><dd>{destination.details.routing}</dd><dt>Account number</dt><dd>{destination.details.account}</dd><dt>Account type</dt><dd>{destination.details.accountType}</dd></dl>}
+   {demo&&<section style={{overflowWrap:'anywhere'}}><h4>iUSD-DEMO · BSC Testnet (97) · No monetary value</h4>
+    <p>Use only the approved Remix deployment. Check paid(requestId) before signing. If already paid or uncertain, recover the original hash instead of sending again.</p>
+    <dl><dt>Contract</dt><dd>{demo.contract}</dd><dt>Operator wallet</dt><dd>{demo.operator}</dd>
+    <dt>payout(requestId, recipient, units) · atomic units, 6 decimals</dt><dd><code>{[demo.requestId,demo.recipient,demo.units].join(',')}</code></dd></dl>
+    <p>After 12 confirmations, enter the transaction hash below. Invemon checks the contract, operator, request ID, recipient and amount.</p>
+   </section>}
    <button type="button" className="db-btn ghost" onClick={()=>{setDestination(null);setReference('');setPassword('');setChecks([]);}}>Hide destination</button>
    <form onSubmit={e=>void record(e)}><h4>Record transfer already sent</h4><p>Only record after the transfer was sent outside Invemon. This is an operator attestation, not proof of recipient delivery. The chosen business account must be the correct reconciled source for this payout.</p>
     <fieldset><legend>Operator checklist · before recording</legend><p>These acknowledgements are not independent verification and are not stored as evidence.</p>{[
@@ -37,9 +45,9 @@ export default function AdminManualPayout({id,preparedBy,actorId,enabled,onRecor
      ['source','I checked the correct business source account and reviewed the transfer terms.'],
      ['sent','The transfer was already sent; its outcome is not uncertain and I have checked for duplicates.']
     ].map(([key,label])=><label key={key}><input type="checkbox" required checked={checks.includes(key)} onChange={e=>{const checked=e.target.checked;setChecks(old=>checked?[...old,key]:old.filter(v=>v!==key));}}/>{label}</label>)}</fieldset>
-    <label>External transfer reference<input required minLength={4} maxLength={200} autoComplete="off" value={reference} onChange={e=>setReference(e.target.value)}/></label>
+    <label>{demo?"BSC Testnet transaction hash":"External transfer reference"}<input pattern={demo?"0x[0-9a-fA-F]{64}":undefined} required minLength={4} maxLength={200} autoComplete="off" value={reference} onChange={e=>setReference(e.target.value)}/></label>
     <label>Matching business custody or clearing account<select required value={counterpart} onChange={e=>setCounterpart(e.target.value)}><option value="">Choose the correct account</option>{accounts.map(account=><option key={account.id} value={account.id}>{account.kind} · {account.asset} · {account.id}</option>)}</select></label>{!accounts.length&&<p>No matching business account is configured. Do not send a payment using this workflow.</p>}
-    <AdminPasswordGate required><label>Current password<PasswordInput required autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label></AdminPasswordGate><button className="db-btn" disabled={busy||!enabled||!accounts.length||checks.length!==3}>Record transfer as sent</button>
+    <AdminPasswordGate required><label>Current password<PasswordInput required autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label></AdminPasswordGate><button className="db-btn" disabled={busy||!enabled||!accounts.length||checks.length!==3}>{demo?"Verify and record testnet transfer":"Record transfer as sent"}</button>
    </form></>}
  </section>;
 }
