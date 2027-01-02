@@ -62,7 +62,7 @@ test('Super Admin sees every sign-up with complete details and no authentication
  const first=result.body.notifications.find(entry=>entry.user_id===customerA);
  assert.equal(first.email,'first.customer@example.com');assert.equal(first.profile.name,'First Customer');assert.equal(first.profile.address.line1,'123 Test Street');
  assert.equal(first.profile.risk,'Growth');assert.equal(first.profile.monthlyAmount,'450');assert.equal(first.profile.goal,'Retirement');
- assert.equal(first.email_verified,true);assert.equal(first.signup_email_verified,true);assert.equal(first.mfa_enabled,true);assert.equal(first.google_linked,false);assert.equal(first.read,false);
+ assert.equal(first.email_verified,true);assert.equal(first.signup_email_verified,true);assert.equal(first.mfa_enabled,undefined);assert.equal(first.google_linked,false);assert.equal(first.read,false);
  assert.equal(first.policy_version,POLICY_VERSION);assert.equal(first.policy_source,'signup');
  const rendered=JSON.stringify(result.body);
  for(const forbidden of ['password_hash','mfa_secret','token_hash','scrypt:'])assert.equal(rendered.includes(forbidden),false);
@@ -120,11 +120,16 @@ test('email eligibility uses the same exact Super Admin ID comparison as authori
  process.env.SUPER_ADMIN_IDS=admin;delete process.env.ADMIN_SIGNUP_ALERT_IDS;
 });
 
-test('a configured Super Admin is still excluded without verified email and MFA',async()=>{
+test('email-code eligible Super Admin alerts no longer require authenticator enrollment',async()=>{
  process.env.SUPER_ADMIN_IDS=[admin,unverified].join(',');
+ await pg.query('UPDATE app_users SET mfa_secret=NULL WHERE id=$1',[admin]);
+ process.env.ADMIN_SIGNUP_ALERT_IDS=admin;
+ const signupId=randomUUID();assert.equal(await queueAdminSignupAlerts(sql,{userId:signupId,email:'new.customer@example.com',profile}),1);
+ await pg.query("DELETE FROM email_outbox WHERE event_key LIKE 'admin-signup:'||$1::text||':%'",[signupId]);
  process.env.ADMIN_SIGNUP_ALERT_IDS=unverified;
- assert.equal(await queueAdminSignupAlerts(sql,{userId:customerA,email:'first.customer@example.com',profile}),0);
+ assert.equal(await queueAdminSignupAlerts(sql,{userId:randomUUID(),email:'new.customer@example.com',profile}),0);
  assert.equal((await pg.query("SELECT count(*) FROM email_outbox WHERE type='admin_signup_alert' AND user_id=$1",[unverified])).rows[0].count,0);
+ await pg.query("UPDATE app_users SET mfa_secret='test-secret' WHERE id=$1",[admin]);
  process.env.SUPER_ADMIN_IDS=admin;delete process.env.ADMIN_SIGNUP_ALERT_IDS;
 });
 

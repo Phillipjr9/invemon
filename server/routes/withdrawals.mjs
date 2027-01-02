@@ -25,7 +25,7 @@ export default async function handler(req,res){
    const [control]=await sql`SELECT paused FROM incident_controls WHERE feature='withdrawals'`;
    return res.status(200).json({destinations,requests,accounts,incidentPaused:!control||control.paused,submissionEnabled:process.env.WITHDRAWALS_ENABLED==='true'&&destinationEncryptionConfigured()&&!!control&&!control.paused,destinationStorageEnabled:destinationEncryptionConfigured(),limit:100,nextCursor:rows.length>100?requests.at(-1).id:null});
   }
-  if(!user.email_verified_at||!user.mfa_secret||!user.mfa_verified)throw new HttpError(403,'Verified email and an MFA-verified session are required.');
+  if(!user.email_verified_at||!user.mfa_verified)throw new HttpError(403,'Verified email and a valid email-code sign-in are required.');
   const input=body(req);if(!['save-destination','request','cancel'].includes(input.action))throw new HttpError(400,'Unsupported withdrawal action.');
   if(input.action!=='cancel')await requireCurrentPolicy(sql,user.id);
   if(input.action==='save-destination'){

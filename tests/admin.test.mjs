@@ -598,12 +598,12 @@ test('website traffic is restricted to MFA-verified Super Admins even if staff c
  assert.equal(response.status,503);assert.match(response.body.error,/not configured/);
 });
 
-test('admin writes rely on the authenticated email- and MFA-verified session without a second password prompt',async()=>{
+test('admin writes rely on the authenticated email-code-verified session without a second password prompt',async()=>{
  const {isAuthenticatedSuperAdmin}=await import('../server/admin-roles.mjs');
  const old=process.env.SUPER_ADMIN_IDS;process.env.SUPER_ADMIN_IDS=admin;
- const verified={id:admin,email_verified_at:new Date(),mfa_secret:'configured',mfa_verified:true};
+ const verified={id:admin,email_verified_at:new Date(),mfa_secret:null,mfa_verified:true};
  assert.equal(isAuthenticatedSuperAdmin(verified),true);
- for(const change of [{id:customer},{email_verified_at:null},{mfa_secret:null},{mfa_verified:false}])assert.equal(isAuthenticatedSuperAdmin({...verified,...change}),false);
+ for(const change of [{id:customer},{email_verified_at:null},{mfa_verified:false}])assert.equal(isAuthenticatedSuperAdmin({...verified,...change}),false);
  if(old===undefined)delete process.env.SUPER_ADMIN_IDS;else process.env.SUPER_ADMIN_IDS=old;
 });
 

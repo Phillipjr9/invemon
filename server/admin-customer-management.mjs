@@ -15,7 +15,7 @@ export async function customerManagementView(sql,user,id){
  const portfolios=await sql`SELECT id,label,strategy,status,revision,created_at FROM investment_portfolios WHERE user_id=${id} ORDER BY created_at DESC,id DESC LIMIT 100`;
  const events=await sql`SELECT id,actor_id,action,payload,created_at FROM customer_management_events WHERE user_id=${id} ORDER BY created_at DESC,id DESC LIMIT 100`;
  const sessions=await sql`SELECT count(*)::int AS count FROM app_sessions WHERE user_id=${id} AND expires_at>now()`;
- const owners=role==='super_admin'?await sql`SELECT u.id,u.email FROM app_users u LEFT JOIN staff_access s ON s.user_id=u.id WHERE u.access_status='active' AND u.email_verified_at IS NOT NULL AND u.mfa_secret IS NOT NULL AND ((s.active AND s.permissions ? 'customers') OR u.id=ANY(${(process.env.SUPER_ADMIN_IDS||'').split(',').map(v=>v.trim()).filter(customerId)}::uuid[])) ORDER BY u.email LIMIT 200`:[];
+ const owners=role==='super_admin'?await sql`SELECT u.id,u.email FROM app_users u LEFT JOIN staff_access s ON s.user_id=u.id WHERE u.access_status='active' AND u.email_verified_at IS NOT NULL AND ((s.active AND s.permissions ? 'customers') OR u.id=ANY(${(process.env.SUPER_ADMIN_IDS||'').split(',').map(v=>v.trim()).filter(customerId)}::uuid[])) ORDER BY u.email LIMIT 200`:[];
  return {customer:rows[0],portfolios,events,owners,sessionCount:sessions[0].count,superAdmin:role==='super_admin',limit:100};
 }
 export async function manageCustomer(sql,user,input){
@@ -38,9 +38,9 @@ export async function manageCustomer(sql,user,input){
  if(input.operation==='owner.set'){
   if(input.ownerId!==null&&!customerId(input.ownerId))throw new HttpError(400,'Select an eligible owner or unassign.');
   if(input.ownerId!==null){
-   const owner=(await sql`SELECT u.id,u.email_verified_at,u.mfa_secret,u.access_status,s.active,s.permissions FROM app_users u LEFT JOIN staff_access s ON s.user_id=u.id WHERE u.id=${input.ownerId}`)[0];
+   const owner=(await sql`SELECT u.id,u.email_verified_at,u.access_status,s.active,s.permissions FROM app_users u LEFT JOIN staff_access s ON s.user_id=u.id WHERE u.id=${input.ownerId}`)[0];
    const superOwner=owner&&(process.env.SUPER_ADMIN_IDS||'').split(',').map(v=>v.trim()).includes(owner.id);
-   if(!owner||owner.access_status!=='active'||!owner.email_verified_at||!owner.mfa_secret||!(superOwner||owner.active&&owner.permissions.includes('customers')))throw new HttpError(400,'Owner must be active, verified, MFA-enrolled and authorized for customer records.');
+   if(!owner||owner.access_status!=='active'||!owner.email_verified_at||!(superOwner||owner.active&&owner.permissions.includes('customers')))throw new HttpError(400,'Owner must be active, email-verified and authorized for customer records.');
   }
   data.ownerId=input.ownerId;
  }

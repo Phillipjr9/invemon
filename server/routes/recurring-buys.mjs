@@ -33,12 +33,12 @@ export default async function handler(req,res){
    if(process.env.INTERNAL_TRADING_ENABLED!=='true')throw new HttpError(503,'Internal inventory trading is not enabled.');
    if(!process.env.CRON_SECRET||process.env.CRON_SECRET.length<32||process.env.VERCEL_ENV==='preview')throw new HttpError(503,'Recurring purchase scheduler is not configured for this deployment.');
    await requireCurrentPolicy(sql,user.id);
-   if(!user.email_verified_at||!user.mfa_secret||!user.mfa_verified)throw new HttpError(403,'Verified email and an MFA-verified session are required.');
+   if(!user.email_verified_at||!user.mfa_verified)throw new HttpError(403,'Verified email and a valid email-code sign-in are required.');
    const rows=await sql`SELECT activate_recurring_buy(${input.planId}::uuid,${user.id}::uuid,${input.quoteId}::uuid,${input.cadence},${POLICY_VERSION},${POLICY_DIGEST}) AS journal_id`;
    return res.status(200).json({activated:true,journalId:rows[0].journal_id,firstPurchaseSettled:true,monthlyCapUsd:'500.00'});
   }
   if(typeof input.planId!=='string'||!uuid.test(input.planId))throw new HttpError(400,'Invalid recurring plan ID.');
-  if(!user.email_verified_at||!user.mfa_secret||!user.mfa_verified)throw new HttpError(403,'Verified email and an MFA-verified session are required.');
+  if(!user.email_verified_at||!user.mfa_verified)throw new HttpError(403,'Verified email and a valid email-code sign-in are required.');
   await sql`SELECT cancel_recurring_buy(${input.planId}::uuid,${user.id}::uuid)`;
   return res.status(200).json({cancelled:true});
  }catch(error){

@@ -1203,3 +1203,11 @@
     animation: none;
   }
 }
+
+/* Email-only second step: keep the code field plainly visible and high-contrast. */
+.server-auth .server-email-code-field{margin-top:20px}
+.server-auth input.server-email-code{box-sizing:border-box;width:100%;min-height:58px;padding:14px 16px;border:2px solid #71866f;border-radius:8px;background:#fffefa!important;color:#193d30!important;font:700 22px/1.2 'DM Sans',Arial,sans-serif;letter-spacing:.22em;font-variant-numeric:tabular-nums;box-shadow:0 2px 8px #102e2510}
+.server-auth input.server-email-code::placeholder{color:#7a857a!important;font-size:16px;font-weight:500;letter-spacing:.03em}
+.server-auth input.server-email-code:focus{outline:3px solid #47785855;border-color:#286141}
+.server-email-code-help{margin:8px 0 14px;color:#596b5b;font-size:13px;line-height:1.6}
+.server-resend-code{margin:0 0 16px}

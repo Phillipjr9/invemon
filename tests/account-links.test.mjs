@@ -51,7 +51,7 @@ assert.equal(sent.at(-1).body.subject,'Verify your Invenmon email');
  assert.equal((await call(auth,{data:{action:'verify-email',token}})).status,200);
  assert.equal((await call(auth,{data:{action:'verify-email',token}})).status,400);
  const codeRequest=await call(auth,{ip:'verified-login',data:{action:'login',email,password:registration.password}});
- assert.equal(codeRequest.status,200);assert.equal(codeRequest.value.emailOtpRequired,true);assert.equal(codeRequest.value.mfaRequired,false);assert.equal(codeRequest.cookie,undefined);
+ assert.equal(codeRequest.status,200);assert.equal(codeRequest.value.emailOtpRequired,true);assert.equal(codeRequest.value.mfaRequired,undefined);assert.equal(codeRequest.cookie,undefined);
  assert.match(loginOtp,/^\d{6}$/);assert.equal(sent.at(-1).body.subject,'Your Invenmon sign-in code');assert.deepEqual(sent.at(-1).body.to,[email]);
  const signedIn=await call(auth,{ip:'verified-login-code',data:{action:'login',email,password:registration.password,emailCode:loginOtp}});
  assert.equal(signedIn.status,200);assert.equal(signedIn.value.account.emailVerified,true);assert.ok(signedIn.cookie);
