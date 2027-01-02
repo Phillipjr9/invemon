@@ -124,7 +124,6 @@ export default function AdminSignupNotifications({ active, onUnreadChange }: { a
                 <span className={`admin-signups-tag ${signup.email_verified ? 'is-ok' : ''}`}>{signup.email_verified ? 'Email verified' : 'Email unverified'}</span>
                 <span className="admin-signups-tag">{method(signup)}</span>
                 <span className="admin-signups-tag">{signup.access_status}</span>
-                {signup.mfa_enabled && <span className="admin-signups-tag is-ok">MFA enabled</span>}
               </div>
             </header>
 

@@ -3,7 +3,6 @@ import GoogleSignIn from '../components/GoogleSignIn';
 import {useEffect,useRef} from 'react';
 import TurnstileChallenge, {type ChallengeHandle} from '../components/TurnstileChallenge';
 import PasswordInput from '../components/PasswordInput';
-import OtpInput from '../components/OtpInput';
 import policies from '../../shared/legal-policies.json';
 import './legal-page.css';
 import Picture from '../components/Picture';
@@ -39,9 +38,9 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
  const [recover, setRecover] = useState(false), [recoverVerify,setRecoverVerify]=useState(false), [notice, setNotice] = useState('');
  // Set after signup when the server requires email verification before sign-in.
  const [verifying,setVerifying]=useState(''),[resendBusy,setResendBusy]=useState(false);
- const [otpRequired,setOtpRequired]=useState(false),[mfaRequired,setMfaRequired]=useState(false);
- const [emailOtp,setEmailOtp]=useState(''),[mfaCode,setMfaCode]=useState('');
- // Credentials stay only in memory while the email OTP and optional authenticator code are verified.
+ const [otpRequired,setOtpRequired]=useState(false);
+ const [emailOtp,setEmailOtp]=useState('');
+ // Credentials stay only in memory while the email OTP is verified.
  const pendingLogin=useRef<{email:string;password:string}|null>(null);
  const submit = async (event: FormEvent<HTMLFormElement>) => {
   event.preventDefault(); if (busy) return;
@@ -49,7 +48,7 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
   try { if (recover) { await accountAction(recoverVerify?'request-verification-email':'request-reset', {email:data.email,...(recoverVerify?{turnstileToken:getCaptcha()}:{})}); setNotice(recoverVerify?'If an eligible account exists and delivery succeeds, a verification link will arrive shortly. Check spam too.':'If an eligible account exists and delivery succeeds, a reset link will arrive shortly. Check spam too.'); return; }
    const turnstileToken=getCaptcha();
    const result = await accountAction(register ? 'register' : 'login', register ? {...data,turnstileToken,policyVersion:policies.version,termsAccepted:data.termsAccepted==='on',privacyAcknowledged:data.privacyAcknowledged==='on',riskAcknowledged:data.riskAcknowledged==='on',adultConfirmed:data.adultConfirmed==='on'} : {...data,turnstileToken});
-   if (result.emailOtpRequired && !register && !recover) { pendingLogin.current={email:String(data.email),password:String(data.password)}; setOtpRequired(true);setMfaRequired(Boolean(result.mfaRequired));setNotice(`A one-time sign-in code was sent to ${String(data.email)}. It expires in 10 minutes.`); return; }
+   if (result.emailOtpRequired && !register && !recover) { pendingLogin.current={email:String(data.email),password:String(data.password)}; setOtpRequired(true);setEmailOtp('');setNotice(`A one-time sign-in code was sent to ${String(data.email)}. It expires in 10 minutes.`); return; }
    // With email delivery configured the server deliberately issues no session
    // until the address is verified. Signing the visitor in here would only
    // produce a dashboard that fails every authenticated request.
@@ -60,22 +59,22 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
  };
  const submitOtp = async (event: FormEvent<HTMLFormElement>) => {
   event.preventDefault(); if(busy || !pendingLogin.current)return;
-  const form=new FormData(event.currentTarget),emailCode=String(form.get('emailCode')||''),code=String(form.get('code')||'');
+  const form=new FormData(event.currentTarget),emailCode=String(form.get('emailCode')||'');
   setBusy(true);setError('');
   try {
-   const result=await accountAction('login',{...pendingLogin.current,emailCode,...(mfaRequired?{code}:{}),turnstileToken:getCaptcha()});
+   const result=await accountAction('login',{...pendingLogin.current,emailCode,turnstileToken:getCaptcha()});
    if(!result.account)throw new Error('Unable to verify the sign-in code. Try again.');
-   pendingLogin.current=null;setOtpRequired(false);setMfaRequired(false);onComplete(result.account);
+   pendingLogin.current=null;setOtpRequired(false);setEmailOtp('');onComplete(result.account);
   } catch(err) {setError(err instanceof Error?err.message:'Unable to verify the sign-in code.');}
   finally {resetCaptcha();setBusy(false);}
  };
  const resendOtp=async()=>{
-  if(busy||!pendingLogin.current)return;setBusy(true);setError('');setNotice('');
+  if(busy||!pendingLogin.current)return;setBusy(true);setEmailOtp('');setError('');setNotice('');
   try{await accountAction('login',{...pendingLogin.current,turnstileToken:getCaptcha()});setNotice('A new sign-in code was sent if your account is eligible. The previous code is no longer valid.');}
   catch(err){setError(err instanceof Error?err.message:'Unable to send another code. Try again later.');}
   finally{resetCaptcha();setBusy(false);}
  };
- const cancelOtp=()=>{pendingLogin.current=null;setOtpRequired(false);setMfaRequired(false);setError('');setNotice('');};
+ const cancelOtp=()=>{pendingLogin.current=null;setOtpRequired(false);setEmailOtp('');setError('');setNotice('');};
  const captchaChallenge=<>
   {captcha.status==='enabled'&&captcha.siteKey&&<TurnstileChallenge ref={challengeRef} siteKey={captcha.siteKey} onToken={setCaptchaToken}/>}
   {captcha.status==='unavailable'&&<p role="alert">Bot verification is unavailable. Please try again later.</p>}
@@ -86,19 +85,21 @@ export default function ServerAuthPage({ register, onBack, onSwitch, onComplete 
   <div className="login-editorial-copy"><span className="login-editorial-kicker">A LONGER-TERM PERSPECTIVE</span><h2>Great things<br />are built<br /><em>over time.</em></h2><p>Your own space to explore a more considered approach.</p></div>
  </aside><main className="login-main"><div className="login-form-wrap"><section className="login-section">
   <span className="login-welcome">{register ? 'YOUR NEXT CHAPTER' : 'WELCOME BACK'}</span><h1>{verifying||otpRequired ? 'Check your inbox' : recover ? (recoverVerify?'Resend email verification':'Recover your account') : register ? 'Create your account' : 'Sign in to Invenmon'}</h1>
-  <p className="login-lede">{otpRequired ? `Enter the code sent to ${pendingLogin.current?.email||'your email'} to finish signing in${mfaRequired?' and also provide your authenticator or recovery code':''}.` : 'Secure account access. Funding and internal crypto trading depend on enabled services, eligibility and available inventory. Registration does not open a brokerage account.'}</p>
+  <p className="login-lede">{otpRequired ? `Enter the 6-digit code sent to ${pendingLogin.current?.email||'your email'} to finish signing in.` : 'Secure account access. Funding and internal crypto trading depend on enabled services, eligibility and available inventory. Registration does not open a brokerage account.'}</p>
   {error && !otpRequired && <p className="login-alert is-error" role="alert">{error}</p>}
   {notice && <p role="status" className="login-alert">{notice}</p>}
   {verifying ? <>
    <p className="login-lede">Your account was created. A single-use verification link was requested for <strong>{verifying}</strong>. Open it to activate sign-in, then return here and log in. Delivery depends on the configured email provider, so check spam before requesting another link.</p>
-   <p><small>Any bonus credited at signup appears in your portfolio once you sign in. Withdrawals always require a verified email, MFA and manual review.</small></p>
+   <p><small>Any bonus credited at signup appears in your portfolio once you sign in. Withdrawals require a verified email, an email-code-verified sign-in and manual review.</small></p>
    {captchaChallenge}
    <button className="login-back" type="button" disabled={resendBusy} onClick={async()=>{setResendBusy(true);setError('');setNotice('');try{await accountAction('request-verification-email',{email:verifying,turnstileToken:getCaptcha()});setNotice('If the account is eligible and delivery succeeds, a verification link will arrive shortly.');}catch(err){setError(err instanceof Error?err.message:'Unable to request another link. Try again later.');}finally{resetCaptcha();setResendBusy(false);}}}>Resend verification email</button>
    <button className="login-back" type="button" onClick={()=>{setVerifying('');setNotice('');onSwitch();}}>Go to sign in</button>
   </> : otpRequired ? <>
    <form className="login-form" onSubmit={submitOtp}>
-    <OtpInput name="emailCode" value={emailOtp} onChange={value=>{setError('');setEmailOtp(value);}} label="Email sign-in code" autoFocus status={error?'error':busy?'verifying':'idle'} errorMessage={error} disabled={busy} onResend={()=>void resendOtp()} resendIn={30} />
-    {mfaRequired&&<div className="login-field"><label htmlFor="server-mfa">Authenticator or recovery code</label><input id="server-mfa" name="code" autoComplete="one-time-code" maxLength={40} required spellCheck={false} autoCapitalize="none" value={mfaCode} onChange={event=>setMfaCode(event.target.value)} /></div>}
+    <div className="login-field server-email-code-field"><label htmlFor="server-email-code">6-digit email verification code</label><input id="server-email-code" className="server-email-code" name="emailCode" type="text" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" autoFocus maxLength={6} required placeholder="Enter code" aria-describedby="server-email-code-help" value={emailOtp} onChange={event=>{setError('');setEmailOtp(event.target.value.replace(/\D/g,'').slice(0,6));}} /></div>
+    <p className="server-email-code-help" id="server-email-code-help">Check your email. The code expires in 10 minutes.</p>
+    {error&&<p className="login-alert is-error" role="alert">{error}</p>}
+    <button type="button" className="login-back server-resend-code" disabled={busy} onClick={()=>void resendOtp()}>Resend email code</button>
     {captchaChallenge}
     <button className="login-primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : 'Verify and sign in'}</button>
    </form>

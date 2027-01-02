@@ -16,7 +16,8 @@ async function call({method='GET',data,role,manage=false,origin=process.env.APP_
 const id=randomUUID(),payload={id,requestId:randomUUID(),revision:0,name:'Actual Team Member',role:'Operations lead',bio:'A genuine team profile entered by an authorized Super Admin.',image:'https://images.example.com/portrait.jpg',imageCredit:'Photographer · permission obtained',links:{linkedin:'https://www.linkedin.com/in/example-person/'},sortOrder:10,published:false,rightsConfirmed:true,reason:'Create actual authorized profile',currentPassword:password};
 test('public reads expose only published profiles; management and all mutations are Super Admin only',async()=>{
  assert.deepEqual((await call()).value,{members:[]});assert.equal((await call({manage:true})).status,401);
- for(const role of ['customer','limited','unverified','noMfa']){assert.equal((await call({role,manage:true})).status,403);assert.equal((await call({role,method:'POST',data:payload})).status,403);}
+ for(const role of ['customer','limited','unverified']){assert.equal((await call({role,manage:true})).status,403);assert.equal((await call({role,method:'POST',data:payload})).status,403);}
+ assert.equal((await call({role:'noMfa',manage:true})).status,200,'an authorized Admin with verified email can enter using email-code sign-in alone');
  assert.equal((await call({role:'super',method:'POST',data:payload,origin:'https://evil.example'})).status,403);
  assert.equal((await call({role:'super',method:'POST',data:{...payload,currentPassword:undefined}})).status,200);
  assert.equal((await call({role:'super',method:'POST',data:payload})).status,200,'identical request remains idempotent');

@@ -24,7 +24,7 @@ export default async function handler(req,res){
   const input=body(req);
   if(!['quote','accept','cancel','offer','cancel_offer'].includes(input.action))throw new HttpError(400,'Unsupported order action.');
   if(input.action==='offer'){
-   if(!user.email_verified_at||!user.mfa_secret||!user.mfa_verified)throw new HttpError(403,'Verified email and an MFA-verified session are required.');
+   if(!user.email_verified_at||!user.mfa_verified)throw new HttpError(403,'Verified email and a valid email-code sign-in are required.');
    if(process.env.INTERNAL_MARKET_TRADING_ENABLED!=='true')throw new HttpError(503,'Internal customer offers are not enabled; no funds were reserved.');
    const [offerControl]=await sql`SELECT paused FROM incident_controls WHERE feature='internal_trading'`;
    if(!offerControl||offerControl.paused)throw new HttpError(503,'Internal trading is paused; no funds were reserved.');
@@ -40,7 +40,7 @@ export default async function handler(req,res){
   }
   if(input.action==='cancel_offer'){
    if(typeof input.offerId!=='string'||!uuid.test(input.offerId))throw new HttpError(400,'Invalid offer ID.');
-   if(!user.email_verified_at||!user.mfa_secret||!user.mfa_verified)throw new HttpError(403,'Verified email and an MFA-verified session are required.');
+   if(!user.email_verified_at||!user.mfa_verified)throw new HttpError(403,'Verified email and a valid email-code sign-in are required.');
    await requireCurrentPolicy(sql,user.id);
    await sql`SELECT cancel_internal_market_offer(${input.offerId}::uuid,${user.id}::uuid)`;
    return res.status(200).json({cancelled:true});
@@ -86,7 +86,7 @@ export default async function handler(req,res){
   }
   if(input.action==='accept'){
    if(typeof input.quoteId!=='string'||!uuid.test(input.quoteId))throw new HttpError(400,'Invalid quote ID.');
-   if(!user.email_verified_at||!user.mfa_secret||!user.mfa_verified)throw new HttpError(403,'Verified email and an MFA-verified session are required.');
+   if(!user.email_verified_at||!user.mfa_verified)throw new HttpError(403,'Verified email and a valid email-code sign-in are required.');
    if(process.env.INTERNAL_MARKET_TRADING_ENABLED!=='true')throw new HttpError(503,'Internal market execution is not enabled; no order was placed.');
    await requireCurrentPolicy(sql,user.id);
    const [control]=await sql`SELECT paused FROM incident_controls WHERE feature='internal_trading'`;
@@ -95,7 +95,7 @@ export default async function handler(req,res){
    return res.status(200).json({settled:true,internal:true,externalTransfer:false,journalId:rows[0].journal_id});
   }
   if(typeof input.id!=='string'||!uuid.test(input.id))throw new HttpError(400,'Invalid order ID.');
-  if(!user.email_verified_at||!user.mfa_secret||!user.mfa_verified)throw new HttpError(403,'Verified email and an MFA-verified session are required.');
+  if(!user.email_verified_at||!user.mfa_verified)throw new HttpError(403,'Verified email and a valid email-code sign-in are required.');
   await sql`SELECT cancel_execution_order(${input.id}::uuid,${user.id}::uuid)`;
   return res.status(200).json({cancelled:true});
  }catch(error){

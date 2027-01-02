@@ -15,26 +15,26 @@ function loadGoogle(){
 }
 type Props={register:boolean;busy:boolean;setBusy:(busy:boolean)=>void;signupData:()=>Record<string,unknown>;getCaptcha:()=>string|undefined;resetCaptcha:()=>void;onComplete:(account:InvestmentAccount)=>void};
 export default function GoogleSignIn({register,busy,setBusy,signupData,getCaptcha,resetCaptcha,onComplete}:Props){
- const [enabled,setEnabled]=useState(false),[started,setStarted]=useState(false),[error,setError]=useState(''),[credential,setCredential]=useState(''),[code,setCode]=useState('');
+ const [enabled,setEnabled]=useState(false),[started,setStarted]=useState(false),[error,setError]=useState(''),[credential,setCredential]=useState(''),[emailCode,setEmailCode]=useState(''),[emailForCode,setEmailForCode]=useState('');
  const target=useRef<HTMLDivElement>(null),active=useRef(true),inFlight=useRef(false);
  const latest=useRef({register,signupData,onComplete,setBusy,busy});latest.current={register,signupData,onComplete,setBusy,busy};
  useEffect(()=>{active.current=true;api<{capabilities?:{googleAuth?:boolean}}>('account').then(r=>{if(active.current)setEnabled(Boolean(r.capabilities?.googleAuth));}).catch(()=>{});return()=>{active.current=false;};},[]);
- async function authenticate(token:string,factor=''){
+ async function authenticate(token:string,code=''){
   if(!active.current||inFlight.current||latest.current.busy)return;
   inFlight.current=true;latest.current.setBusy(true);setError('');
   try{
    const data=latest.current.register?latest.current.signupData():{};
-   const result=await accountAction('google-auth',{...data,mode:latest.current.register?'signup':'login',credential:token,code:factor});
+   const result=await accountAction('google-auth',{...data,mode:latest.current.register?'signup':'login',credential:token,emailCode:code});
    if(!active.current)return;
-   if(result.mfaRequired){setCredential(token);return;}
+   if(result.emailOtpRequired){setCredential(token);setEmailForCode(String(result.email||''));setEmailCode('');return;}
    if(!result.account)throw new Error('Google sign-in did not return an account.');
-   setCredential('');setCode('');latest.current.onComplete(result.account);
+   setCredential('');setEmailCode('');setEmailForCode('');latest.current.onComplete(result.account);
   }catch(err){if(active.current)setError(err instanceof Error?err.message:'Google sign-in failed.');}
   finally{inFlight.current=false;latest.current.setBusy(false);}
  }
  async function start(){
   if(busy||inFlight.current)return;
-  setError('');setCredential('');setCode('');setBusy(true);
+  setError('');setCredential('');setEmailCode('');setEmailForCode('');setBusy(true);
   try{
    if(register)signupData();
    const turnstileToken=getCaptcha();
@@ -61,7 +61,7 @@ export default function GoogleSignIn({register,busy,setBusy,signupData,getCaptch
   {!enabled&&<small>Google sign-in is not currently available. Use email and password.</small>}
   {register&&enabled&&<small>Google signup requires the same account-policy acknowledgements above. No password is required for Google signup.</small>}
   <div ref={target} hidden={busy||Boolean(credential)||Boolean(error)} />
-  {credential&&<form onSubmit={event=>{event.preventDefault();void authenticate(credential,code);}}><label className="login-field">Authenticator or recovery code<input aria-label="Google sign-in authenticator or recovery code" value={code} onChange={event=>setCode(event.target.value)} required autoComplete="one-time-code" maxLength={40}/></label><button className="login-primary" disabled={busy} type="submit">Verify and sign in</button></form>}
+  {credential&&<><form className="login-form" onSubmit={event=>{event.preventDefault();void authenticate(credential,emailCode);}}><p className="login-lede">Enter the 6-digit code sent to <strong>{emailForCode}</strong>.</p><div className="login-field server-email-code-field"><label htmlFor="google-email-code">6-digit email verification code</label><input id="google-email-code" className="server-email-code" type="text" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" maxLength={6} required placeholder="Enter code" value={emailCode} onChange={event=>setEmailCode(event.target.value.replace(/\D/g,'').slice(0,6))}/></div><button className="login-primary" disabled={busy} type="submit">Verify and sign in</button></form><button type="button" className="login-back server-resend-code" disabled={busy} onClick={()=>void authenticate(credential)}>Resend email code</button></>}
   {error&&<p role="alert" className="login-alert is-error">{error}</p>}
  </section>;
 }

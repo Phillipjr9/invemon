@@ -4,10 +4,10 @@ import { db, headers, guard, session, body, HttpError, fail, rateLimit, randomUU
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function isSupportAgent(user) {
- // Support conversations are restricted to MFA-verified Admin/Super Admin accounts.
+ // Support conversations are restricted to verified-email Admin/Super Admin email-code sessions.
  // A separate environment allowlist must never grant support-agent access.
  const role=adminRole(user);
- return Boolean(user.email_verified_at && user.mfa_secret && user.mfa_verified && (role==='super_admin'||role==='admin'&&adminPermissions(user).includes('customers')));
+ return Boolean(user.email_verified_at && user.mfa_verified && (role==='super_admin'||role==='admin'&&adminPermissions(user).includes('customers')));
 }
 export default async function handler(req,res) {
  headers(res);
@@ -79,7 +79,7 @@ export default async function handler(req,res) {
   const rows=await sql`SELECT id,status FROM support_requests WHERE id=${id} AND (user_id=${user.id} OR (${staff} AND (NOT ${scoped} OR admin_owns_customer(${user.id}::uuid,user_id))))`;
   if(!rows.length)throw new HttpError(404,'Conversation not found.');
   // Limited admins must freshly confirm their password for every support write;
-  // Super Admin writes require the MFA-verified session enforced by isSupportAgent.
+  // Super Admin writes require the verified email-code session enforced by isSupportAgent.
   if(staff&&adminRole(user)==='admin'){
    const currentPassword=typeof input.currentPassword==='string'?input.currentPassword:'';
    if(currentPassword.length<8||currentPassword.length>128||!await checkPassword(currentPassword,user.password_hash))throw new HttpError(401,'Current password not recognized.');

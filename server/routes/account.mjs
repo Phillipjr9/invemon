@@ -3,7 +3,7 @@ import {googleConfigured,googleChallenge,googleAuthenticate} from '../google-aut
 import {promotionRegistration,promotionOverview,createPromotionCode} from '../promotions.mjs';
 import {adminRole,adminPermissions} from '../admin-roles.mjs';
 import {requireLegalAcceptance,legalAcceptanceQueries,policyStatus,acceptCurrentPolicy} from '../legal.mjs';
-import { consumeSecondFactor, mfaConfigured } from '../mfa.mjs';
+import { mfaConfigured } from '../mfa.mjs';
 import { requestAccountLink, consumeAccountLink } from '../account-links.mjs';
 import { sendLoginCode, consumeLoginCode } from '../login-otp.mjs';
 import { emailConfigured, notificationInsert, notificationBucket, tryNotify, attemptUserNotifications, attemptSignupNotifications } from '../notifications.mjs';
@@ -51,11 +51,11 @@ export default async function handler(req,res) {
    if(!users[0].email_verified_at)throw new HttpError(403,'Please verify your email address before signing in. Check your inbox for the verification link.');
    if(!input.emailCode){
     await sendLoginCode(req,users[0]);
-    return res.status(200).json({emailOtpRequired:true,mfaRequired:Boolean(users[0].mfa_secret)});
+    return res.status(200).json({emailOtpRequired:true});
    }
    await consumeLoginCode(req,users[0],input.emailCode);
-   if(users[0].mfa_secret)await consumeSecondFactor(users[0],input.code);
-   await issueSession(res,users[0].id,Boolean(users[0].mfa_secret));await audit(users[0].id,'session.created');
+   // The one-time email code is the only sign-in verification step for every account, including staff.
+   await issueSession(res,users[0].id,true);await audit(users[0].id,'session.created');
    await tryNotify(users[0].id,'sign_in',{name:users[0].profile.name},notificationBucket('sign_in',users[0].id));await attemptUserNotifications(users[0].id);
    return res.status(200).json({account:account(await attachStaffAccess(users[0]))});
   }

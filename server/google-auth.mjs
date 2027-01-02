@@ -5,7 +5,7 @@ import {db,sha,HttpError,hashPassword,profile,randomUUID,issueSession,audit,atta
 import {requireLegalAcceptance,legalAcceptanceQueries} from './legal.mjs';
 import {notificationInsert,attemptUserNotifications,attemptSignupNotifications,tryNotify,notificationBucket} from './notifications.mjs';
 import {adminRole,adminPermissions} from './admin-roles.mjs';
-import {consumeSecondFactor} from './mfa.mjs';
+import {sendLoginCode,consumeLoginCode} from './login-otp.mjs';
 const keys=createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
 export const googleConfigured=()=>Boolean(process.env.GOOGLE_CLIENT_ID?.endsWith('.apps.googleusercontent.com'));
 const cookieName=()=>process.env.NODE_ENV==='production'?'__Host-invemon-google':'invemon-google';
@@ -34,15 +34,14 @@ export async function googleAuthenticate(req,res,input){
  let [user]=await sql`SELECT u.* FROM app_users u JOIN google_identities g ON g.user_id=u.id WHERE g.subject=${claims.sub}`;
  if(user){
   if(user.access_status!=='active')throw new HttpError(401,'This account is unavailable. Contact support.');
-  if(user.mfa_secret){if(!input.code)return {mfaRequired:true};await consumeSecondFactor(user,input.code);}
+  if(!input.emailCode){await sendLoginCode(req,user);return {emailOtpRequired:true,email:user.email};}
+  await consumeLoginCode(req,user,input.emailCode);
  }else{
   if(input.mode!=='signup')throw new HttpError(409,'No linked Google account exists. Choose Create account, or sign in with your existing password.');
   requireLegalAcceptance(input);
   const existing=await sql`SELECT id FROM app_users WHERE email=${email}`;
   if(existing.length)throw new HttpError(409,'An account already uses this email. Sign in with your existing password. Google accounts are not linked automatically.');
  }
- const consumed=await sql`DELETE FROM google_auth_challenges WHERE challenge_hash=${sha(secret)} AND expires_at>now() RETURNING challenge_hash`;
- if(!consumed.length)throw new HttpError(401,'Google sign-in already used or expired. Start again.');
  if(!user){
   const id=randomUUID(),data=profile({...input,name:input.name||claims.name}),passwordHash=await hashPassword(randomBytes(48).toString('hex'));
   try{await sql.transaction([
@@ -53,8 +52,13 @@ export async function googleAuthenticate(req,res,input){
   [user]=await sql`SELECT * FROM app_users WHERE id=${id}`;
   await audit(id,'account.created.google');
   await attemptSignupNotifications();
+  // Google verifies the address, but all account sign-ins still use the same email-code screen.
+  await sendLoginCode(req,user);
+  return {emailOtpRequired:true,email:user.email};
  }
- await issueSession(res,user.id,Boolean(user.mfa_secret));await audit(user.id,'session.created.google');
+ const consumed=await sql`DELETE FROM google_auth_challenges WHERE challenge_hash=${sha(secret)} AND expires_at>now() RETURNING challenge_hash`;
+ if(!consumed.length)throw new HttpError(401,'Google sign-in already used or expired. Start again.');
+ await issueSession(res,user.id,true);await audit(user.id,'session.created.google');
  await tryNotify(user.id,'sign_in',{name:user.profile.name},notificationBucket('sign_in',user.id));await attemptUserNotifications(user.id);
  user=await attachStaffAccess(user);
  return {account:{...account(user),adminRole:adminRole(user),adminPermissions:adminPermissions(user)}};

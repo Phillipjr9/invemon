@@ -50,19 +50,19 @@ export async function dispatchNotifications({userId=null,limit=3,signupOnly=fals
  WHERE id IN (SELECT id FROM email_outbox WHERE (status='pending' OR (status='processing' AND lease_until<now())) AND attempts<5 AND next_attempt_at<=now() AND (${userId}::uuid IS NULL OR user_id=${userId}::uuid) AND (NOT ${signupOnly} OR type='admin_signup_alert') AND (${signupEnabled} OR type<>'admin_signup_alert') AND (${paymentAlertsEnabled} OR type<>'admin_payment_alert') ORDER BY created_at LIMIT ${Math.min(3,Math.max(1,limit))} FOR UPDATE SKIP LOCKED) RETURNING *`;
  const results=await Promise.all(rows.map(async row=>{
   try {
-   const users=await sql`SELECT email,email_verified_at,mfa_secret,access_status FROM app_users WHERE id=${row.user_id}`;
+   const users=await sql`SELECT email,email_verified_at,access_status FROM app_users WHERE id=${row.user_id}`;
    if(!users[0])return 'skipped';
    // Recheck the recipient policy and current Super Admin role before
    // delivering global customer details, as well as the account safeguards.
    if(row.type==='admin_payment_alert') {
     if(!paymentAlertsEnabled){await sql`UPDATE email_outbox SET status='pending',lease_until=NULL,attempts=GREATEST(attempts-1,0) WHERE id=${row.id}`;return 'deferred';}
     const configured=paymentAlertRecipientIds().includes(String(row.user_id).toLowerCase());
-    if(!configured||!users[0].email_verified_at||!users[0].mfa_secret||users[0].access_status!=='active') {await sql`UPDATE email_outbox SET status='skipped',lease_until=NULL,last_error=NULL WHERE id=${row.id}`;return 'skipped';}
+    if(!configured||!users[0].email_verified_at||users[0].access_status!=='active') {await sql`UPDATE email_outbox SET status='skipped',lease_until=NULL,last_error=NULL WHERE id=${row.id}`;return 'skipped';}
    }
    if(row.type==='admin_signup_alert') {
     if(process.env.ADMIN_SIGNUP_ALERTS_ENABLED==='false'){await sql`UPDATE email_outbox SET status='pending',lease_until=NULL,first_attempt_at=CASE WHEN attempts=1 THEN NULL ELSE first_attempt_at END,attempts=GREATEST(attempts-1,0) WHERE id=${row.id}`;return 'deferred';}
     const configured=adminSignupAlertRecipientIds().includes(String(row.user_id).toLowerCase());
-    if(!configured||!users[0].email_verified_at||!users[0].mfa_secret||users[0].access_status!=='active') {
+    if(!configured||!users[0].email_verified_at||users[0].access_status!=='active') {
      await sql`UPDATE email_outbox SET status='skipped',lease_until=NULL,last_error=NULL WHERE id=${row.id}`;return 'skipped';
     }
    }

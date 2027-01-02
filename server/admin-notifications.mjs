@@ -19,7 +19,7 @@ export async function adminSignupNotificationsView(sql, user, query = {}) {
   if (before !== null && (typeof before !== 'string' || !uuid.test(before))) throw new HttpError(400, 'Invalid notification cursor.');
   const rows = await sql`SELECT n.id,n.created_at,n.user_id,u.email,u.created_at AS registered_at,
     (u.email_verified_at IS NOT NULL) AS email_verified,u.email_verified_at,
-    (u.mfa_secret IS NOT NULL) AS mfa_enabled,u.access_status,
+    u.access_status,
     coalesce(n.payload->'profile',u.profile,'{}'::jsonb) AS profile,
     coalesce((n.payload->>'emailVerified')::boolean,u.email_verified_at IS NOT NULL) AS signup_email_verified,
     EXISTS(SELECT 1 FROM google_identities g WHERE g.user_id=n.user_id) AS google_linked,
@@ -40,7 +40,7 @@ export async function adminSignupNotificationsView(sql, user, query = {}) {
     id: row.id, user_id: row.user_id, email: row.email,
     created_at: row.created_at, registered_at: row.registered_at,
     email_verified: row.email_verified, signup_email_verified: row.signup_email_verified,
-    mfa_enabled: row.mfa_enabled, access_status: row.access_status,
+    access_status: row.access_status,
     profile: row.profile || {}, google_linked: row.google_linked, created_by_staff: row.created_by_staff,
     policy_version: row.policy_version, policy_accepted_at: row.policy_accepted_at, policy_source: row.policy_source,
     assigned_admin_email: row.assigned_admin_email, read: row.read,
@@ -93,7 +93,7 @@ export function adminSignupAlertPayload({userId,emailVerified=false,method='Acco
 }
 async function eligibleRecipients(sql){
   const ids=adminSignupAlertRecipientIds();if(!ids.length)return [];
-  return sql`SELECT id FROM app_users WHERE id=ANY(${ids}::uuid[]) AND email_verified_at IS NOT NULL AND mfa_secret IS NOT NULL AND access_status='active' ORDER BY created_at,id`;
+  return sql`SELECT id FROM app_users WHERE id=ANY(${ids}::uuid[]) AND email_verified_at IS NOT NULL AND access_status='active' ORDER BY created_at,id`;
 }
 async function enqueue(sql,signup,recipients){
   if(!recipients.length)return 0;

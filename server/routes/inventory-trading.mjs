@@ -33,7 +33,7 @@ export default async function handler(req,res){
    return res.status(201).json({quote:quotes[0]});
   }
   if(typeof input.quoteId!=='string'||!uuid.test(input.quoteId))throw new HttpError(400,'Invalid quote ID.');
-  if(!user.email_verified_at||!user.mfa_secret||!user.mfa_verified)throw new HttpError(403,'Verified email and an MFA-verified session are required.');
+  if(!user.email_verified_at||!user.mfa_verified)throw new HttpError(403,'Verified email and a valid email-code sign-in are required.');
   const rows=await sql`SELECT accept_dealer_quote(${input.quoteId}::uuid,${user.id}::uuid) AS journal_id`;
   await attemptUserNotifications(user.id);
   return res.status(200).json({journalId:rows[0].journal_id,settled:true,externalTransfer:false});

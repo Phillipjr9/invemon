@@ -64,7 +64,7 @@ test('setup requires session, verified email and server key; only encrypted pend
  assert.ok(result.value.uri.startsWith('otpauth://totp/'));assert.equal((await getUser()).mfa_pending_secret.includes(secret),false);assert.equal((await getUser()).mfa_secret,null);
  assert.equal((await call(auth,{method:'GET',cookie:owner.cookie})).value.account.mfaEnabled,false);
 });
-test('confirmation checks expiry/code, enables MFA and revokes all pre-enrollment sessions',async()=>{
+test('authenticator enrollment remains optional and revokes all pre-enrollment sessions',async()=>{
  const invalid=await call(mfa,{cookie:owner.cookie,data:{action:'confirm',currentPassword:password,code:'wrong'}});assert.equal(invalid.status,401);
  await pg.query("UPDATE app_users SET mfa_pending_expires=now()-interval '1 minute' WHERE id=$1",[uid]);
  assert.equal((await call(mfa,{cookie:owner.cookie,data:{action:'confirm',currentPassword:password,code:authenticator(secret).generate()}})).status,400);
@@ -75,26 +75,20 @@ test('confirmation checks expiry/code, enables MFA and revokes all pre-enrollmen
  const stored=await getUser();assert.equal(stored.mfa_pending_secret,null);assert.equal(stored.mfa_recovery_hashes.length,10);assert.equal(JSON.stringify(stored).includes(recovery[0]),false);
  assert.equal((await call(auth,{method:'GET',cookie:oldCookie})).value.account,null);
  assert.equal((await call(auth,{method:'GET',cookie:owner.cookie})).value.account.mfaEnabled,true);
- const required=await call(auth,{data:{action:'login',email:'mfa@example.com',password}});assert.equal(required.value.mfaRequired,true);assert.equal(required.cookie,undefined);
+ const challenge=await call(auth,{data:{action:'login',email:'mfa@example.com',password}});assert.equal(challenge.value.emailOtpRequired,true);assert.equal(challenge.value.mfaRequired,undefined);assert.equal(challenge.cookie,undefined);
+ const signedIn=await call(auth,{data:{action:'login',email:'mfa@example.com',password,emailCode:mailedOtp,code:'not-used'}});assert.equal(signedIn.status,200);assert.ok(signedIn.cookie);owner.cookie=signedIn.cookie;
 });
-test('MFA login rejects reused TOTP and consumes a recovery code at most once concurrently',async()=>{
+test('email code is the only sign-in factor and remains single-use',async()=>{
  const login={action:'login',email:'mfa@example.com',password};
- const badTotp=await signIn(login.email,password,'000invalid','bad-totp');assert.equal(badTotp.status,401);
- // A fresh email OTP cannot make a previously accepted TOTP valid again.
- const replayTotp=await signIn(login.email,password,enrollmentCode,'replay-totp');assert.equal(replayTotp.status,401);
- const result=await Promise.all([1,2].map(i=>signIn(login.email,password,recovery[0],`recovery-${i}`)));
- assert.deepEqual(result.map(r=>r.status).sort(),[200,401]);
- assert.equal((await getUser()).mfa_recovery_hashes.length,9);
- const success=result.find(r=>r.status===200);assert.ok(success.cookie);
+ const challenge=await call(auth,{ip:'email-only-challenge',data:login});assert.equal(challenge.value.emailOtpRequired,true);const code=mailedOtp;
+ const success=await call(auth,{ip:'email-only-verify',data:{...login,emailCode:code,code:'ignored-authenticator-or-recovery-value'}});assert.equal(success.status,200);assert.ok(success.cookie);
+ const replay=await call(auth,{ip:'email-only-replay',data:{...login,emailCode:code}});assert.equal(replay.status,401);
  assert.equal((await call(auth,{method:'GET',cookie:success.cookie})).value.account.mfaEnabled,true);
- // A password-only session inserted by another flow cannot access an enabled account.
- await pg.query("INSERT INTO app_sessions(token_hash,user_id,expires_at,mfa_verified) VALUES ($1,$2,now()+interval '1 day',false)",[sha('e'.repeat(64)),uid]);
- assert.equal((await call(auth,{method:'GET',cookie:`__Host-invemon-session=${'e'.repeat(64)}`})).value.account,null);
 });
 test('password-reset links do not remove MFA or issue a password-only session',async()=>{
  await pg.query("INSERT INTO account_action_tokens(user_id,purpose,token_hash,expires_at) VALUES ($1,'reset',$2,now()+interval '30 minutes')",[uid,sha('f'.repeat(64))]);
  assert.equal((await call(auth,{data:{action:'reset-password',token:'f'.repeat(64),password:'replacement long password!'}})).status,200);
- const challenge=await call(auth,{data:{action:'login',email:'mfa@example.com',password:'replacement long password!'}});assert.equal(challenge.value.emailOtpRequired,true);assert.equal(challenge.value.mfaRequired,true);assert.equal(challenge.cookie,undefined);
+ const challenge=await call(auth,{data:{action:'login',email:'mfa@example.com',password:'replacement long password!'}});assert.equal(challenge.value.emailOtpRequired,true);assert.equal(challenge.value.mfaRequired,undefined);assert.equal(challenge.cookie,undefined);
  const recovered=await signIn('mfa@example.com','replacement long password!',recovery[1],'reset-recovery');assert.equal(recovered.status,200);owner.cookie=recovered.cookie;
 });
 test('rotation and disable need a fresh authenticator code, not a password or recovery code',async()=>{
@@ -105,7 +99,7 @@ test('rotation and disable need a fresh authenticator code, not a password or re
  const rotated=await call(mfa,{ip:'rotate',cookie:owner.cookie,data:{action:'regenerate',currentPassword:pwd,code:authenticator(secret).generate()}});assert.equal(rotated.status,200);owner.cookie=rotated.cookie;
  assert.equal(rotated.value.recoveryCodes.length,10);assert.equal((await getUser()).mfa_recovery_hashes.includes(sha(recovery[2].replace(/-/g,''))),false);
  delete process.env.MFA_ENCRYPTION_KEY;
- assert.equal((await signIn('mfa@example.com',pwd,rotated.value.recoveryCodes[0],'missing-key')).status,503);
+ assert.equal((await signIn('mfa@example.com',pwd,rotated.value.recoveryCodes[0],'missing-key')).status,200);
  process.env.MFA_ENCRYPTION_KEY='c'.repeat(64);
  await pg.query('UPDATE app_users SET mfa_last_step=-1 WHERE id=$1',[uid]);
  const disabled=await call(mfa,{ip:'disable',cookie:owner.cookie,data:{action:'disable',currentPassword:pwd,code:authenticator(secret).generate()}});assert.equal(disabled.status,200);assert.equal(disabled.value.enabled,false);owner.cookie=disabled.cookie;
